@@ -1,9 +1,12 @@
 import * as Schema from "effect/Schema";
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import { readLocalStorageValue, useLocalStorage } from "../hooks/useLocalStorage";
 
+const t3Workspace = "kepler.t3Workspace";
 export function useT3Workspace() {
-  return useLocalStorage("kepler.t3Workspace", false, Schema.Boolean);
+  return useLocalStorage(t3Workspace, false, Schema.Boolean);
 }
+export const isT3Workspace = () => readLocalStorageValue(t3Workspace, false, Schema.Boolean);
+
 export function useDeveloperTools() {
   const [t3] = useT3Workspace();
   const [enabled, setEnabled] = useLocalStorage("kepler.developerTools", false, Schema.Boolean);

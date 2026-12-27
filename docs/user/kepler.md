@@ -49,12 +49,12 @@ Treat model responses as untrusted. Shared project files and provider tools can 
 
 ### Move a collection between Kepler and a reference manager
 
-1. Export a small collection from Zotero or another reference manager. Prefer CSL JSON for simple records. Kepler also reads RIS and BibTeX entries with literal fields. Save as UTF-8. Keep the original export.
+1. Export a small collection from Zotero or another reference manager. CSL JSON, RIS and BibTeX all work. Save as UTF-8. Keep the original export.
 2. Open **Sources → Import or export references**. Choose a file of up to 5 MB with at most 1,000 records. The preview excludes records without a title. Kepler leaves possible duplicates unchecked when the DOI or normalized title matches. Check editions and versions yourself.
 3. Choose **Add selected references**. The resulting study library must fit in 1 MB. Select a smaller batch if necessary. Only records with text can be selected as evidence. Importing alone does not send anything to an AI.
 4. To move records back out, use **Export RIS**, **Export BibTeX** or **Export CSL JSON**. The download includes the structured records in the library, including abstracts. It excludes manual excerpts, private notes and PDF files. Check titles, author names, item types and formatting before citing. These basic exports use generic item types. Kepler does not synchronize edits with your reference manager.
 
-The reader accepts ordinary article fields. Complex BibTeX directives and field concatenation are unsupported. TeX markup can remain visible. Try CSL JSON if a file fails to load.
+The reader accepts ordinary article fields. In BibTeX, accents become normal letters, while formulas and other TeX commands stay as written. A file is refused if a field uses a shorthand it does not define, such as a journal abbreviation. Try CSL JSON if a file fails to load.
 
 ## Manuscript studio
 

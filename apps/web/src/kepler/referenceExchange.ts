@@ -31,10 +31,10 @@ function fromFields(format: Format, fields: Fields, at: string): Citation | unde
     doi: identifier,
     title,
     authors: authors.map(line).filter(Boolean),
-    date: get("PY", "Y1", "DA", "year"),
+    date: get("PY", "Y1", "DA", "year", "date"),
     abstract: get("AB", "N2", "abstract"),
     url: publicUrl(get("UR", "url")),
-    journal: get("JF", "JO", "T2", "journal", "booktitle"),
+    journal: get("JF", "JO", "T2", "journal", "journaltitle", "booktitle"),
     volume: get("VL", "volume"),
     issue: get("IS", "number"),
     pages: get("pages") || [get("SP"), get("EP")].filter(Boolean).join("-"),
@@ -105,10 +105,73 @@ function risRecords(raw: string) {
   return items;
 }
 
-// Read literal BibTeX fields only. Reject macros and concatenation rather than
-// silently fabricating bibliographic text. No TeX commands are evaluated.
+const accents: Record<string, string> = {
+  "`": "\u0300",
+  "'": "\u0301",
+  "^": "\u0302",
+  "~": "\u0303",
+  "=": "\u0304",
+  u: "\u0306",
+  ".": "\u0307",
+  '"': "\u0308",
+  r: "\u030a",
+  H: "\u030b",
+  v: "\u030c",
+  c: "\u0327",
+  k: "\u0328",
+};
+const letters: Record<string, string> = {
+  ss: "ß",
+  o: "ø",
+  O: "Ø",
+  l: "ł",
+  L: "Ł",
+  ae: "æ",
+  AE: "Æ",
+  oe: "œ",
+  OE: "Œ",
+  aa: "å",
+  AA: "Å",
+  i: "ı",
+};
+// Accents, escapes and case braces become plain text. Math and other commands stay as written.
+function plainTex(value: string) {
+  const text = value
+    .replace(
+      /\\(?:([`'^~=."])\s*|([uvHckr])(?=[\s{])\s*)(?:\{\\?(\p{L})\}|\\?(\p{L})(?!\p{L}{2,}\{))/gu,
+      (_, sign, word, braced, bare) => (braced ?? bare) + accents[sign ?? word],
+    )
+    .replace(
+      /\\(ss|ae|AE|oe|OE|aa|AA|o|O|l|L|i)(?:\{\}|(?![A-Za-z])\s?)/gu,
+      (_, name) => letters[name]!,
+    )
+    .normalize("NFC");
+  return text.includes("$")
+    ? text
+    : text.replace(/\\([&%#_])/gu, "$1").replace(/(?<!\\[A-Za-z]*)[{}]/gu, "");
+}
+
+const bibFields = new Set([
+  "title",
+  "doi",
+  "author",
+  "year",
+  "date",
+  "abstract",
+  "journal",
+  "journaltitle",
+  "volume",
+  "number",
+  "pages",
+  "url",
+  "booktitle",
+  "version",
+]);
+// A shorthand is replaced only when the file defines it. An undefined one in a field that Kepler
+// keeps rejects the file rather than guessing bibliographic text. No TeX commands are evaluated.
 function bibRecords(raw: string) {
   const items: Fields[] = [];
+  const shorthands = new Map<string, string>();
   let i = 0;
   function spaces() {
     while (i < raw.length) {
@@ -125,17 +188,19 @@ function bibRecords(raw: string) {
   function token() {
     spaces();
     const start = i;
-    while (i < raw.length && /[a-z0-9_:-]/iu.test(raw[i]!)) i++;
+    while (i < raw.length && /[a-z0-9_:.+-]/iu.test(raw[i]!)) i++;
     if (i === start) throw new Error("Expected BibTeX identifier");
     return raw.slice(start, i).toLowerCase();
   }
-  function literal() {
+  function part(keep: boolean) {
     spaces();
     const opening = raw[i];
     if (opening !== "{" && opening !== '"') {
       const value = token();
-      if (!/^\d+$/u.test(value)) throw new Error("BibTeX macros are unsupported");
-      return value;
+      if (/^\d+$/u.test(value)) return value;
+      const known = shorthands.get(value);
+      if (known === undefined && keep) throw new Error("Undefined BibTeX shorthand");
+      return known ?? "";
     }
     const end = opening === "{" ? "}" : '"';
     const start = ++i;
@@ -152,15 +217,40 @@ function bibRecords(raw: string) {
     }
     throw new Error("Unterminated BibTeX literal");
   }
-  spaces();
-  while (i < raw.length) {
+  function literal(keep: boolean) {
+    let value = part(keep);
+    for (spaces(); raw[i] === "#"; spaces()) {
+      i++;
+      value += part(keep);
+    }
+    return value;
+  }
+  // Text between entries is a comment in BibTeX, such as the note Mendeley writes at the top.
+  const next = () => {
+    const entry = /^[ \t]*@/gmu;
+    entry.lastIndex = i;
+    const found = entry.exec(raw);
+    i = found ? entry.lastIndex - 1 : raw.length;
+  };
+  for (next(); i < raw.length; next()) {
     take("@");
     const kind = token();
-    if (["string", "preamble", "comment"].includes(kind))
-      throw new Error("Unsupported BibTeX directive");
+    if (kind === "comment") continue;
     spaces();
     const close = raw[i] === "(" ? ")" : "}";
     take(close === ")" ? "(" : "{");
+    if (kind === "preamble") {
+      literal(false);
+      take(close);
+      continue;
+    }
+    if (kind === "string") {
+      const name = token();
+      take("=");
+      shorthands.set(name, literal(true));
+      take(close);
+      continue;
+    }
     const start = i;
     while (i < raw.length && !/[,{}()]/u.test(raw[i]!)) i++;
     const fields: Fields = { id: [line(raw.slice(start, i))] };
@@ -169,24 +259,11 @@ function bibRecords(raw: string) {
     while (raw[i] !== close) {
       const tag = token();
       take("=");
-      const value = literal();
-      if (
-        [
-          "title",
-          "doi",
-          "author",
-          "year",
-          "abstract",
-          "journal",
-          "volume",
-          "number",
-          "pages",
-          "url",
-          "booktitle",
-          "version",
-        ].includes(tag)
-      ) {
-        fields[tag] = tag === "author" ? value.split(/\s+and\s+/iu) : [value];
+      const keep = bibFields.has(tag);
+      const value = literal(keep);
+      if (keep) {
+        const values = tag === "author" ? value.split(/\s+and\s+/iu) : [value];
+        fields[tag] = tag === "url" || tag === "doi" ? values : values.map(plainTex);
       }
       spaces();
       if (raw[i] !== close) take(",");
@@ -194,7 +271,6 @@ function bibRecords(raw: string) {
     }
     take(close);
     items.push(fields);
-    spaces();
   }
   return items;
 }
@@ -203,8 +279,10 @@ export function parseLibrary(raw: string, at: string) {
   const text = raw.replace(/^\uFEFF/u, "").trim();
   const items = text.startsWith("[")
     ? parseCsl(text, at)
-    : /^TY\s{1,2}-/u.test(text)
-      ? risRecords(text).map((row) => fromFields("RIS", row, at))
+    : /^TY\s{1,2}-/mu.test(text)
+      ? risRecords(text.slice(text.search(/^TY\s{1,2}-/mu))).map((row) =>
+          fromFields("RIS", row, at),
+        )
       : bibRecords(text).map((row) => fromFields("BibTeX", row, at));
   if (!items.length || items.length > 1000) throw new Error("Unsupported reference count");
   const records = items.filter((value): value is Citation => value !== undefined);

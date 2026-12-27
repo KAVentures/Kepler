@@ -6,7 +6,7 @@ import { useT3Workspace } from "./useResearchTools";
 export function WorkspaceSwitch({ onSelect }: { onSelect: () => void }) {
   const [t3, setT3] = useT3Workspace();
   const style =
-    "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium hover:bg-muted aria-pressed:bg-muted";
+    "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap hover:bg-muted aria-pressed:bg-muted";
   return (
     <div className="flex items-center gap-1 rounded-lg border p-1">
       <Link
