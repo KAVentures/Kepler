@@ -1,6 +1,8 @@
 <p align="center"><img src="kepler/site/images/icon.png" width="72" alt=""></p>
 <h1 align="center">Kepler</h1>
 <p align="center"><strong>Ask several AIs the same research question. Let them challenge each other. Check what they cite.</strong></p>
+<p align="center"><strong>Download the latest version</strong><br><a href="https://github.com/KAVentures/Kepler/releases/latest/download/Kepler-Mac-arm64.dmg">Mac (M1 or newer)</a> · <a href="https://github.com/KAVentures/Kepler/releases/latest/download/Kepler-Windows-x64.exe">Windows</a> · <a href="https://github.com/KAVentures/Kepler/releases/latest/download/Kepler-Linux-x64.deb">Linux (Debian, Ubuntu)</a></p>
+<p align="center"><a href="https://github.com/KAVentures/Kepler/releases/latest"><img src="https://img.shields.io/github/v/release/KAVentures/Kepler?label=latest%20release" alt="Latest release"></a></p>
 <p align="center"><a href="#get-started">Get started</a> · <a href="docs/user/kepler.md">Guide</a> · <a href="#faq">FAQ</a></p>
 
 ![Two assistants answer the same question. Kepler flags a claim that says the opposite of its source.](kepler/site/images/discussion.webp)
@@ -27,9 +29,8 @@ Kepler is a free, open source research workspace that works with the Claude, Cha
 
 ### Windows, Mac and Linux
 
-1. Open the [download page](https://github.com/KAVentures/Kepler/releases/latest).
-2. Under **Assets**, choose `Kepler-Windows-x64.exe`, `Kepler-Mac-arm64.dmg` (M1 or newer) or `Kepler-Linux-x64.deb`.
-3. Run the installer, or on a Mac drag Kepler to **Applications**. The apps are not signed yet, so Windows may warn you about an unknown publisher. A Mac blocks Kepler the first time: go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+1. Download Kepler for [Mac (M1 or newer)](https://github.com/KAVentures/Kepler/releases/latest/download/Kepler-Mac-arm64.dmg), [Windows](https://github.com/KAVentures/Kepler/releases/latest/download/Kepler-Windows-x64.exe) or [Linux (Debian, Ubuntu)](https://github.com/KAVentures/Kepler/releases/latest/download/Kepler-Linux-x64.deb). These links always give you the latest version. The [release page](https://github.com/KAVentures/Kepler/releases/latest) has notes and checksums.
+2. Run the installer, or on a Mac drag Kepler to **Applications**. The apps are not signed yet, so Windows may warn you about an unknown publisher. A Mac blocks Kepler the first time: go to **System Settings → Privacy & Security** and choose **Open Anyway**.
 
 ### Intel Mac, or the newest version on any system
 

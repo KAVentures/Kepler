@@ -126,7 +126,7 @@ function Report({
           <T>Open this chat to review a tool request.</T>
         </p>
       )}
-      <div className="max-h-96 overflow-auto">
+      <div className="max-h-96 overflow-auto pr-1">
         <ChatMarkdown
           text={job.answer ?? reply?.text ?? ""}
           cwd={undefined}

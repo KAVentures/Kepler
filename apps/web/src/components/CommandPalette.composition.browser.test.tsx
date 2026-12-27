@@ -257,14 +257,12 @@ it("rejects a picked POSIX folder whose name ends in a space instead of adding i
 it.each([
   {
     submits: ["next", "right"],
-    replies: [
-      ["next", 0],
-      ["right", 1],
-    ],
+    replies: ["next", "right"],
     opens: "right",
   },
 ] as const)("opens only the newest folder when replies arrive %j", async (row) => {
   setup();
+  localStorage.removeItem("kepler:project:local");
   const pending = new Map<string, PromiseWithResolvers<void>>();
   scopes.addProject.mockImplementation(async (command) => {
     if (!command) throw new Error("Missing create command");
@@ -280,13 +278,13 @@ it.each([
     await page.getByRole("combobox").fill(`/workspace/${name}`);
     await userEvent.keyboard("{Enter}");
   }
-  for (const [name, opens] of row.replies) {
+  for (const name of row.replies) {
     await act(async () => {
       const reply = pending.get(`/workspace/${name}`);
       reply?.resolve();
       await reply?.promise;
     });
-    expect(scopes.openDraft).toHaveBeenCalledTimes(opens);
+    if (name !== row.opens) expect(localStorage.getItem("kepler:project:local")).toBeNull();
   }
   const creates = scopes.addProject.mock.calls.map(([command]) => command);
   expect(creates.map((command) => [command?.environmentId, command?.input.workspaceRoot])).toEqual([
@@ -296,9 +294,11 @@ it.each([
   const opened = creates.find(
     (command) => command?.input.workspaceRoot === `/workspace/${row.opens}`,
   );
-  expect(scopes.openDraft).toHaveBeenLastCalledWith(
-    expect.objectContaining({ environmentId, projectId: opened?.input.projectId }),
+  expect(localStorage.getItem("kepler:project:local")).toBe(
+    JSON.stringify(opened?.input.projectId),
   );
+  // The home page is the research room, so adding a study there never leaves for a new thread.
+  expect(scopes.openDraft).not.toHaveBeenCalled();
 });
 
 it("starts a grouped project's thread on the checkout whose machine has a usable provider", async () => {

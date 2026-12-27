@@ -10,6 +10,7 @@ import { useStudyFile } from "./studyFiles";
 import ChatMarkdown from "../components/ChatMarkdown";
 import type { StudioSource } from "./manuscriptWorkflow";
 import { useLocalStorage } from "../hooks/useLocalStorage";
+import { useCurrentStudy } from "./currentStudy";
 import * as Schema from "effect/Schema";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -169,7 +170,7 @@ function Reply({
         </p>
       ) : null}
       {answer?.text ? (
-        <div className="max-h-96 overflow-auto">
+        <div className="max-h-96 overflow-auto pr-1">
           <ChatMarkdown
             text={answer.text}
             cwd={undefined}
@@ -466,7 +467,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                       <T>Earlier messages included in this discussion</T> ·{" "}
                       {discussion.history.length}
                     </summary>
-                    <div className="max-h-72 overflow-auto">
+                    <div className="max-h-72 overflow-auto pr-1">
                       {discussion.history.map((item, i) => (
                         <div className="border-b py-2" key={item.title + ":" + String(i)}>
                           <strong>{item.title}</strong>
@@ -782,7 +783,7 @@ export function ResearchRoom() {
   const [developer, setDeveloper] = useDeveloperTools();
   const environment = usePrimaryEnvironmentId();
   const projects = useProjects().filter((p) => p.environmentId === environment);
-  const [id, setId] = useLocalStorage("kepler:project:" + environment, "", Schema.String);
+  const [id, setId] = useCurrentStudy(environment);
   const project =
     projects.find((p) => p.id === id) ??
     (!id ? (projects.find((p) => p.title === "Research") ?? projects[0]) : undefined);

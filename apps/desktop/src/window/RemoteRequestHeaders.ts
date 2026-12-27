@@ -1,6 +1,7 @@
 import * as NetAddress from "effect/net/NetAddress";
 import * as Result from "effect/Result";
 import type * as Electron from "electron";
+import { researchHosts } from "../kepler/researchHosts.ts";
 
 // `*://` matches only http and https, so WebSocket schemes are listed separately.
 const REMOTE_REQUEST_URL_PATTERNS = ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"];
@@ -77,6 +78,7 @@ function shouldPreserveOriginHeader(policy: MainWindowRequestHeaderPolicy, url: 
   ) {
     return true;
   }
+  if (researchHosts.has(hostname)) return true;
   if (!policy.isDevelopment) return false;
   if (policy.devServerOrigin !== undefined && toHttpOrigin(url) === policy.devServerOrigin) {
     return true;
