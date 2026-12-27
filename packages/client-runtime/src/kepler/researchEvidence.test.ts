@@ -35,3 +35,23 @@ it("flags misleading quotes and negation and limits review size", () => {
   expect(auditCitations("Plants grow faster [S1]", sources)[0]?.issues).toContain("weak");
   expect(auditCitations("[S1] ".repeat(120), sources)).toHaveLength(100);
 });
+
+it("flags possible group swaps, causal overreach and population changes", () => {
+  const check = (text: string, claim: string) =>
+    auditCitations(claim + " [S1]", [{ title: "Study", text }])[0]?.issues;
+  const trial = "Mortality was 10% with treatment and 20% with placebo";
+  expect(check(trial, trial)).toEqual([]);
+  expect(check(trial, "Mortality was 20% with treatment and 10% with placebo")).toContain("order");
+  expect(
+    check("Exposure was associated with higher mortality", "Exposure caused higher mortality"),
+  ).toContain("causal");
+  expect(
+    check("Treatment reduced mortality in mice", "Treatment reduced mortality in humans"),
+  ).toContain("population");
+  expect(
+    check(
+      "Treatment reduced mortality in mice and humans",
+      "Treatment reduced mortality in humans",
+    ),
+  ).toEqual([]);
+});

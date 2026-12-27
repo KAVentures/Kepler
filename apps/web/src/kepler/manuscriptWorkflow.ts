@@ -109,6 +109,7 @@ export type Job = Omit<Assignment, "prompt"> & {
 };
 export type Round = { stage: Stage; jobs: Job[]; at: string };
 export type Decision = {
+  finding?: string;
   review: string;
   at: string;
   action: string;
@@ -273,6 +274,14 @@ export function reviewChecks(study: Study, draft: Draft) {
       : []),
   ].filter((check, i, all) => all.indexOf(check) === i);
 }
+// Untitled responses from prior studies share one report-wide status.
+export function latestFindings(study: Study, review: string) {
+  const latest = new Map<string, Decision>();
+  for (const decision of study.decisions) {
+    if (decision.review === review) latest.set(decision.finding?.trim() ?? "", decision);
+  }
+  return [...latest.values()];
+}
 const settled = (action: string | undefined) => action === "Resolved" || action === "Declined";
 export function approvable(study: Study, draft: Draft) {
   const stages = study.rounds.map((r) => r.stage);
@@ -281,9 +290,10 @@ export function approvable(study: Study, draft: Draft) {
     !isApproved(study, draft) &&
     draft.sources.some((s) => s.text.trim()) &&
     jobs.length > 0 &&
-    jobs.every(
-      (j) => j.answer && settled(study.decisions.findLast((d) => d.review === j.id)?.action),
-    ) &&
+    jobs.every((j) => {
+      const findings = latestFindings(study, j.id);
+      return j.answer && findings.length > 0 && findings.every((d) => settled(d.action));
+    }) &&
     (study.task !== "Review swarm" || stages.join(",") === "review,synthesis,verification") &&
     auditCitations(draft.body, draft.sources).every((r) =>
       draft.sources.some((s, i) => sourceId(s, i) === r.id && s.text.trim()),
@@ -403,7 +413,15 @@ export async function makeArchive(draft: Draft, history: Study[]) {
         ),
       ) ?? []),
       ...(current?.decisions.map(
-        (d) => d.action + " · " + d.review + " · " + d.reason + " · " + d.quote,
+        (d) =>
+          d.action +
+          " · " +
+          (d.finding ? d.finding + " · " : "") +
+          d.review +
+          " · " +
+          d.reason +
+          " · " +
+          d.quote,
       ) ?? []),
     ].join("\n\n"),
   );

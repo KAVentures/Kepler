@@ -34,7 +34,15 @@ export function evidenceAtSend(prompt: string): RoomExcerpt[] {
   }
 }
 
-export type CitationIssue = "unknown" | "number" | "direction" | "quote" | "weak";
+export type CitationIssue =
+  | "unknown"
+  | "number"
+  | "direction"
+  | "quote"
+  | "weak"
+  | "order"
+  | "causal"
+  | "population";
 export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) {
   const rows: {
     id: string;
@@ -78,7 +86,27 @@ export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) 
           }
         }
         const values = numbers(passage);
-        if (numbers(claim).some((n) => !values.includes(n))) issues.push("number");
+        const reported = numbers(claim);
+        const available = new Set(values);
+        if (reported.some((n) => !available.has(n))) issues.push("number");
+        else if (reported.length > 1) {
+          // Ignore unrelated values such as a study duration in the source.
+          let matched = 0;
+          for (const value of values) if (reported[matched] === value) matched++;
+          if (matched < reported.length) issues.push("order");
+        }
+        if (
+          /\b(?:caus(?:e|es|ed|ing)|led to|resulted in)\b/iu.test(claim) &&
+          /\b(?:associat(?:ed|ion)|correlat(?:ed|ion)|linked)\b/iu.test(passage)
+        )
+          issues.push("causal");
+        const human = /\b(?:humans?|patients?|people|adults?|children)\b/iu;
+        if (
+          human.test(claim) &&
+          !human.test(passage) &&
+          /\b(?:mice|mouse|rats?|rodents?|zebrafish|rabbits?|in vitro)\b/iu.test(passage)
+        )
+          issues.push("population");
         if (
           negative.test(claim) !== negative.test(passage) ||
           (down.test(claim) && up.test(passage)) ||

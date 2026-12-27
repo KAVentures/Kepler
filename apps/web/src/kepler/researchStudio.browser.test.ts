@@ -78,6 +78,12 @@ it("accepts reasoned decisions, checks given quotes and signs off one exact text
   expect(approvable(resolved, draft)).toBe(false);
   const checked = { ...resolved, checked: reviewChecks(resolved, draft) };
   expect(approvable(checked, draft)).toBe(true);
+  const open = decide(checked, { ...d, quote: "", finding: "Bias", action: "Open" })!;
+  const mixed = decide(open, { ...d, quote: "", finding: "Power", action: "Resolved" })!;
+  expect(approvable(mixed, draft)).toBe(false);
+  expect(
+    approvable(decide(mixed, { ...d, quote: "", finding: "Bias", action: "Declined" })!, draft),
+  ).toBe(true);
   const later = { ...draft, body: "Edited. " + draft.body };
   expect(approvable(checked, later)).toBe(false);
   expect(approvable({ ...checked, checked: reviewChecks(checked, later) }, later)).toBe(true);

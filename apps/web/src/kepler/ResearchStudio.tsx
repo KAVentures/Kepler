@@ -28,6 +28,7 @@ import { Textarea } from "../components/ui/textarea";
 import { readPaper } from "./researchPapers";
 import {
   analysis,
+  latestFindings,
   approvable,
   checks,
   decide,
@@ -99,7 +100,16 @@ function Report({
     Declined: gt`No change needed`,
     Open: gt`Still open`,
   };
-  const resolution = { review: job.id, source, quote, reason };
+  const responsePanel = useRef<HTMLDetailsElement>(null);
+  const [finding, setFinding] = useState("");
+  const findings = latestFindings(study, job.id);
+  const resolution = {
+    ...(finding.trim() ? { finding: finding.trim() } : {}),
+    review: job.id,
+    source,
+    quote,
+    reason,
+  };
   return (
     <article className={box}>
       <strong>{job.role}</strong>
@@ -160,25 +170,69 @@ function Report({
           <T>Record completed report</T>
         </Button>
       )}
-      {study.decisions
-        .filter((d) => d.review === job.id)
-        .map((d) => (
-          <p key={d.at} className="rounded-lg bg-muted p-2 text-sm break-words">
-            <strong>{labels[d.action] ?? d.action}</strong> · {d.reason}
-            {d.quote && <q className="block text-xs text-muted-foreground">{d.quote}</q>}
-          </p>
-        ))}
+      {findings.length > 0 && (
+        <div className="space-y-1">
+          {findings.map((d) => (
+            <div
+              key={d.finding ?? ""}
+              className="flex items-center justify-between gap-2 rounded-lg border p-2 text-sm"
+            >
+              <span className="min-w-0 break-words">
+                <strong>{d.finding || gt`Whole report`}</strong> · {labels[d.action] ?? d.action}
+              </span>
+              {!locked && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={Boolean(reason.trim() || quote.trim())}
+                  onClick={() => {
+                    if (responsePanel.current) responsePanel.current.open = true;
+                    setFinding(d.finding ?? "");
+                    setReason("");
+                    setQuote("");
+                    setSource("");
+                  }}
+                >
+                  <T>Update status</T>
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <details>
+        <summary className="cursor-pointer text-xs">
+          <T>Response history</T> · {study.decisions.filter((d) => d.review === job.id).length}
+        </summary>
+        {study.decisions
+          .filter((d) => d.review === job.id)
+          .map((d) => (
+            <p key={d.at} className="rounded-lg bg-muted p-2 text-sm break-words">
+              <strong>
+                {d.finding} {labels[d.action] ?? d.action}
+              </strong>{" "}
+              · {d.reason}
+              {d.quote && <q className="block text-xs text-muted-foreground">{d.quote}</q>}
+            </p>
+          ))}
+      </details>
       {job.answer && !locked && (
-        <details className="space-y-2">
+        <details ref={responsePanel} className="space-y-2">
           <summary className="cursor-pointer font-medium">
             <T>Respond to this report</T>
           </summary>
           <p className={note}>
             <T>
-              Add one response per criticism, or one for the whole report. The latest response sets
-              its status.
+              Name each criticism to track it separately. Leave blank for the whole report. Every
+              open item blocks sign-off.
             </T>
           </p>
+          <Input
+            aria-label={gt`Finding`}
+            placeholder={gt`Finding, e.g. Missing control group`}
+            value={finding}
+            onChange={(e) => setFinding(e.target.value)}
+          />
           <Textarea
             aria-label={gt`Your response`}
             value={reason}
@@ -225,6 +279,7 @@ function Report({
                   const next = decide(study, { ...resolution, action, at: now() });
                   if (!next) return;
                   update(next);
+                  setFinding("");
                   setReason("");
                   setQuote("");
                 }}
@@ -411,6 +466,9 @@ export function ResearchStudio({
     number: gt`Check numbers`,
     direction: gt`Check direction or negation`,
     quote: gt`Quote mismatch`,
+    order: gt`Numbers appear in a different order. Check group assignments.`,
+    causal: gt`Check whether association supports causation.`,
+    population: gt`Check whether the source studied humans.`,
     weak: gt`Little wording in common`,
   };
   const reason = !draft.body.trim()

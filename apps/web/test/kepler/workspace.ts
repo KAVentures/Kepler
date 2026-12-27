@@ -194,6 +194,13 @@ export function registerResearchWorkspaceTests() {
     await page.viewport(390, 844);
     await using _app = await openApp("/");
     await expect.element(page.getByRole("link", { name: "Connect an AI account" })).toBeVisible();
+    await page.getByText("Try an example study without an account").click();
+    await page.getByRole("button", { name: /A · Readmission/ }).click();
+    await expect.element(page.getByText(/A swaps the groups/)).toBeVisible();
+    await page.getByText(/Citation review/).click();
+    await expect.element(page.getByText(/Numbers appear in a different order/)).toBeVisible();
+    await page.getByRole("button", { name: /B · Readmission/ }).click();
+    await expect.element(page.getByText(/Correct. B matches/)).toBeVisible();
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByLabelText("Manuscript text").fill("");
     await page.getByText("Start from a template").click();

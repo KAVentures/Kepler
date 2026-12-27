@@ -91,6 +91,9 @@ function CitationAudit({ prompt, answer }: { prompt: string; answer: string }) {
     number: gt`Check numbers`,
     direction: gt`Check direction or negation`,
     quote: gt`Quote mismatch`,
+    order: gt`Numbers appear in a different order. Check group assignments.`,
+    causal: gt`Check whether association supports causation.`,
+    population: gt`Check whether the source studied humans.`,
     weak: gt`Little wording in common`,
   };
   return (
@@ -128,6 +131,64 @@ function CitationAudit({ prompt, answer }: { prompt: string; answer: string }) {
   );
 }
 
+function ExampleStudy() {
+  const [choice, setChoice] = useState<number>();
+  // Keep the example paper and both quotations in the same language for the literal citation check.
+  const [title, text] = [
+    "Demo trial · p. 4",
+    "At 30 days, readmission was 10% with treatment and 20% with placebo.",
+  ] as const;
+  const source = { title, text };
+  const answers = [
+    "Readmission was 20% with treatment and 10% with placebo [S1].",
+    "Readmission was 10% with treatment and 20% with placebo [S1].",
+  ];
+  return (
+    <details className={card}>
+      <summary className="cursor-pointer font-medium">
+        <T>Try an example study without an account</T>
+      </summary>
+      <p className={subtle}>
+        <T>
+          Fictional data and replies. Nothing is sent or saved. Which answer matches the source?
+        </T>
+      </p>
+      <blockquote className="my-2 border-l-2 pl-3">[S1] {source.text}</blockquote>
+      {answers.map((answer, index) => (
+        <button
+          type="button"
+          className="my-1 block w-full rounded-lg border p-3 text-left hover:bg-muted aria-pressed:bg-muted"
+          aria-pressed={choice === index}
+          key={answer}
+          onClick={() => setChoice(index)}
+        >
+          {index === 0 ? "A" : "B"} · {answer}
+        </button>
+      ))}
+      {choice !== undefined && (
+        <div role="status" className="mt-2 space-y-2">
+          <strong>
+            {choice === 1 ? (
+              <T>Correct. B matches both groups.</T>
+            ) : (
+              <T>A swaps the groups. Compare the percentages again.</T>
+            )}
+          </strong>
+          <CitationAudit
+            prompt={roomPrompt("ask", "Compare readmission rates.", [source], [])}
+            answer={answers[choice]!}
+          />
+          <p className={subtle}>
+            <T>
+              Open citation review to compare the wording. Even an unflagged answer needs a human
+              check.
+            </T>
+          </p>
+        </div>
+      )}
+    </details>
+  );
+}
 function Reply({
   thread,
   selected,
@@ -362,6 +423,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
   return (
     <div className="space-y-4 text-sm">
       <ResearchNavigation area={area} change={go} count={sources.length} disabled={sending} />
+      {area === "chat" && !discussion && !preview && !question && <ExampleStudy />}
       {notice && (
         <p role="status" className="rounded-lg bg-muted p-3">
           {notice}

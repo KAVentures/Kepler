@@ -94,6 +94,11 @@ export function useRoomFiles(
   async function upload(file: File) {
     const slot = { key: randomUUID(), name: file.name };
     setUploading((list) => [...list, slot]);
+    await sendFile(file).finally(() =>
+      setUploading((list) => list.filter((entry) => entry !== slot)),
+    );
+  }
+  async function sendFile(file: File) {
     try {
       const item = await prepare(file);
       if (typeof item === "string") return setProblem(item);
@@ -122,8 +127,6 @@ export function useRoomFiles(
       update((list) => [...list, saved]);
     } catch {
       setProblem(file.name + ": " + gt`Not uploaded.`);
-    } finally {
-      setUploading((list) => list.filter((entry) => entry !== slot));
     }
   }
 
