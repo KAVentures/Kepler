@@ -1,0 +1,49 @@
+name: Publish Kepler release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: kepler-release
+jobs:
+  publish:
+    if: github.repository == 'KAVentures/Kepler' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: kepler
+      # A build without a Mac machine is marked failed but still holds good Windows and Linux files.
+      - name: Publish the newest installers
+        run: |
+          for id in $(gh api "repos/$GH_REPO/actions/workflows/kepler-electron.yml/runs?branch=main&status=completed&per_page=20" --jq '.workflow_runs[].id'); do
+            names=$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired | not) | .name')
+            if grep -q -- '-Windows-' <<<"$names" && grep -q -- '-Linux-' <<<"$names"; then run=$id; break; fi
+          done
+          if [ -z "${run:-}" ]; then
+            echo "No unexpired Windows and Linux installers. Run Kepler desktop preview first." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .head_sha)
+          mkdir -p "$RUNNER_TEMP/in" "$RUNNER_TEMP/out"
+          for artifact in $(gh api "repos/$GH_REPO/actions/runs/$run/artifacts" --jq '.artifacts[].id'); do
+            gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/a.zip"
+            unzip -qo "$RUNNER_TEMP/a.zip" -d "$RUNNER_TEMP/in"
+          done
+          cd "$RUNNER_TEMP/out"
+          version=$(basename "$RUNNER_TEMP"/in/*.deb | cut -d- -f2)
+          cp "$RUNNER_TEMP"/in/*.deb Kepler-Linux-x64.deb
+          cp "$RUNNER_TEMP"/in/*.exe Kepler-Windows-x64.exe
+          for dmg in "$RUNNER_TEMP"/in/*.dmg; do [ ! -e "$dmg" ] || cp "$dmg" Kepler-Mac-arm64.dmg; done
+          sha256sum Kepler-* > SHA256SUMS.txt
+          { cat "$GITHUB_WORKSPACE/kepler/release-notes.md"; printf '\nBuilt from commit %s.\n' "$sha"; } > "$RUNNER_TEMP/notes.md"
+          # T3's own release workflow starts on tags that begin with v. The tag goes on the newest
+          # commit, since GitHub's token may not tag one whose workflow files have changed since.
+          gh release create "kepler-v$version" ./* --target "$GITHUB_SHA" --title "Kepler $version (early preview)" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Published [Kepler $version](https://github.com/$GH_REPO/releases/latest) from ${sha:0:8}." >> "$GITHUB_STEP_SUMMARY"

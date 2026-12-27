@@ -27,8 +27,8 @@ Kepler is a free, open source research workspace that works with the Claude, Cha
 
 ### Windows and Linux
 
-1. Sign in to GitHub and open the latest successful [desktop build](https://github.com/KAVentures/Kepler/actions/workflows/kepler-electron.yml?query=branch%3Amain). A run can be marked failed because of its Mac job and still hold a working Windows or Linux build.
-2. Under **Artifacts**, download the file for your system and unzip it. Downloads expire after seven days.
+1. Open the [download page](https://github.com/KAVentures/Kepler/releases/latest).
+2. Under **Assets**, choose `Kepler-Windows-x64.exe` or `Kepler-Linux-x64.deb`.
 3. Run the installer. It is not signed yet, so Windows may warn you about an unknown publisher.
 
 ### Mac, or the newest version on any system

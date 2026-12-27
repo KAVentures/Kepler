@@ -16,6 +16,8 @@ After merging upstream, run `vp test run apps/web/src/kepler/ packages/client-ru
 
 [Desktop workflow and temporary artifacts](https://github.com/KAVentures/Kepler/actions/workflows/kepler-electron.yml) target Linux x64, Windows x64 and Apple Silicon. Only successful builds have artifacts. These unsigned test builds use the inherited Electron shell, a separate profile under `~/.kepler/desktop` for backend state and manual updates. The Linux native package replaces the browser launcher. On Linux after dependency installation run `vp run build:desktop:bundle`, then `(cd apps/desktop && node scripts/ensure-electron-runtime.mjs)` and `node kepler/package.mjs dist/native --electron`.
 
+To publish a version, wait for the desktop build on `main`, then run [Publish Kepler release](https://github.com/KAVentures/Kepler/actions/workflows/kepler-release.yml). It publishes the newest installers with [these notes](../../kepler/release-notes.md) and refuses a version that is already out. Raise the version in the desktop workflow and `kepler/package.mjs` together before the next one. Kepler tags start with `kepler-v`, because T3's own release workflow runs on tags that start with `v`.
+
 ## Browser launcher packages
 
 The desktop launcher starts a loopback host and opens the research workspace in your default browser. It includes Node and the built client and host. Configure eligible provider sign-ins on that computer. Keep the profile private. Closing a tab leaves the host running. **Stop Kepler** interrupts active work. On macOS use the stop command inside the app's Contents/MacOS folder.
