@@ -24,6 +24,7 @@ export function bridge(home) {
     T3CODE_HOST: "127.0.0.1",
     T3CODE_LAN: "false",
     T3CODE_TAILSCALE_SERVE: "false",
+    T3CODE_TELEMETRY_ENABLED: "false",
   };
   const cli = async (...args) => {
     const { stdout } = await exec(process.execPath, [binary, ...args, "--base-dir", profile], {

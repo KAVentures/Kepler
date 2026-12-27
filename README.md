@@ -73,7 +73,7 @@ Claude, ChatGPT (through Codex), Gemini (through Antigravity), Grok, GitHub Copi
 <details>
 <summary><strong>Is it fully local?</strong></summary>
 
-The app and your files are on your computer, but the AIs are not. Your question, the sources you tick and the files you attach go to every provider you select. Assistants can also read the study folder. Paper searches send your search terms to the catalog you choose. Kepler's own usage reporting is off by default.
+The app and your files are on your computer, but the AIs are not. Your question, the sources you tick and the files you attach go to every provider you select. Assistants can also read the study folder. Paper searches send your search terms to the catalog you choose. T3 Code's usage reporting is turned off in Kepler.
 
 </details>
 
@@ -135,7 +135,7 @@ T3 Code is made for programming. Kepler adds the Research room, source checks an
 
 ## Good to know
 
-Kepler is young, and its automated tests use simulated models. Back up your work, treat every AI answer as unverified, and check each source yourself. Found a problem or have an idea? [Open a pull request](https://github.com/KAVentures/Kepler/pulls).
+Kepler is young, and its automated tests use simulated models. Back up your work, treat every AI answer as unverified, and check each source yourself. Found a problem or have an idea? [Open an issue](https://github.com/KAVentures/Kepler/issues).
 
 - [Kepler guide](docs/user/kepler.md)
 - [Building, packaging and updating the fork](docs/operations/06_kepler.md)

@@ -53,6 +53,28 @@ NodeTest.test("only explicit model selections may run and one instance can fill 
     ["Analyst", "Critic"],
   );
 });
+NodeTest.test(
+  "T3 still reads every setting the launchers pass, so usage reporting stays off",
+  () => {
+    const root = NodePath.join(dir, "..");
+    if (!NodeFS.existsSync(NodePath.join(root, "apps/server/src"))) return;
+    const launchers = ["electron.cjs", "agents.mjs"].map((name) =>
+      NodeFS.readFileSync(NodePath.join(dir, name), "utf8"),
+    );
+    for (const text of launchers) NodeAssert.match(text, /T3CODE_TELEMETRY_ENABLED\W+"false"/);
+    for (const name of new Set(launchers.join("\n").match(/\bT3CODE_[A-Z_]+/g))) {
+      const found = NodeChildProcess.spawnSync(
+        "git",
+        ["grep", "-lw", name, "--", ":(glob)apps/*/src/**/*.ts", ":(glob)packages/*/src/**/*.ts"],
+        { cwd: root, encoding: "utf8" },
+      );
+      NodeAssert.ok(
+        found.stdout.split("\n").some((file) => file && !file.includes(".test.")),
+        "T3 no longer reads " + name,
+      );
+    }
+  },
+);
 async function open(home) {
   const child = NodeChildProcess.spawn(process.execPath, [NodePath.join(dir, "start.mjs")], {
     env: { ...process.env, KEPLER_HOME: home, KEPLER_PORT: "0" },

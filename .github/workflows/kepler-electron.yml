@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-          - os: macos-latest
+          - os: macos-15
             args: --platform mac --arch arm64 --target dmg
           - os: windows-latest
             args: --platform win --arch x64 --target nsis
