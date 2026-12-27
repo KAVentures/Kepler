@@ -51,6 +51,21 @@ export function registerResearchWorkspaceTests() {
   // A file read left unanswered by an earlier test in this file would stay pending for these.
   beforeAll(() => void installStudyFolder());
   beforeEach(() => localStorage.clear());
+  it("switches to the native T3 composer and returns to the research question", async () => {
+    using _environment = installFakeEnvironment([]);
+    using _folder = installStudyFolder();
+    await page.viewport(1280, 850);
+    await using _app = await openApp("/");
+    await page.getByLabelText("Research question").fill("Compare outcomes");
+    const toggle = page.getByRole("button", { name: "T3 Code", exact: true });
+    await toggle.click();
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("kepler.developerTools")).toBeNull();
+    await page.getByRole("link", { name: "Research room", exact: true }).click();
+    await expect.element(page.getByLabelText("Research question")).toHaveValue("Compare outcomes");
+    await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  });
   it("launches one supervised chat per selected provider only after review", async () => {
     using _environment = installFakeEnvironment([], {
       providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],

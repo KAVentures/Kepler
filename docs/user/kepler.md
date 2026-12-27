@@ -6,6 +6,10 @@ How to use the Research room. For installation and common questions, start with 
 
 Use **Start with papers and notes** to work before connecting AI. Choose **Open research room** when available or select a dedicated study folder. In **Sources**, you can search by topic, look up an identifier, index a local PDF or save a passage with its page number. Only checked passages join the next chat. In the studio, attach sources to the manuscript separately.
 
+## Switch workspaces
+
+Choose **T3 Code** in the sidebar for the standard chat composer, Git controls, terminal and developer settings where available. From an open chat this keeps the current conversation. From the research room it opens T3’s normal draft or project landing page. Choose **Research room** to return. Your choice is remembered on this device. Both views use the same Kepler projects, accounts and permissions. This does not open or sync a separate T3 installation.
+
 ## Connect existing accounts
 
 Open **Settings → Providers**. Use the host’s existing provider sign-in flows. For [Codex](providers-codex.md), select sign-in with an eligible ChatGPT account. For [Claude Code](providers-claude.md), choose Claude subscription when offered. Check the active account and how usage will be charged before sending. API credentials and provider console billing are separate choices. Kepler does not pool subscriptions, bypass quotas, or turn arbitrary consumer chat plans into API access.

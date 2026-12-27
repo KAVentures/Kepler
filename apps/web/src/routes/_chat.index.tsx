@@ -8,6 +8,8 @@ import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isElectron } from "../env";
+import { useT3Workspace } from "../kepler/useResearchTools";
+import { NoProjectsHero } from "../components/NoProjectsHero";
 import { Welcome } from "../kepler/Welcome";
 import { Button } from "../components/ui/button";
 import { HostedEmptyState } from "../components/HostedEmptyState";
@@ -48,7 +50,8 @@ function WorkspaceLanding() {
   const gt = useGT();
   const projects = useProjects();
   const primary = usePrimaryEnvironment();
-  if (!projects.some((p) => p.environmentId === primary?.environmentId))
+  const [t3] = useT3Workspace();
+  if (t3 || !projects.some((p) => p.environmentId === primary?.environmentId))
     return <IndexDraftLanding />;
   return (
     <SidebarInset
@@ -65,6 +68,7 @@ function WorkspaceLanding() {
 }
 
 function IndexDraftLanding() {
+  const [t3] = useT3Workspace();
   const projects = useProjects();
   const threads = useVisibleThreadShells();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
@@ -134,7 +138,8 @@ function IndexDraftLanding() {
     ) : null;
   }
   // A pending environment cannot prove the workspace is empty.
-  return bootstrapped ? <Welcome /> : null;
+  if (!bootstrapped) return null;
+  return t3 ? <NoProjectsHero /> : <Welcome />;
 }
 
 function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {
