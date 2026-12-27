@@ -19,15 +19,15 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: kepler
-      # A build without a Mac machine is marked failed but still holds good Windows and Linux files.
+      # The download steps name all three systems, so a build that lacks one is not published.
       - name: Publish the newest installers
         run: |
           for id in $(gh api "repos/$GH_REPO/actions/workflows/kepler-electron.yml/runs?branch=main&status=completed&per_page=20" --jq '.workflow_runs[].id'); do
             names=$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired | not) | .name')
-            if grep -q -- '-Windows-' <<<"$names" && grep -q -- '-Linux-' <<<"$names"; then run=$id; break; fi
+            if grep -q -- '-Windows-' <<<"$names" && grep -q -- '-Linux-' <<<"$names" && grep -q -- '-macOS-' <<<"$names"; then run=$id; break; fi
           done
           if [ -z "${run:-}" ]; then
-            echo "No unexpired Windows and Linux installers. Run Kepler desktop preview first." >> "$GITHUB_STEP_SUMMARY"
+            echo "No unexpired build has the Windows, Mac and Linux installers. Run Kepler desktop preview first." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           sha=$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .head_sha)
@@ -40,7 +40,7 @@ jobs:
           version=$(basename "$RUNNER_TEMP"/in/*.deb | cut -d- -f2)
           cp "$RUNNER_TEMP"/in/*.deb Kepler-Linux-x64.deb
           cp "$RUNNER_TEMP"/in/*.exe Kepler-Windows-x64.exe
-          for dmg in "$RUNNER_TEMP"/in/*.dmg; do [ ! -e "$dmg" ] || cp "$dmg" Kepler-Mac-arm64.dmg; done
+          cp "$RUNNER_TEMP"/in/*.dmg Kepler-Mac-arm64.dmg
           sha256sum Kepler-* > SHA256SUMS.txt
           { cat "$GITHUB_WORKSPACE/kepler/release-notes.md"; printf '\nBuilt from commit %s.\n' "$sha"; } > "$RUNNER_TEMP/notes.md"
           # T3's own release workflow starts on tags that begin with v. The tag goes on the newest

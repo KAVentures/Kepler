@@ -25,15 +25,15 @@ Kepler is a free, open source research workspace that works with the Claude, Cha
 
 ## Get started
 
-### Windows and Linux
+### Windows, Mac and Linux
 
 1. Open the [download page](https://github.com/KAVentures/Kepler/releases/latest).
-2. Under **Assets**, choose `Kepler-Windows-x64.exe` or `Kepler-Linux-x64.deb`.
-3. Run the installer. It is not signed yet, so Windows may warn you about an unknown publisher.
+2. Under **Assets**, choose `Kepler-Windows-x64.exe`, `Kepler-Mac-arm64.dmg` (M1 or newer) or `Kepler-Linux-x64.deb`.
+3. Run the installer, or on a Mac drag Kepler to **Applications**. The apps are not signed yet, so Windows may warn you about an unknown publisher. A Mac blocks Kepler the first time: go to **System Settings → Privacy & Security** and choose **Open Anyway**.
 
-### Mac, or the newest version on any system
+### Intel Mac, or the newest version on any system
 
-There is no Mac installer yet. Install [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 26.15.1, then run:
+Install [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 26.15.1, then run:
 
 ```sh
 npm install -g pnpm@12.26.0
