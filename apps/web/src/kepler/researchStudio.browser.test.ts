@@ -1,3 +1,4 @@
+import { draftRevision } from "./evidenceRecord";
 import { it, expect } from "vite-plus/test";
 import {
   analysis,
@@ -91,7 +92,12 @@ it("accepts reasoned decisions, checks given quotes and signs off one exact text
   ).toBe(true);
   const later = { ...draft, body: "Edited. " + draft.body };
   expect(approvable(checked, later)).toBe(false);
-  expect(approvable({ ...checked, checked: reviewChecks(checked, later) }, later)).toBe(true);
+  expect(
+    approvable(
+      { ...checked, checkedRevision: draftRevision(later), checked: reviewChecks(checked, later) },
+      later,
+    ),
+  ).toBe(true);
   const approved = { ...checked, approval: { by: "Test", at: "t", draft } };
   expect(isApproved(approved, draft)).toBe(true);
   expect(isApproved(approved, later)).toBe(false);

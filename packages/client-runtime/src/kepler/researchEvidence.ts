@@ -43,6 +43,13 @@ export type CitationIssue =
   | "order"
   | "causal"
   | "population";
+/** Enumerate every recognized citation, including grouped markers outside the wording scan. */
+export function* citationMarkers(answer: string) {
+  for (const match of answer.matchAll(/\[(S\d+(?:\s*[,;]\s*S\d+)*)\]/giu)) {
+    for (const id of match[1]!.toUpperCase().split(/\s*[,;]\s*/u))
+      yield { id, offset: match.index };
+  }
+}
 export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) {
   const rows: {
     id: string;
@@ -57,9 +64,9 @@ export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) 
       .filter(Boolean)
       .map((text) => ({ text, words: terms(text) })),
   );
-  for (const match of answer.matchAll(/\[(S\d+(?:\s*[,;]\s*S\d+)*)\]/giu)) {
+  for (const { id, offset } of citationMarkers(answer)) {
     const before = answer
-      .slice(Math.max(0, match.index - 1200), match.index)
+      .slice(Math.max(0, offset - 1200), offset)
       .replace(/(?:\s*\[S\d+\])+\s*$/giu, "")
       .trim();
     const claim =
@@ -69,61 +76,59 @@ export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) 
         .at(-1)
         ?.trim() ?? "";
     const words = terms(claim);
-    for (const id of match[1]!.toUpperCase().split(/\s*[,;]\s*/u)) {
-      const index = sources.findIndex((s, i) => sourceId(s, i) === id);
-      const source = sources[index];
-      const issues: CitationIssue[] = [];
-      let passage = "";
-      let best = -1;
-      if (!source) issues.push("unknown");
-      else {
-        for (const candidate of passages[index] ?? []) {
-          let score = 0;
-          for (const word of words) if (candidate.words.has(word)) score++;
-          if (score > best) {
-            best = score;
-            passage = candidate.text;
-          }
+    const index = sources.findIndex((s, i) => sourceId(s, i) === id);
+    const source = sources[index];
+    const issues: CitationIssue[] = [];
+    let passage = "";
+    let best = -1;
+    if (!source) issues.push("unknown");
+    else {
+      for (const candidate of passages[index] ?? []) {
+        let score = 0;
+        for (const word of words) if (candidate.words.has(word)) score++;
+        if (score > best) {
+          best = score;
+          passage = candidate.text;
         }
-        const values = numbers(passage);
-        const reported = numbers(claim);
-        const available = new Set(values);
-        if (reported.some((n) => !available.has(n))) issues.push("number");
-        else if (reported.length > 1) {
-          // Ignore unrelated values such as a study duration in the source.
-          let matched = 0;
-          for (const value of values) if (reported[matched] === value) matched++;
-          if (matched < reported.length) issues.push("order");
-        }
-        if (
-          /\b(?:caus(?:e|es|ed|ing)|led to|resulted in)\b/iu.test(claim) &&
-          /\b(?:associat(?:ed|ion)|correlat(?:ed|ion)|linked)\b/iu.test(passage)
-        )
-          issues.push("causal");
-        const human = /\b(?:humans?|patients?|people|adults?|children)\b/iu;
-        if (
-          human.test(claim) &&
-          !human.test(passage) &&
-          /\b(?:mice|mouse|rats?|rodents?|zebrafish|rabbits?|in vitro)\b/iu.test(passage)
-        )
-          issues.push("population");
-        if (
-          negative.test(claim) !== negative.test(passage) ||
-          (down.test(claim) && up.test(passage)) ||
-          (up.test(claim) && down.test(passage))
-        )
-          issues.push("direction");
-        if (
-          Array.from(claim.matchAll(/["“]([^"”]+)["”]/gu)).some(
-            (q) => !normalize(source.text).includes(normalize(q[1]!)),
-          )
-        )
-          issues.push("quote");
-        if (best < 2 || best / words.size < 0.4) issues.push("weak");
       }
-      rows.push({ id, claim, passage, title: source?.title ?? "", issues });
-      if (rows.length >= 100) return rows;
+      const values = numbers(passage);
+      const reported = numbers(claim);
+      const available = new Set(values);
+      if (reported.some((n) => !available.has(n))) issues.push("number");
+      else if (reported.length > 1) {
+        // Ignore unrelated values such as a study duration in the source.
+        let matched = 0;
+        for (const value of values) if (reported[matched] === value) matched++;
+        if (matched < reported.length) issues.push("order");
+      }
+      if (
+        /\b(?:caus(?:e|es|ed|ing)|led to|resulted in)\b/iu.test(claim) &&
+        /\b(?:associat(?:ed|ion)|correlat(?:ed|ion)|linked)\b/iu.test(passage)
+      )
+        issues.push("causal");
+      const human = /\b(?:humans?|patients?|people|adults?|children)\b/iu;
+      if (
+        human.test(claim) &&
+        !human.test(passage) &&
+        /\b(?:mice|mouse|rats?|rodents?|zebrafish|rabbits?|in vitro)\b/iu.test(passage)
+      )
+        issues.push("population");
+      if (
+        negative.test(claim) !== negative.test(passage) ||
+        (down.test(claim) && up.test(passage)) ||
+        (up.test(claim) && down.test(passage))
+      )
+        issues.push("direction");
+      if (
+        Array.from(claim.matchAll(/["“]([^"”]+)["”]/gu)).some(
+          (q) => !normalize(source.text).includes(normalize(q[1]!)),
+        )
+      )
+        issues.push("quote");
+      if (best < 2 || best / words.size < 0.4) issues.push("weak");
     }
+    rows.push({ id, claim, passage, title: source?.title ?? "", issues });
+    if (rows.length >= 100) return rows;
   }
   return rows;
 }

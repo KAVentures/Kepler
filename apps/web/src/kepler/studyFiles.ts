@@ -17,7 +17,7 @@ export type StudyFolder = Pick<EnvironmentProject, "environmentId" | "workspaceR
 export const studyFolderName = "Kepler";
 const dataFolder = studyFolderName + "/data/";
 // The host returns at most 1 MiB per read, so a larger file could be saved but never opened again.
-const maxFileBytes = 1024 * 1024;
+export const maxFileBytes = 1024 * 1024;
 const saveDelayMs = 600;
 
 const isWriteError = Schema.is(ProjectWriteFileError);

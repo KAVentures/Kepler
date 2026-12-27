@@ -57,6 +57,23 @@ const isStudy = (value: unknown): value is Study =>
   isDraft(value.draft) &&
   Array.isArray(value.decisions) &&
   isStrings(value.checked) &&
+  (value.checkedRevision === undefined || typeof value.checkedRevision === "string") &&
+  (value.assessments === undefined ||
+    (Array.isArray(value.assessments) &&
+      value.assessments.every(
+        (item) =>
+          isObject(item) &&
+          typeof item.revision === "string" &&
+          typeof item.at === "string" &&
+          typeof item.reason === "string" &&
+          typeof item.citation === "string" &&
+          typeof item.position === "number" &&
+          Number.isInteger(item.position) &&
+          item.position > 0 &&
+          (item.verdict === "supported" ||
+            item.verdict === "unclear" ||
+            item.verdict === "contradicted"),
+      ))) &&
   Array.isArray(value.rounds) &&
   value.rounds.length > 0 &&
   value.rounds.every(

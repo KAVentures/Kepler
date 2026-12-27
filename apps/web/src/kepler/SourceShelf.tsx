@@ -1,3 +1,4 @@
+import { ReferenceExchangePanel } from "./ReferenceExchangePanel";
 import { useState } from "react";
 import { T, useGT } from "gt-react";
 import { newMessageId } from "../lib/utils";
@@ -67,6 +68,7 @@ export function SourceShelf({
             );
           }}
         />
+        <ReferenceExchangePanel key={shelfKey} shelf={shelf} change={change} />
         <PlatformImport
           save={(s) => {
             add(s);

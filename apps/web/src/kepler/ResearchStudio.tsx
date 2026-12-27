@@ -1,3 +1,5 @@
+import { EvidencePanel, RevisionNotice } from "./EvidencePanel";
+import { checkItem, checkedFor, evidenceRecord } from "./evidenceRecord";
 import { StudyDashboard } from "./StudyDashboard";
 import { TeamPicker } from "./TeamPicker";
 import { Link } from "@tanstack/react-router";
@@ -471,16 +473,8 @@ export function ResearchStudio({
   }
   const summary = analysis(draft.artifact);
   const attachable = sources.filter((s) => !draft.sources.some((item) => item.id === s.id));
-  const issueNames = {
-    unknown: gt`Unknown source`,
-    number: gt`Check numbers`,
-    direction: gt`Check direction or negation`,
-    quote: gt`Quote mismatch`,
-    order: gt`Numbers appear in a different order. Check group assignments.`,
-    causal: gt`Check whether association supports causation.`,
-    population: gt`Check whether the source studied humans.`,
-    weak: gt`Little wording in common`,
-  };
+  const record = evidenceRecord(draft, rows, study);
+  const checked = study ? checkedFor(study, draft) : [];
   const reason = !draft.body.trim()
     ? gt`Add a manuscript or outline in Draft first.`
     : !team.length
@@ -545,9 +539,10 @@ export function ResearchStudio({
       {[book, reviews, latest].map((item) => (
         <StudyStatus key={item.file.path} file={item.file} problem={item.problem} />
       ))}
+      <RevisionNotice record={record} />
       {study && (
         <StudyDashboard
-          progress={reviewProgress(study, draft, rows)}
+          progress={reviewProgress(study, draft, rows, record)}
           resume={(target) => {
             setStep("review");
             if (target === "synthesis" || target === "verification") {
@@ -722,25 +717,7 @@ export function ResearchStudio({
                   </table>
                 )}
               </details>
-              {rows.length > 0 && (
-                <details id="kepler-report-citations" tabIndex={-1} className={box}>
-                  <summary className="cursor-pointer font-medium">
-                    <T>Citation check</T> · {rows.filter((r) => r.issues.length).length}/
-                    {rows.length} <T>to look at</T>
-                  </summary>
-                  {rows.map((r) => (
-                    <div key={r.position} className="border-t pt-2">
-                      <strong>
-                        {r.id} ·{" "}
-                        {r.issues.map((issue) => issueNames[issue]).join(", ") ||
-                          gt`No wording flags`}
-                      </strong>
-                      <p>{r.claim}</p>
-                      <p className={note}>{r.passage}</p>
-                    </div>
-                  ))}
-                </details>
-              )}
+              <EvidencePanel record={record} study={study} locked={approved} update={update} />
             </div>
             <div className="min-w-0 space-y-4">
               <div className={box}>
@@ -906,15 +883,8 @@ export function ResearchStudio({
                     <label key={c} className="block">
                       <input
                         type="checkbox"
-                        checked={study.checked.includes(c)}
-                        onChange={(e) =>
-                          update({
-                            ...study,
-                            checked: e.target.checked
-                              ? [...study.checked, c]
-                              : study.checked.filter((k) => k !== c),
-                          })
-                        }
+                        checked={checked.includes(c)}
+                        onChange={(e) => update(checkItem(study, draft, c, e.target.checked))}
                       />{" "}
                       {c}
                     </label>
@@ -925,7 +895,17 @@ export function ResearchStudio({
                     placeholder={gt`Reviewer name`}
                   />
                   <Button
-                    disabled={!by.trim() || !approvable(study, draft)}
+                    disabled={
+                      !by.trim() ||
+                      Boolean(
+                        book.problem ||
+                        latest.problem ||
+                        reviews.problem ||
+                        book.saving ||
+                        latest.saving,
+                      ) ||
+                      !approvable(study, draft)
+                    }
                     onClick={() =>
                       update({ ...study, approval: { by: by.trim(), at: now(), draft } })
                     }

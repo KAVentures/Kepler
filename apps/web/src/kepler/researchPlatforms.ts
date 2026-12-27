@@ -10,7 +10,11 @@ export const examples = {
 };
 export type Platform = keyof typeof examples;
 export type Citation = {
-  platform: Platform;
+  platform: Platform | "RIS" | "CSL JSON" | "BibTeX";
+  journal?: string;
+  volume?: string;
+  pages?: string;
+  issue?: string;
   identifier: string;
   url: string;
   title: string;

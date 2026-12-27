@@ -47,6 +47,15 @@ Treat model responses as untrusted. Shared project files and provider tools can 
 - **Citation review** compares the first 100 bracketed source references such as [S1] with the excerpts in the sent message. It shows a nearby claim and the sentence with the most overlapping words. It flags unknown identifiers, weak overlap, missing numbers, quotation mismatches and possible changes of direction or negation. The direction checks target English. This can miss unsupported statements, omit uncited claims and flag correct paraphrases. Verify the source yourself.
 - Each source keeps one permanent number, so [S3] means the same source in every round and in the manuscript. A removed source's number is never reused. Discussions from before this change are marked as using earlier numbers. Removing a local excerpt or index leaves sent copies, saved excerpts, earlier transcript content and provider records intact. Browser data is subject to storage quotas and eviction. Keep your own originals.
 
+### Move a collection between Kepler and a reference manager
+
+1. Export a small collection from Zotero or another reference manager. Prefer CSL JSON for simple records. Kepler also reads RIS and BibTeX entries with literal fields. Save as UTF-8. Keep the original export.
+2. Open **Sources → Import or export references**. Choose a file of up to 5 MB with at most 1,000 records. The preview excludes records without a title. Kepler leaves possible duplicates unchecked when the DOI or normalized title matches. Check editions and versions yourself.
+3. Choose **Add selected references**. The resulting study library must fit in 1 MB. Select a smaller batch if necessary. Only records with text can be selected as evidence. Importing alone does not send anything to an AI.
+4. To move records back out, use **Export RIS**, **Export BibTeX** or **Export CSL JSON**. The download includes the structured records in the library, including abstracts. It excludes manual excerpts, private notes and PDF files. Check titles, author names, item types and formatting before citing. These basic exports use generic item types. Kepler does not synchronize edits with your reference manager.
+
+The reader accepts ordinary article fields. Complex BibTeX directives and field concatenation are unsupported. TeX markup can remain visible. Try CSL JSON if a file fails to load.
+
 ## Manuscript studio
 
 Open a dedicated project folder, then **Research room → Manuscript studio**. The project is accessible to provider tools. Keep confidential files elsewhere.
@@ -56,3 +65,13 @@ Open a dedicated project folder, then **Research room → Manuscript studio**. T
 3. Pick a workflow and reviewers. Preview exactly what goes to each provider before launching. Swarm uses at least two provider drivers in separate chats. The drivers can still share underlying models, tools and project context. Open each chat for any approval requests. Record completed reports before starting another study.
 4. Consolidate and verify in separate supervised stages. Check the original source for each claim. Automatic flags cover up to 100 S markers. Exact quotation matching cannot determine support. Respond to each report, with a source quote if it helps, review the checklist and record a local sign-off. You can edit the draft after a review. The sign-off covers the exact text at that moment, so later edits need a new sign-off but not a new review. This record is editable local data, not a digital signature.
 5. Export the private working ZIP regularly. It includes prior drafts and reports. The exact messages stay in their chats. Only send individually reviewed files to journals or archives. The Zenodo plan is local. There are no remote writes. Reproduction computes descriptive summaries for simple CSV files and requests a model audit. Other analyses need a separate execution environment.
+
+### Resume a review and inspect evidence
+
+**Latest review** shows pending reports and named criticisms for the current study. Select a finding to jump to its report. Use the same finding name to update its status. Resolving a different finding leaves the first one open. Reviewers receive a snapshot, so check the change notices before resuming synthesis or verification.
+
+In **Draft → Citation check**, compare each marked statement with the original source. During a review you can choose **Assess this claim**, enter your reason and record a human judgment. An unclear or contradicted assessment blocks local sign-off until resolved for that revision. An assessment resets checklist progress. Changing the draft, attached sources or imported analysis input separates earlier assessments and checks from the current revision. Reimport a changed CSV or script to compare its contents. Kepler does not monitor the original file on disk.
+
+Only the first 100 recognized citation occurrences receive wording checks. Grouped markers count individually. The manuscript also checks for missing source passages beyond that limit. An unflagged match, a recorded assessment or local sign-off cannot establish scientific validity.
+
+The private ZIP contains `evidence-record.json` with citation positions, source keys, matched passages, input revisions and current assessments. `review-progress.json` summarizes the latest review when present. `history.json` retains reported decisions, earlier assessments and review snapshots. Preserve your originals separately. These files contain private research material.

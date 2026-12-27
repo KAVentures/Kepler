@@ -1,3 +1,4 @@
+import { checkedFor, evidenceRecord, type Assessment } from "./evidenceRecord";
 import {
   auditCitations,
   roomPrompt,
@@ -125,6 +126,8 @@ export type Study = {
   rounds: Round[];
   decisions: Decision[];
   checked: string[];
+  checkedRevision?: string;
+  assessments?: Assessment[];
   /** `draft` is the text that was approved. Older records approved the reviewed text itself. */
   approval?: { by: string; at: string; draft?: Draft };
 };
@@ -284,6 +287,9 @@ export function latestFindings(study: Study, review: string) {
 }
 const settled = (action: string | undefined) => action === "Resolved" || action === "Declined";
 export function approvable(study: Study, draft: Draft) {
+  const rows = scan(draft);
+  const evidence = evidenceRecord(draft, rows, study);
+  const checked = checkedFor(study, draft);
   const stages = study.rounds.map((r) => r.stage);
   const jobs = study.rounds.flatMap((r) => r.jobs);
   return (
@@ -295,10 +301,9 @@ export function approvable(study: Study, draft: Draft) {
       return j.answer && findings.length > 0 && findings.every((d) => settled(d.action));
     }) &&
     (study.task !== "Review swarm" || stages.join(",") === "review,synthesis,verification") &&
-    auditCitations(draft.body, draft.sources).every((r) =>
-      draft.sources.some((s, i) => sourceId(s, i) === r.id && s.text.trim()),
-    ) &&
-    reviewChecks(study, draft).every((c) => study.checked.includes(c))
+    !evidence.unresolved &&
+    !evidence.missing.length &&
+    reviewChecks(study, draft, rows).every((c) => checked.includes(c))
   );
 }
 /** A quote is optional, since many criticisms are about wording. A given quote must be exact. */
@@ -322,7 +327,13 @@ export function scan(draft: Draft) {
     position: position + 1,
   }));
 }
-export function reviewProgress(study: Study, draft: Draft, rows = scan(draft)) {
+export function reviewProgress(
+  study: Study,
+  draft: Draft,
+  rows = scan(draft),
+  record = evidenceRecord(draft, rows, study),
+) {
+  const checked = checkedFor(study, draft);
   const reports = study.rounds.flatMap((round) =>
     round.jobs.map((job) => {
       const decisions = latestFindings(study, job.id);
@@ -353,10 +364,10 @@ export function reviewProgress(study: Study, draft: Draft, rows = scan(draft)) {
     edited: editedSinceReview(study, draft),
     reports,
     nextStage,
-    missingSources: !evidence.size || rows.some((row) => !evidence.has(row.id)),
+    missingSources: !evidence.size || record.missing.length > 0,
+    unresolved: record.unresolved,
     flags: rows.filter((row) => row.issues.length).length,
-    remaining: reviewChecks(study, draft, rows).filter((check) => !study.checked.includes(check))
-      .length,
+    remaining: reviewChecks(study, draft, rows).filter((check) => !checked.includes(check)).length,
   };
 }
 export async function makeArchive(draft: Draft, history: Study[]) {
@@ -398,9 +409,13 @@ export async function makeArchive(draft: Draft, history: Study[]) {
       )
       .join("\n"),
   );
-  await put("citation-scan.json", json(scan(draft)));
+  const rows = scan(draft);
+  const record = evidenceRecord(draft, rows, current);
+  await put("citation-scan.json", json(rows));
+  await put("evidence-record.json", json(record));
   await put("history.json", json(history));
-  if (current) await put("review-progress.json", json(reviewProgress(current, draft)));
+  if (current)
+    await put("review-progress.json", json(reviewProgress(current, draft, rows, record)));
   if (draft.artifact) {
     await put("analysis/input.txt", draft.artifact);
     await put("analysis/summary.json", json(analysis(draft.artifact)));
@@ -436,6 +451,15 @@ export async function makeArchive(draft: Draft, history: Study[]) {
         : []),
       "Private working archive. Contains sources, notes, data, model outputs and earlier drafts. Do not upload wholesale.",
       "Local citation scan covers the first 100 [S#] references. Flags are heuristics. Model judgments and human decisions are recorded separately. No automatic scientific validation.",
+      "Evidence record: " +
+        rows.length +
+        " of " +
+        record.markerCount +
+        " recognized markers scanned. " +
+        record.missing.length +
+        " source IDs without passages. " +
+        record.unresolved +
+        " unresolved human assessments. See evidence-record.json and history.json.",
       "CSV summary uses unquoted comma-separated rows, first line headers, blank cells omitted per column. Other analyses need independent reproduction.",
       ...(current?.rounds.flatMap((r) =>
         r.jobs.map(

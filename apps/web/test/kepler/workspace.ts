@@ -52,6 +52,100 @@ export function registerResearchWorkspaceTests() {
   // A file read left unanswered by an earlier test in this file would stay pending for these.
   beforeAll(() => void installStudyFolder());
   beforeEach(() => localStorage.clear());
+  it("imports references only after preview and keeps duplicate and metadata-only sources out of prompts", async () => {
+    using _environment = installFakeEnvironment([]);
+    using folder = installStudyFolder({
+      "Kepler/data/sources.json": JSON.stringify({ next: 7, items: [] }),
+    });
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(390, 844);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /^Sources/ }).click();
+    await page.getByText("Import or export references").click();
+    const input = page.getByLabelText("Choose a reference file");
+    await input.upload([new File(["@invalid"], "bad.bib")]);
+    await expect.element(page.getByText(/Could not read the file/)).toBeVisible();
+    const file = new File(
+      [
+        JSON.stringify([
+          { title: "Trial report", DOI: "10.1000/a", abstract: "Original evidence." },
+          { title: "Second copy", DOI: "10.1000/A" },
+          { title: "Only metadata" },
+        ]),
+      ],
+      "zotero.json",
+    );
+    await input.upload([file]);
+    await expect.element(page.getByRole("checkbox", { name: /Second copy/ })).not.toBeChecked();
+    expect(folder.json("sources.json").next).toBe(7);
+    await page.getByRole("button", { name: "Add selected references" }).click();
+    await vi.waitFor(() =>
+      expect(folder.json("sources.json")).toMatchObject({
+        next: 9,
+        items: [
+          { ref: 7, text: "Original evidence." },
+          { ref: 8, text: "" },
+        ],
+      }),
+    );
+    await expect.element(page.getByRole("checkbox", { name: /Trial report/ })).not.toBeChecked();
+    await expect.element(page.getByRole("checkbox", { name: /Only metadata/ })).toBeDisabled();
+    await expect.element(page.getByRole("button", { name: "Export RIS" })).toBeVisible();
+    await input.upload([file]);
+    await expect
+      .element(page.getByRole("button", { name: "Add selected references" }))
+      .toBeDisabled();
+    await page.getByRole("button", { name: "Cancel import" }).click();
+    expect(folder.json("sources.json").next).toBe(9);
+    expect(launch).not.toHaveBeenCalled();
+  });
+  it("records a human evidence decision and excludes it after editing the manuscript", async () => {
+    using _environment = installFakeEnvironment([]);
+    const draft = {
+      ...emptyDraft,
+      body: "The mean was 4 [S8].",
+      sources: [{ id: "s", ref: 8, title: "Trial", text: "The mean was 4." }],
+    };
+    const entry = { id: "audit", at: "2026-01-01T00:00:00Z", task: "Audit my study" };
+    const job = {
+      id: "audit",
+      label: "Reviewer",
+      key: "test",
+      role: "Methods",
+      answer: "Check the data.",
+    };
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(draft),
+      "Kepler/data/reviews.json": JSON.stringify({ items: [entry] }),
+      "Kepler/data/reviews/audit.json": JSON.stringify({
+        ...entry,
+        draft,
+        checked: [],
+        decisions: [],
+        rounds: [{ at: entry.at, stage: "review", jobs: [job] }],
+      }),
+    });
+    await page.viewport(390, 844);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page
+      .getByText(/Citation check ·/)
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Assess this claim" }).click();
+    const verdict = page.getByRole("button", { name: "Contradicted", exact: true });
+    await expect.element(verdict).toBeDisabled();
+    await page.getByLabelText("Reason for assessment").fill("Recheck row 4");
+    await verdict.click();
+    await vi.waitFor(() =>
+      expect(folder.json("reviews/audit.json").assessments[0].reason).toBe("Recheck row 4"),
+    );
+    await expect.element(page.getByText(/human assessments need resolution/)).toBeVisible();
+    await page.getByLabelText("Manuscript text").fill("The mean was 5 [S8].");
+    await expect.element(page.getByText(/assessments belong to other revisions/)).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Assess this claim" })).toBeVisible();
+  });
   it("resumes saved findings without contacting a reviewer", async () => {
     using _environment = installFakeEnvironment([]);
     const draft = { ...emptyDraft, body: "Results [S1]." };

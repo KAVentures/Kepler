@@ -87,9 +87,9 @@ export function StudyDashboard({
           </div>
         </>
       )}
-      {flags > 0 && (
+      {(flags > 0 || progress.unresolved > 0) && (
         <button type="button" className="text-left text-xs underline" onClick={inspect}>
-          {flags} <T>citation warnings in the first 100 references</T>
+          {flags} <T>citation warnings in the first 100 references</T> · <T>Inspect evidence</T>
         </button>
       )}
     </section>
