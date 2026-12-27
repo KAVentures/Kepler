@@ -263,11 +263,11 @@ export const editedSinceReview = (study: Study, draft: Draft) => !sameDraft(stud
 export function isApproved(study: Study, draft: Draft) {
   return Boolean(study.approval && sameDraft(study.approval.draft ?? study.draft, draft));
 }
-export function reviewChecks(study: Study, draft: Draft) {
+export function reviewChecks(study: Study, draft: Draft, rows = scan(draft)) {
   return [
     ...checks.General,
     ...(draft.guide === "General" ? [] : checks[draft.guide]),
-    ...auditCitations(draft.body, draft.sources).map((r) => "Check " + r.id + " · " + r.claim),
+    ...rows.map((r) => "Check " + r.id + " · " + r.claim),
     "Resolve every disagreement and check references outside the automatic scan",
     ...(editedSinceReview(study, draft)
       ? ["Reread every change made since the review, because no reviewer has seen it"]
@@ -322,6 +322,43 @@ export function scan(draft: Draft) {
     position: position + 1,
   }));
 }
+export function reviewProgress(study: Study, draft: Draft, rows = scan(draft)) {
+  const reports = study.rounds.flatMap((round) =>
+    round.jobs.map((job) => {
+      const decisions = latestFindings(study, job.id);
+      return {
+        id: job.id,
+        role: job.role,
+        reviewer: job.actual ?? job.label,
+        recorded: Boolean(job.answer),
+        responses: decisions.length,
+        open: decisions.filter((d) => !settled(d.action)).map((d) => d.finding ?? ""),
+      };
+    }),
+  );
+  const nextStage =
+    study.task === "Review swarm" && reports.length && reports.every((r) => r.recorded)
+      ? study.rounds.length === 1
+        ? "synthesis"
+        : study.rounds.length === 2
+          ? "verification"
+          : null
+      : null;
+  const evidence = new Set(
+    draft.sources.flatMap((s, i) => (s.text.trim() ? [sourceId(s, i)] : [])),
+  );
+  return {
+    review: study.id,
+    approved: isApproved(study, draft),
+    edited: editedSinceReview(study, draft),
+    reports,
+    nextStage,
+    missingSources: !evidence.size || rows.some((row) => !evidence.has(row.id)),
+    flags: rows.filter((row) => row.issues.length).length,
+    remaining: reviewChecks(study, draft, rows).filter((check) => !study.checked.includes(check))
+      .length,
+  };
+}
 export async function makeArchive(draft: Draft, history: Study[]) {
   const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
@@ -363,6 +400,7 @@ export async function makeArchive(draft: Draft, history: Study[]) {
   );
   await put("citation-scan.json", json(scan(draft)));
   await put("history.json", json(history));
+  if (current) await put("review-progress.json", json(reviewProgress(current, draft)));
   if (draft.artifact) {
     await put("analysis/input.txt", draft.artifact);
     await put("analysis/summary.json", json(analysis(draft.artifact)));

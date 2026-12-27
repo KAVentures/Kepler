@@ -6,6 +6,7 @@ import {
   isApproved,
   decide,
   reviewChecks,
+  reviewProgress,
   makeArchive,
   emptyDraft,
   plan,
@@ -81,6 +82,10 @@ it("accepts reasoned decisions, checks given quotes and signs off one exact text
   const open = decide(checked, { ...d, quote: "", finding: "Bias", action: "Open" })!;
   const mixed = decide(open, { ...d, quote: "", finding: "Power", action: "Resolved" })!;
   expect(approvable(mixed, draft)).toBe(false);
+  expect(reviewProgress(mixed, draft).reports[0]?.open).toEqual(["Bias"]);
+  expect(reviewProgress({ ...mixed, task: "Review swarm" }, draft).nextStage).toBe("synthesis");
+  expect(reviewProgress(mixed, { ...draft, sources: [] }).missingSources).toBe(true);
+  expect(reviewProgress(mixed, { ...draft, body: "The result was 9 [S1]." }).flags).toBe(1);
   expect(
     approvable(decide(mixed, { ...d, quote: "", finding: "Bias", action: "Declined" })!, draft),
   ).toBe(true);
@@ -94,6 +99,10 @@ it("accepts reasoned decisions, checks given quotes and signs off one exact text
   const zip = await JSZip.loadAsync(
     await (await makeArchive({ ...draft, body: "edited" }, [approved])).arrayBuffer(),
   );
+  expect(JSON.parse(await zip.file("review-progress.json")!.async("text"))).toMatchObject({
+    approved: false,
+    edited: true,
+  });
   expect(await zip.file("report.md")?.async("text")).toContain("DRAFT");
   expect(await zip.file("history.json")?.async("text")).toContain("The result was 7.");
   expect(await zip.file("SHA256SUMS")?.async("text")).toContain("sources.json");

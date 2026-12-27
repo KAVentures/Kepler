@@ -1,3 +1,4 @@
+import { StudyDashboard } from "./StudyDashboard";
 import { TeamPicker } from "./TeamPicker";
 import { Link } from "@tanstack/react-router";
 import { buildThreadRouteParams } from "../threadRoutes";
@@ -39,6 +40,7 @@ import {
   outlines,
   plan,
   reviewChecks,
+  reviewProgress,
   scaffold,
   scan,
   tasks,
@@ -111,7 +113,7 @@ function Report({
     reason,
   };
   return (
-    <article className={box}>
+    <article id={"kepler-report-" + job.id} tabIndex={-1} className={box}>
       <strong>{job.role}</strong>
       {thread && (
         <Link
@@ -459,6 +461,14 @@ export function ResearchStudio({
     }
   }
   const rows = scan(draft);
+  function reveal(target: string) {
+    requestAnimationFrame(() => {
+      const element = document.getElementById("kepler-report-" + target);
+      if (element instanceof HTMLDetailsElement) element.open = true;
+      element?.focus();
+      element?.scrollIntoView({ block: "start" });
+    });
+  }
   const summary = analysis(draft.artifact);
   const attachable = sources.filter((s) => !draft.sources.some((item) => item.id === s.id));
   const issueNames = {
@@ -535,6 +545,24 @@ export function ResearchStudio({
       {[book, reviews, latest].map((item) => (
         <StudyStatus key={item.file.path} file={item.file} problem={item.problem} />
       ))}
+      {study && (
+        <StudyDashboard
+          progress={reviewProgress(study, draft, rows)}
+          resume={(target) => {
+            setStep("review");
+            if (target === "synthesis" || target === "verification") {
+              setTask(study.task);
+              setStage(target);
+              setPreview("");
+              reveal("team");
+            } else reveal(target);
+          }}
+          inspect={() => {
+            setStep("draft");
+            reveal("citations");
+          }}
+        />
+      )}
       {step === "draft" && (
         <>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)]">
@@ -695,7 +723,7 @@ export function ResearchStudio({
                 )}
               </details>
               {rows.length > 0 && (
-                <details className={box}>
+                <details id="kepler-report-citations" tabIndex={-1} className={box}>
                   <summary className="cursor-pointer font-medium">
                     <T>Citation check</T> · {rows.filter((r) => r.issues.length).length}/
                     {rows.length} <T>to look at</T>
@@ -767,7 +795,7 @@ export function ResearchStudio({
       )}
       {step === "review" && (
         <>
-          <div className={box}>
+          <div id="kepler-report-team" tabIndex={-1} className={box}>
             <label className="block space-y-1 font-medium">
               <T>What do you need?</T>
               <select
@@ -864,7 +892,7 @@ export function ResearchStudio({
                 )),
               )}
               {!approved && (
-                <details className="space-y-2">
+                <details id="kepler-report-signoff" tabIndex={-1} className="space-y-2">
                   <summary className="cursor-pointer">
                     <T>Human sign-off</T>
                   </summary>
@@ -874,7 +902,7 @@ export function ResearchStudio({
                       and checked. Your sign-off covers the draft exactly as it is now.
                     </T>
                   </p>
-                  {reviewChecks(study, draft).map((c) => (
+                  {reviewChecks(study, draft, rows).map((c) => (
                     <label key={c} className="block">
                       <input
                         type="checkbox"

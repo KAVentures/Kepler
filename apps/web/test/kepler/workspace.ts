@@ -1,3 +1,4 @@
+import { emptyDraft } from "../../src/kepler/manuscriptWorkflow";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
@@ -51,6 +52,52 @@ export function registerResearchWorkspaceTests() {
   // A file read left unanswered by an earlier test in this file would stay pending for these.
   beforeAll(() => void installStudyFolder());
   beforeEach(() => localStorage.clear());
+  it("resumes saved findings without contacting a reviewer", async () => {
+    using _environment = installFakeEnvironment([]);
+    const draft = { ...emptyDraft, body: "Results [S1]." };
+    const entry = { id: "audit", at: "2026-01-01T00:00:00Z", task: "Audit my study" };
+    const job = {
+      id: "audit",
+      label: "Reviewer",
+      key: "test",
+      role: "Methods",
+      answer: "Check the control group.",
+    };
+    const decision = {
+      at: entry.at,
+      review: job.id,
+      action: "Open",
+      reason: "Check protocol",
+      finding: "Missing control group",
+      quote: "",
+      source: "",
+    };
+    using _folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(draft),
+      "Kepler/data/reviews.json": JSON.stringify({ items: [entry] }),
+      "Kepler/data/reviews/audit.json": JSON.stringify({
+        ...entry,
+        draft,
+        checked: [],
+        decisions: [decision],
+        rounds: [{ at: entry.at, stage: "review", jobs: [job] }],
+      }),
+    });
+    const calls: unknown[] = [];
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, (input) => {
+      calls.push(input);
+      return Effect.never;
+    });
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByRole("button", { name: /Methods · Missing control group/ }).click();
+    await expect
+      .element(page.getByRole("article").filter({ hasText: "Check the control group." }))
+      .toHaveFocus();
+    await page.getByRole("button", { name: /citation warnings/ }).click();
+    await expect.element(page.getByText("Unknown source", { exact: false }).first()).toBeVisible();
+    expect(calls).toHaveLength(0);
+  });
   it("switches to the native T3 composer and returns to the research question", async () => {
     using _environment = installFakeEnvironment([]);
     using _folder = installStudyFolder();
