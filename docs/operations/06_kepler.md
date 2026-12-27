@@ -93,7 +93,7 @@ Use **Refresh** to retrieve the latest results and **Stop run** to cancel active
 
 ## Website
 
-[The site](https://kaventures.github.io/Kepler/) is the plain HTML in [kepler/site](../../kepler/site/). A push to `main` that changes it publishes it, once **Settings → Pages → Source** is set to **GitHub Actions**. The README uses the same screenshots. Their answers and papers are made up for the demo, so keep that label when you replace them.
+The site is the plain HTML in [kepler/site](../../kepler/site/). It is not published yet. To publish it, set **Settings → Pages → Source** to **GitHub Actions**, then run **Publish Kepler site**. The README uses the same screenshots. Their answers and papers are made up for the demo, so keep that label when you replace them.
 
 ## Storage and limits
 

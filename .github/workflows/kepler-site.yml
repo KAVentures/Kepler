@@ -1,9 +1,6 @@
 name: Publish Kepler site
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ["kepler/site/**", ".github/workflows/kepler-site.yml"]
 permissions:
   contents: read
   pages: write

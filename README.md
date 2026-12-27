@@ -1,7 +1,7 @@
 <p align="center"><img src="kepler/site/images/icon.png" width="72" alt=""></p>
 <h1 align="center">Kepler</h1>
 <p align="center"><strong>Ask several AIs the same research question. Let them challenge each other. Check what they cite.</strong></p>
-<p align="center"><a href="https://kaventures.github.io/Kepler/">Website</a> · <a href="#get-started">Get started</a> · <a href="docs/user/kepler.md">Guide</a> · <a href="#faq">FAQ</a></p>
+<p align="center"><a href="#get-started">Get started</a> · <a href="docs/user/kepler.md">Guide</a> · <a href="#faq">FAQ</a></p>
 
 ![Two assistants answer the same question. Kepler flags a claim that says the opposite of its source.](kepler/site/images/discussion.webp)
 
