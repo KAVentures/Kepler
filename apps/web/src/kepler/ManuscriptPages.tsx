@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../components/ui/button";
 import { lazyPanel } from "../lib/lazyPanel";
 import { AskAbout, type Passage } from "./AskAbout";
+import { EarlierVersions, type OldPages } from "./EarlierVersions";
 import { manuscriptSession } from "./manuscriptSession";
 import { ManuscriptTools } from "./ManuscriptTools";
 import type { Draft } from "./manuscriptWorkflow";
@@ -49,6 +50,7 @@ export function ManuscriptPages({
   const [suggested, setSuggested] = useState<Suggestion[]>([]);
   const [shown, setShown] = useState<object | null>(null);
   const [notice, setNotice] = useState("");
+  const [old, setOld] = useState<OldPages | null>(null);
   const [selected, setSelected] = useState<{ passage: Passage; top: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const placing = useRef(false);
@@ -56,7 +58,7 @@ export function ManuscriptPages({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a finished reply marks its suggestions in the Word file once, and only an open editor can place them
   useEffect(() => {
     const next = waiting[0];
-    if (!next || shown !== pages.file || !shown || placing.current) return;
+    if (!next || shown !== pages.file || !shown || old || placing.current) return;
     placing.current = true;
     const place =
       next.kind === "comment"
@@ -104,6 +106,38 @@ export function ManuscriptPages({
         </Button>
       </div>
     );
+  const versions = (
+    <EarlierVersions
+      project={project}
+      session={session}
+      shown={old}
+      show={(next) => {
+        setSelected(null);
+        setOld(next);
+      }}
+      tell={setNotice}
+    />
+  );
+  if (old)
+    return (
+      <>
+        <div className="flex px-3">{versions}</div>
+        {notice && (
+          <p role="status" className="px-3 text-muted-foreground">
+            {notice}
+          </p>
+        )}
+        <div className="flex min-h-0 flex-1 flex-col border-t">
+          <PageEditor
+            key={old.version.number}
+            session={null}
+            file={old}
+            shown={() => {}}
+            changed={() => {}}
+          />
+        </div>
+      </>
+    );
   return (
     <>
       <ManuscriptTools
@@ -113,6 +147,7 @@ export function ManuscriptPages({
         edit={edit}
         ask={ask}
         tell={setNotice}
+        versions={versions}
       />
       {notice && (
         <p role="status" className="px-3 text-muted-foreground">

@@ -45,6 +45,49 @@ const cells = (row: string) =>
     .map((cell) => cell.trim());
 const tableRule = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/u;
 
+/** A table with merged cells, which the text of a manuscript holds as HTML. */
+function wordTable(html: string) {
+  const table = new DOMParser().parseFromString(html, "text/html").querySelector("table");
+  const rows = [...(table?.rows ?? [])];
+  const open = new Map<number, { left: number; span: number }>();
+  let width = 1;
+  const body = rows.map((row) => {
+    let at = 0;
+    let xml = "";
+    const cell = (span: number, merge: string, content: string) => {
+      xml += `<w:tc><w:tcPr>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${merge}</w:tcPr>${content}</w:tc>`;
+      at += span;
+    };
+    const carry = () => {
+      for (let above = open.get(at); above?.left; above = open.get(at)) {
+        above.left--;
+        cell(above.span, "<w:vMerge/>", "<w:p/>");
+      }
+    };
+    for (const own of row.cells) {
+      carry();
+      const lines = [...own.querySelectorAll("p, li")].map((line) => line.textContent);
+      const words = lines.length ? lines : [own.textContent];
+      if (own.rowSpan > 1) open.set(at, { left: own.rowSpan - 1, span: own.colSpan });
+      cell(
+        own.colSpan,
+        own.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : "",
+        words
+          .map((line) => {
+            const text = line.trim().replaceAll(/[\\`*[\]<>]/gu, "\\$&");
+            return paragraph(text && own.querySelector("strong, b") ? `**${text}**` : text);
+          })
+          .join(""),
+      );
+    }
+    carry();
+    width = Math.max(width, at);
+    return `<w:tr>${xml}</w:tr>`;
+  });
+  return `<w:tbl>${tableLook}<w:tblGrid>${"<w:gridCol/>".repeat(width)}</w:tblGrid>${body.join("")}</w:tbl>`;
+}
+const tableLook = `<w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr>`;
+
 export type WordBlock = { text: string; xml: string };
 
 /** Each heading, paragraph, list item and table of a text, with its Word form. */
@@ -72,6 +115,20 @@ export function wordBlocks(markdown: string) {
       numbered = false;
       const style = `<w:pStyle w:val="Heading${heading[1]!.length}"/>`;
       blocks.push({ text: line.trim(), xml: paragraph(heading[2]!, style) });
+    } else if (/^\s*<table[\s>]/u.test(line) && lines.indexOf("</table>", i) >= 0) {
+      flush();
+      const from = i;
+      // A table inside a cell has its own end.
+      for (let depth = 0; i < lines.length; i++) {
+        depth += (lines[i]!.match(/<table[\s>]/gu) ?? []).length;
+        depth -= (lines[i]!.match(/<\/table>/gu) ?? []).length;
+        if (depth <= 0) break;
+      }
+      const table = lines
+        .slice(from, i + 1)
+        .join("\n")
+        .trim();
+      blocks.push({ text: table, xml: wordTable(table) }, { text: "", xml: "<w:p/>" });
     } else if (line.includes("|") && tableRule.test(lines[i + 1] ?? "")) {
       flush();
       const from = i;
@@ -82,7 +139,7 @@ export function wordBlocks(markdown: string) {
       blocks.push(
         {
           text: table,
-          xml: `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>${"<w:gridCol/>".repeat(width)}</w:tblGrid>${rows
+          xml: `<w:tbl>${tableLook}<w:tblGrid>${"<w:gridCol/>".repeat(width)}</w:tblGrid>${rows
             .map(
               (row, n) =>
                 `<w:tr>${Array.from({ length: width }, (_, c) => `<w:tc>${paragraph(n || !row[c] ? (row[c] ?? "") : `**${row[c].replace(/^\*\*(.+)\*\*$/u, "$1")}**`)}</w:tc>`).join("")}</w:tr>`,

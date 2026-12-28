@@ -28,6 +28,8 @@ type Props = {
   project: EnvironmentProject;
   draft: Draft;
   apply: (patch: Partial<Draft>) => void;
+  /** Opens a Word file as it is, where the manuscript is shown as pages. */
+  openWord?: (file: File) => void;
 };
 
 export async function readPlainText(file: File) {
@@ -286,8 +288,8 @@ function Review({
             <div className="space-y-1 rounded-lg bg-muted p-3">
               <p>
                 <T>
-                  PDF text may appear out of order. Check columns, tables and equations. Images are
-                  not imported.
+                  A PDF gives only its text. To keep figures and tables, open the Word file of this
+                  paper instead.
                 </T>
               </p>
               {data.blank.length > 0 && (
@@ -431,7 +433,7 @@ function Review({
   );
 }
 
-export function ManuscriptImport({ project, draft, apply }: Props) {
+export function ManuscriptImport({ project, draft, apply, openWord }: Props) {
   const gt = useGT();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [saving, setSaving] = useState(false);
@@ -442,13 +444,16 @@ export function ManuscriptImport({ project, draft, apply }: Props) {
         multiple
         accept=".docx,.pdf,.md,.txt,.tex,.bib,.zip"
         label={gt`Import manuscript`}
-        choose={(files) =>
+        choose={(files) => {
+          const [first] = files;
+          if (openWord && first && files.length === 1 && /\.docx$/iu.test(first.name))
+            return openWord(first);
           setPreview({
             name: files.map((file) => file.name).join(", "),
             draft,
             result: read(project, files).catch(() => null),
-          })
-        }
+          });
+        }}
       >
         <T>Import Word, PDF, LaTeX or text</T>
       </FileButton>

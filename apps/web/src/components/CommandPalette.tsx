@@ -74,6 +74,7 @@ import {
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
+  FolderOpenIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
@@ -1269,7 +1270,7 @@ function OpenCommandPaletteDialog(props: {
     setNewProjectPublishes(false);
     setNewProjectPublishKind(null);
     pushPaletteView({
-      addonIcon: <FolderGit2Icon className={ADDON_ICON_CLASS} />,
+      addonIcon: <FolderPlusIcon className={ADDON_ICON_CLASS} />,
       groups: [],
     });
   };
@@ -1291,7 +1292,7 @@ function OpenCommandPaletteDialog(props: {
         searchTerms: ["local", "folder", "directory", "browse"],
         title: gt`Local folder`,
         description: gt`Browse a folder on disk`,
-        icon: <FolderPlusIcon className={ITEM_ICON_CLASS} />,
+        icon: <FolderOpenIcon className={ITEM_ICON_CLASS} />,
         keepOpen: true,
         run: async () => {
           await startAddProjectBrowse(environmentId, localFolderItemValue);
@@ -1305,8 +1306,8 @@ function OpenCommandPaletteDialog(props: {
         value: `action:add-project:${environmentId}:new`,
         searchTerms: ["new project", "create", "empty", "repository", "git init"],
         title: gt`New project`,
-        description: gt`Start a new Git repository from a name`,
-        icon: <FolderGit2Icon className={ITEM_ICON_CLASS} />,
+        description: gt`Start a new project`,
+        icon: <FolderPlusIcon className={ITEM_ICON_CLASS} />,
         keepOpen: true,
         run: async () => {
           startNewProject(environmentId, environmentId);
@@ -1919,7 +1920,7 @@ function OpenCommandPaletteDialog(props: {
       value: "action:new-project",
       searchTerms: ["new project", "create project", "empty", "repository", "repo", "git init"],
       title: gt`New project`,
-      icon: <FolderGit2Icon className={ITEM_ICON_CLASS} />,
+      icon: <FolderPlusIcon className={ITEM_ICON_CLASS} />,
       keepOpen: true,
       run: async () => {
         openNewProjectFlow();

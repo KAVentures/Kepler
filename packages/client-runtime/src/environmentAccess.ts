@@ -25,6 +25,7 @@ import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
 import type { ServerDirectEndpoint } from "@t3tools/contracts/server";
 import { createAdvertisedEndpoint } from "@t3tools/shared/advertisedEndpoint";
 import { isLocalLoopbackHost, isWildcardHost } from "@t3tools/shared/hostClassification";
+import { keplerName } from "@t3tools/shared/kepler/productName";
 import { setPairingTokenOnUrl } from "@t3tools/shared/remote";
 import { parseUrl } from "@t3tools/shared/url";
 import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
@@ -174,7 +175,10 @@ export function clientSessionName({
   client,
   subject,
 }: Pick<AccessClientSession, "client" | "subject">): string {
-  return client.label ?? ([client.os, client.browser].filter(Boolean).join(" · ") || subject);
+  // Computers that signed in before still carry the name T3 Code gave them.
+  return client.label
+    ? keplerName(client.label)
+    : [client.os, client.browser].filter(Boolean).join(" · ") || subject;
 }
 
 export const isClientSessionLive = (

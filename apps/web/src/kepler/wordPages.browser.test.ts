@@ -36,6 +36,31 @@ describe("Word pages", () => {
     expect(await pages.write(text)).toBe(false);
   });
 
+  it("keeps figures, equations and merged cells of a real paper when its text changes", async () => {
+    const table = `<table>
+<tr><td><p><strong>Group</strong></p></td><td><p><strong>p</strong></p></td></tr>
+<tr><td><p>Nap</p></td><td rowspan="2"><p>0.20</p></td></tr>
+<tr><td><p>Rest</p></td></tr>
+</table>`;
+    const paper = `First.\n\n${table}\n\nLast.`;
+    const source = await JSZip.loadAsync(await wordFromMarkdown(paper), { base64: true });
+    const xml = await source.file("word/document.xml")!.async("string");
+    const picture = `<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="9525" cy="9525"/><wp:docPr id="7" name="Figure"/></wp:inline></w:drawing></w:r></w:p>`;
+    const equation = `<w:p><w:r><w:t xml:space="preserve">Here </w:t></w:r><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>E=mc</m:t></m:r></m:oMath><w:r><w:br w:type="page"/><w:t>follows.</w:t></w:r></w:p>`;
+    source.file("word/document.xml", xml.replace("<w:tbl>", picture + equation + "<w:tbl>"));
+    const pages = await WordPages.open(await source.generateAsync({ type: "uint8array" }));
+    const before = await pages.text();
+    expect(before).toContain(table);
+    expect(await pages.write(before)).toBe(false);
+    await pages.write(before.replace("0.20", "0.03").replace("First.", "First and best."));
+    const after = await again(pages);
+    expect(await after.pages.text()).toBe(
+      before.replace("0.20", "0.03").replace("First.", "First and best."),
+    );
+    for (const part of ["<w:drawing>", "<m:oMath", '<w:vMerge w:val="restart"/>'])
+      expect(after.xml).toContain(part);
+  });
+
   it("changes only the words that differ and keeps hand formatting", async () => {
     const source = await JSZip.loadAsync(await wordFromMarkdown(text), { base64: true });
     const xml = await source.file("word/document.xml")!.async("string");

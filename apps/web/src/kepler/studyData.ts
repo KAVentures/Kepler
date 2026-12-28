@@ -30,7 +30,15 @@ export type Discussion = {
   earlierNumbers?: boolean;
 };
 export type ReviewEntry = { id: string; at: string; task: Task };
-export type Version = { number: number; name: string; at: string; words: number; file: string };
+export type Version = {
+  number: number;
+  name: string;
+  at: string;
+  words: number;
+  file: string;
+  /** Which Word file this is a copy of, so the same one is not kept twice. */
+  revision?: string;
+};
 export type Versions = {
   items: Version[];
   /** The version last written to Main.docx, and the text of that file. */

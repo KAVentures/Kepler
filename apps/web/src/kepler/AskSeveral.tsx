@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/research-room";
 import { rankComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isReasoningSelect } from "@t3tools/client-runtime/model-traits";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, MessageCircleIcon, UsersIcon } from "lucide-react";
@@ -16,13 +17,37 @@ import { getDisplayModelName } from "../components/chat/providerIconUtils";
 import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 import type { AppModelOption } from "../modelSelection";
 import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "../providerInstances";
+import { getProviderModelCapabilities } from "../providerModels";
+import {
+  getProviderOptionCurrentValue,
+  selectableProviderOptionChoices,
+} from "@t3tools/shared/model";
 import { setAskedModels, setTogetherMode, useChatMaterial } from "./chatMaterial";
 
 const MOST = 6;
 const same = (a: AskedModel) => (b: AskedModel) =>
   a.instanceId === b.instanceId && a.model === b.model;
+
+/** The levels a model can think at, and the one it uses when nobody chooses. */
+function effortsOf({ models, driverKind }: ProviderInstanceEntry, model: string) {
+  const control = getProviderModelCapabilities(models, model, driverKind).optionDescriptors?.find(
+    isReasoningSelect,
+  );
+  const usual = getProviderOptionCurrentValue(control);
+  const levels = control ? selectableProviderOptionChoices(control) : [];
+  return control && levels.length > 1
+    ? { id: control.id, name: control.label, levels, usual: String(usual ?? levels[0]!.id) }
+    : null;
+}
 
 /** Who answers in this chat: its own AI, or several working together through it. */
 export function AskSeveral({
@@ -146,10 +171,13 @@ export function AskSeveral({
               <ul className="max-h-64 space-y-1 overflow-y-auto" aria-label={gt`AIs to ask`}>
                 {shown.map((choice) => {
                   const { instanceId, model, entry, option } = choice;
-                  const checked = asked.some(same(choice));
+                  const own = asked.find(same(choice));
+                  const checked = own !== undefined;
+                  const efforts = effortsOf(entry, model);
+                  const effort = own?.effort?.value ?? efforts?.usual;
                   return (
-                    <li key={instanceId + "/" + model}>
-                      <label className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-accent">
+                    <li key={instanceId + "/" + model} className="flex items-center gap-1">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-accent">
                         <Checkbox
                           checked={checked}
                           disabled={!checked && asked.length >= MOST}
@@ -158,7 +186,17 @@ export function AskSeveral({
                               threadId,
                               checked
                                 ? asked.filter((other) => !same(choice)(other))
-                                : [...asked, { instanceId, model }],
+                                : [
+                                    ...asked,
+                                    {
+                                      instanceId,
+                                      model,
+                                      // Said outright, or this AI would think as hard as the one asking it.
+                                      ...(efforts && {
+                                        effort: { id: efforts.id, value: efforts.usual },
+                                      }),
+                                    },
+                                  ],
                             )
                           }
                         />
@@ -171,6 +209,39 @@ export function AskSeveral({
                             : (option.subProvider ?? entry.displayName)}
                         </span>
                       </label>
+                      {checked && efforts && effort && (
+                        <Select
+                          value={effort}
+                          onValueChange={(value) => {
+                            if (value)
+                              setAskedModels(
+                                threadId,
+                                asked.map((other) =>
+                                  same(choice)(other)
+                                    ? { ...other, effort: { id: efforts.id, value } }
+                                    : other,
+                                ),
+                              );
+                          }}
+                        >
+                          <SelectTrigger
+                            size="xs"
+                            variant="ghost"
+                            aria-label={gt`Effort of ${{ name: getDisplayModelName(option) }}`}
+                          >
+                            <SelectValue>
+                              {efforts.levels.find(({ id }) => id === effort)?.label ?? effort}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectPopup align="end" alignItemWithTrigger={false}>
+                            {efforts.levels.map((level) => (
+                              <SelectItem key={level.id} value={level.id} label={level.label}>
+                                {level.label}
+                              </SelectItem>
+                            ))}
+                          </SelectPopup>
+                        </Select>
+                      )}
                     </li>
                   );
                 })}
@@ -205,14 +276,16 @@ export function AskedModels({
   return (
     <p className="me-1 flex max-w-[80%] flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
       {gt`Asked:`}
-      {models.map(({ instanceId, model }) => (
-        <ModelMentionChip
-          key={instanceId + "/" + model}
-          environmentId={environmentId}
-          instanceId={instanceId}
-          model={model}
-          source={model}
-        />
+      {models.map(({ instanceId, model, effort }) => (
+        <span key={instanceId + "/" + model} className="inline-flex items-center gap-1">
+          <ModelMentionChip
+            environmentId={environmentId}
+            instanceId={instanceId}
+            model={model}
+            source={model}
+          />
+          {effort?.value}
+        </span>
       ))}
     </p>
   );

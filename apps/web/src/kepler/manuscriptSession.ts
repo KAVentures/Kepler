@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { DocxEditorRef } from "@betteroffice/docx-react";
+import { base64Bytes } from "../lib/base64";
 import {
   mainPath,
   type OpenManuscript,
@@ -16,11 +17,15 @@ import {
   worksOf,
 } from "./manuscriptFile";
 import type { Draft, StudioSource } from "./manuscriptWorkflow";
-import { draftFile } from "./studyData";
+import { draftFile, type Version } from "./studyData";
 import { groupSuggestions, type Suggestion } from "./Suggestions";
 import { studyFile } from "./studyFiles";
-import { keepDraft } from "./versions";
+import { keepDraft, keepPages, readVersion } from "./versions";
 import { WordPages } from "./wordPages";
+import { fitWordFile } from "./wordPictures";
+
+/** While someone writes, a copy of how it was before is kept this often. */
+const copyEvery = 15 * 60_000;
 
 export type PagesState = {
   readonly status: "loading" | "ready" | "unreadable";
@@ -49,6 +54,7 @@ export class ManuscriptSession {
   private editor: DocxEditorRef | null = null;
   private edits = 0;
   private savedEdits = 0;
+  private copied = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private stopWatching: (() => void) | undefined;
 
@@ -124,9 +130,19 @@ export class ManuscriptSession {
   };
   private readonly dirty = () => this.edits !== this.savedEdits;
 
+  /** Keeps the pages as they are on disk. The same pages are never kept twice. */
+  private async keep(name = "") {
+    if (!this.open?.revision || !this.open.body.trim()) return true;
+    const draft = { ...this.draft, body: this.open.body };
+    const kept = await keepPages(this.study, draft, name, this.open.bytes).catch(() => null);
+    if (kept) this.copied = Date.now();
+    return kept !== null;
+  }
+
   private async store(bytes: Uint8Array, from: string | undefined, at: number) {
     if (!this.open) return false;
     this.set({ saving: true });
+    if (Date.now() - this.copied > copyEvery) await this.keep();
     const saved = await savePages(this.study, bytes, this.open, from).catch(
       () => "failed" as const,
     );
@@ -190,6 +206,69 @@ export class ManuscriptSession {
         { from: body },
       );
     });
+  };
+
+  /** Puts other pages in place of these, which are kept as a version first. */
+  private readonly replace = async (
+    bytes: Uint8Array,
+    name: string,
+    patch: (draft: Draft) => Partial<Draft>,
+  ) => {
+    if (!(await this.flush())) return false;
+    return this.enqueue(async () => {
+      const file = this.open ? null : await readWordFile(this.study, mainPath);
+      if (!this.open) {
+        // A LaTeX manuscript has no pages, so its text is what there is to keep.
+        const { draft } = this;
+        if (!file || (draft.body.trim() && !(await keepDraft(this.study, draft, name))))
+          return false;
+        this.open = { bytes, revision: file.revision, body: draft.body, outside: false };
+      } else if (!(await this.keep(name))) return false;
+      const before = this.draft;
+      const drafts = studyFile(this.study, draftFile);
+      if (!(await drafts.save({ ...before, ...patch(before) }, true))) return false;
+      if (!(await this.store(bytes, this.draft.body, this.edits))) return false;
+      this.set({ status: "ready", file: { bytes } });
+      return true;
+    });
+  };
+
+  /** Opens a Word file with everything in it: pictures, tables, comments and tracked changes. */
+  readonly openWord = async (picked: File) => {
+    const { prepareOffice } = await import("../components/files/officeArchive");
+    // Refuses damaged files and ones made to overload a computer.
+    await prepareOffice(await picked.arrayBuffer(), "docx");
+    const original = new Uint8Array(await picked.arrayBuffer());
+    const bytes = await fitWordFile(original);
+    if (!bytes) return "large" as const;
+    const title = picked.name.replace(/\.\w+$/u, "");
+    const done = await this.replace(bytes, "Before manuscript import", (draft) => ({
+      title: draft.title.trim() && draft.body.trim() ? draft.title : title,
+    }));
+    return done ? (bytes === original ? "opened" : "smaller") : "failed";
+  };
+
+  /** The pages of an earlier version. Null when its file is gone or was not Word. */
+  readonly version = async ({ file }: Version) => {
+    if (!file.endsWith(".docx")) return null;
+    const found = await readWordFile(this.study, file);
+    return found?.revision && !found.truncated ? base64Bytes(found.contents) : null;
+  };
+  /** Makes an earlier version the current one. What is there now is kept as a version. */
+  readonly goBackTo = async (version: Version) => {
+    const [bytes, old] = await Promise.all([
+      this.version(version),
+      readVersion(this.study, version.number),
+    ]);
+    if (!bytes || !old) return false;
+    return this.replace(bytes, "", (now) => ({
+      title: old.title,
+      citations: old.citations ?? "apa",
+      sources: [
+        ...now.sources,
+        ...old.sources.filter(({ id }) => !now.sources.some((source) => source.id === id)),
+      ],
+    }));
   };
 
   readonly cite = (style?: CitationStyle) =>

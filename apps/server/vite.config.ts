@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
+import { keplerNamePlugin } from "../../scripts/lib/kepler-name.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version.ts";
 import rootPackageJson from "../../package.json" with { type: "json" };
@@ -20,6 +21,10 @@ import {
 } from "../../scripts/lib/cli-external-packages.ts";
 
 export { shouldBundleCliDependency };
+
+// Server text that people read. What agents, other computers and Git are told keeps T3 Code's name.
+const RENAMED =
+  /\/(?:packages\/[^/]+\/src\/|apps\/server\/src\/(?:auth|desktopUpdate|feedback|mcpApps|persistence|policy|project|provider|speech|usage)\/(?!acp\/|CodexChatGptAuth|DatabaseMigrat)|apps\/server\/src\/(?:httpResponseErrorGuard|serverOwnership|startupAccess)\.ts)/u;
 
 const sourceDir = NodePath.join(import.meta.dirname, "src");
 const serverAssets = Object.fromEntries(
@@ -103,6 +108,7 @@ export default mergeConfig(
     },
     pack: {
       plugins: [
+        keplerNamePlugin(RENAMED),
         {
           // Every server module reads its version from this manifest import.
           name: "t3code:build-version",
