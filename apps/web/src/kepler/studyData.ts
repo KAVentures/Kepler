@@ -70,6 +70,9 @@ const isStudy = (value: unknown): value is Study =>
           typeof item.position === "number" &&
           Number.isInteger(item.position) &&
           item.position > 0 &&
+          [item.evidence, item.claim, item.replaces].every(
+            (text) => text === undefined || typeof text === "string",
+          ) &&
           (item.verdict === "supported" ||
             item.verdict === "unclear" ||
             item.verdict === "contradicted"),

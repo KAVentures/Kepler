@@ -226,7 +226,7 @@ export function registerResearchWorkspaceTests() {
     );
     await expect.element(page.getByText(/human assessments need resolution/)).toBeVisible();
     await page.getByLabelText("Manuscript text").fill("The mean was 5 [S8].");
-    await expect.element(page.getByText(/assessments belong to other revisions/)).toBeVisible();
+    await expect.element(page.getByText(/assessments no longer count/)).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Assess this claim" })).toBeVisible();
   });
   it("lists a reviewer's criticisms, shows the passage and records a response to one of them", async () => {

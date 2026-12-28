@@ -39,6 +39,23 @@ function ClaimAssessment({
           {current.reason}
         </p>
       )}
+      {row.earlier && (
+        <div className="space-y-1 rounded-md border border-dashed p-2 text-sm break-words">
+          <p className="font-medium">
+            <T>The text or evidence changed since you assessed this. Check it again.</T>
+          </p>
+          <p className="text-muted-foreground">
+            {labels[row.earlier.verdict]} · {time(row.earlier.at)}
+            <br />
+            {row.earlier.reason}
+          </p>
+          {row.earlier.claim !== row.claim && (
+            <p className="text-muted-foreground">
+              <T>Text at that time</T> · {row.earlier.claim}
+            </p>
+          )}
+        </div>
+      )}
       {!locked &&
         (editing ? (
           <div className="space-y-2">
@@ -96,7 +113,9 @@ function ClaimAssessment({
 export function EvidencePanel(props: Props & { show: (quote: string) => void }) {
   const { record, study, show } = props;
   const gt = useGT();
-  const [filter, setFilter] = useState<"all" | "flagged" | "unassessed" | "unresolved">("all");
+  const [filter, setFilter] = useState<"all" | "flagged" | "unassessed" | "again" | "unresolved">(
+    "all",
+  );
   const labels = useIssueLabels();
   const rows = record.entries;
   const visible = rows.filter(
@@ -106,7 +125,9 @@ export function EvidencePanel(props: Props & { show: (quote: string) => void }) 
         ? row.issues.length
         : filter === "unassessed"
           ? !row.assessment
-          : row.assessment && row.assessment.verdict !== "supported"),
+          : filter === "again"
+            ? row.earlier
+            : row.assessment && row.assessment.verdict !== "supported"),
   );
   if (!rows.length && !record.uncited.length) return null;
   return (
@@ -180,6 +201,7 @@ export function EvidencePanel(props: Props & { show: (quote: string) => void }) 
           <option value="all">{gt`All scanned citations`}</option>
           <option value="flagged">{gt`Wording warnings`}</option>
           <option value="unassessed">{gt`No human assessment`}</option>
+          <option value="again">{gt`Needs another check`}</option>
           <option value="unresolved">{gt`Unclear or contradicted`}</option>
         </select>
       </label>
@@ -249,7 +271,8 @@ export function RevisionNotice({ record }: Pick<Props, "record">) {
       )}
       {record.outdated > 0 && (
         <p>
-          {record.outdated} <T>assessments belong to other revisions and are excluded.</T>
+          {record.outdated}{" "}
+          <T>assessments no longer count because the text or evidence changed. Check them again.</T>
         </p>
       )}
       {record.unresolved > 0 && (

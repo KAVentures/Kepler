@@ -83,6 +83,34 @@ it("requires a real source, a reason and a matching study for an assessment", ()
   expect(assess({ ...study, id: "other" }, record, 1, "supported", "Read", "t")).toBeUndefined();
   expect(assess(study, record, 2, "supported", "Read", "t")).toBeUndefined();
 });
+it("keeps a verdict through edits elsewhere and asks again when its own text or evidence changes", () => {
+  const claim = draft.body;
+  const judged = assess(
+    study,
+    evidenceRecord(draft, scan(draft), study),
+    1,
+    "contradicted",
+    "Wrong column",
+    "t1",
+  )!;
+  const view = (next: Draft, record = judged) => evidenceRecord(next, scan(next), record);
+  const elsewhere = { ...draft, title: "New title", body: "A new opening [S9].\n\n" + claim };
+  expect(view(elsewhere).entries[1]?.assessment?.reason).toBe("Wrong column");
+  expect(view(elsewhere)).toMatchObject({ outdated: 0, unresolved: 1 });
+  expect(approvable(complete(judged, elsewhere), elsewhere)).toBe(false);
+  for (const next of [
+    { ...draft, body: claim.replace("[S8]", "again [S8]") },
+    { ...draft, body: claim + " That did not hold later." },
+    { ...draft, sources: draft.sources.map((s) => ({ ...s, text: s.text + " Corrected." })) },
+  ]) {
+    const changed = view(next);
+    expect(changed.entries[0]).toMatchObject({ assessment: null, earlier: { at: "t1" } });
+    expect(changed.outdated).toBe(1);
+    const again = assess(judged, changed, 1, "supported", "Read again", "t2")!;
+    expect(view(next, again)).toMatchObject({ outdated: 0, unresolved: 0 });
+  }
+  expect(view({ ...draft, body: "Entirely different words here [S8]." }).outdated).toBe(0);
+});
 it("keeps an assessment trail, blocks unresolved findings, and never carries verdicts to a changed input", async () => {
   const rows = scan(draft);
   const start = evidenceRecord(draft, rows, study);
@@ -102,7 +130,7 @@ it("keeps an assessment trail, blocks unresolved findings, and never carries ver
   expect(reviewFile(study.id).parse({ ...corrected, assessments: [{}] })).toBeNull();
   const revision = { ...draft, artifact: "x\n8" };
   const record = evidenceRecord(revision, scan(revision), corrected);
-  expect(record.outdated).toBe(2);
+  expect(record.outdated).toBe(1);
   expect(record.entries[0]?.assessment).toBeNull();
   const { default: Zip } = await import("jszip");
   const zip = await Zip.loadAsync(await (await makeArchive(draft, [corrected])).arrayBuffer());

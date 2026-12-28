@@ -10,6 +10,11 @@ export type Assessment = {
   verdict: Verdict;
   reason: string;
   at: string;
+  /** Its paragraph, source and analysis file. Missing in studies saved by earlier versions. */
+  evidence?: string;
+  claim?: string;
+  /** The earlier assessment this one answers again. */
+  replaces?: string;
 };
 type Rows = ReturnType<typeof scan>;
 
@@ -50,6 +55,22 @@ export function inputChanges(before: Draft, after: Draft) {
   };
 }
 
+const paragraphAt = (body: string, offset: number) => {
+  let from = 0;
+  for (const gap of body.matchAll(/\n[^\S\n]*\n/gu)) {
+    if (gap.index >= offset) return body.slice(from, gap.index).trim();
+    from = gap.index + gap[0].length;
+  }
+  return body.slice(from).trim();
+};
+const wordsOf = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+/** The share of words two claims have in common, from 0 to 1. */
+function likeness(a: string, b: string) {
+  if (a === b) return 1;
+  const [left, right] = [wordsOf(a), wordsOf(b)];
+  return [...left].filter((word) => right.has(word)).length / Math.max(left.size, right.size, 1);
+}
+
 export function evidenceRecord(draft: Draft, rows: Rows, study?: Study | null) {
   const revision = draftRevision(draft);
   const attachments = new Map(draft.sources.map((s, i) => [sourceId(s, i), s]));
@@ -57,16 +78,57 @@ export function evidenceRecord(draft: Draft, rows: Rows, study?: Study | null) {
   const missing = [
     ...new Set(markers.filter((m) => !attachments.get(m.id)?.text.trim()).map((m) => m.id)),
   ];
-  const assessments = new Map<number, Assessment>();
-  let outdated = 0;
+  const analysisRevision = draft.artifact ? fileContentRevision(draft.artifact) : null;
+  const sources = draft.sources.map((s, i) => ({
+    citation: sourceId(s, i),
+    key: s.id,
+    version: s.record?.version ?? null,
+    revision: fileContentRevision(JSON.stringify(s)),
+  }));
+  const sourceRevisions = new Map(sources.map((s) => [s.citation, s.revision]));
+  const repeats = new Map<string, number>();
+  const keys = rows.map((row) => {
+    const paragraph = paragraphAt(draft.body, markers[row.position - 1]?.offset ?? 0);
+    const place = row.id + "\n" + paragraph;
+    const repeat = (repeats.get(place) ?? 0) + 1;
+    repeats.set(place, repeat);
+    return fileContentRevision(
+      JSON.stringify([
+        place,
+        repeat,
+        row.claim,
+        sourceRevisions.get(row.id),
+        draft.filename,
+        analysisRevision,
+      ]),
+    );
+  });
+  const latest = new Map<string, Assessment>();
   for (const entry of study?.assessments ?? []) {
-    if (entry.revision !== revision) {
-      outdated++;
-      continue;
-    }
-    if (rows[entry.position - 1]?.id === entry.citation) assessments.set(entry.position, entry);
+    if (entry.replaces) latest.delete(entry.replaces);
+    latest.set(entry.evidence ?? entry.revision + ":" + String(entry.position), entry);
   }
-  const entries = rows.map((row) => {
+  const assessments = rows.map((row, i) => {
+    const old = latest.get(revision + ":" + String(row.position));
+    return latest.get(keys[i]!) ?? (old?.citation === row.id ? old : null);
+  });
+  const current = new Set(assessments);
+  const stale = new Set([...latest.values()].filter((entry) => !current.has(entry)));
+  // An edited claim keeps its citation and most of its words.
+  const earlier = rows.map((row, i) => {
+    if (assessments[i]) return null;
+    let best: Assessment | null = null;
+    let score = 0.5;
+    for (const entry of stale) {
+      if (entry.citation !== row.id || !entry.claim || !row.claim) continue;
+      const next = likeness(entry.claim, row.claim);
+      // Of two equal matches, the later assessment counts.
+      if (next >= score) [best, score] = [entry, next];
+    }
+    if (best) stale.delete(best);
+    return best;
+  });
+  const entries = rows.map((row, i) => {
     const source = attachments.get(row.id);
     return {
       ...row,
@@ -75,7 +137,10 @@ export function evidenceRecord(draft: Draft, rows: Rows, study?: Study | null) {
       doi: source?.record?.doi ?? null,
       version: source?.record?.version ?? null,
       hasText: Boolean(source?.text.trim()),
-      assessment: assessments.get(row.position) ?? null,
+      evidence: keys[i]!,
+      assessment: assessments[i] ?? null,
+      /** What was decided before this claim or its evidence changed. */
+      earlier: earlier[i] ?? null,
     };
   });
   const unresolved = entries.filter(
@@ -85,21 +150,16 @@ export function evidenceRecord(draft: Draft, rows: Rows, study?: Study | null) {
     revision,
     reviewId: study?.id ?? null,
     reviewedRevision: study ? draftRevision(study.draft) : null,
-    analysisRevision: draft.artifact ? fileContentRevision(draft.artifact) : null,
+    analysisRevision,
     changes: study ? inputChanges(study.draft, draft) : null,
-    outdated,
+    outdated: entries.filter((e) => e.earlier).length + [...stale].filter((e) => !e.claim).length,
     unresolved,
     entries,
     missing,
     markerCount: markers.length,
     unscanned: markers.slice(rows.length),
     uncited: uncitedClaims(draft.body),
-    sources: draft.sources.map((s, i) => ({
-      citation: sourceId(s, i),
-      key: s.id,
-      version: s.record?.version ?? null,
-      revision: fileContentRevision(JSON.stringify(s)),
-    })),
+    sources,
   };
 }
 
@@ -128,6 +188,9 @@ export function assess(
     verdict,
     reason,
     at,
+    evidence: row.evidence,
+    claim: row.claim,
+    ...(row.earlier?.evidence && { replaces: row.earlier.evidence }),
   };
   return { ...study, assessments: [...(study.assessments ?? []), entry], checked: [] };
 }
