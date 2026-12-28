@@ -1,3 +1,4 @@
+import { useDeveloperTools } from "../../kepler/useResearchTools";
 import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -885,6 +886,7 @@ export function GeneralSettingsPanel() {
   const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
     readLastEnabledProjectGroupingMode(),
   );
+  const [developerTools, setDeveloperTools] = useDeveloperTools();
   const languageValue = SUPPORTED_LOCALES.includes(settings.language)
     ? settings.language
     : SYSTEM_LANGUAGE;
@@ -1236,6 +1238,17 @@ export function GeneralSettingsPanel() {
                 updateSettings({ usageLimitsShowUsed: Boolean(checked) })
               }
               aria-label={gt`Show usage consumed`}
+            />
+          }
+        />
+        <SettingsRow
+          {...setting("developer-tools")}
+          description={<T>Show Git, terminal, issue and pull request controls on this device.</T>}
+          control={
+            <Switch
+              checked={developerTools}
+              onCheckedChange={(checked) => setDeveloperTools(Boolean(checked))}
+              aria-label={gt`Developer tools`}
             />
           }
         />

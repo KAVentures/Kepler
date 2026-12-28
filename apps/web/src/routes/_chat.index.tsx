@@ -9,13 +9,10 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isElectron } from "../env";
 import { useCurrentStudy } from "../kepler/currentStudy";
-import { useT3Workspace, useViewsLinked } from "../kepler/useResearchTools";
-import { NoProjectsHero } from "../components/NoProjectsHero";
 import { Welcome } from "../kepler/Welcome";
 import { Button } from "../components/ui/button";
 import { HostedEmptyState } from "../components/HostedEmptyState";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
-import { ResearchRoom } from "../kepler/ResearchRoom";
 import { SidebarInset } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { pickHomeProject } from "../homeDraft";
@@ -45,31 +42,10 @@ function ChatIndexRouteView() {
     if (environments.length === 0) return <HostedEmptyState />;
   }
 
-  return <WorkspaceLanding />;
-}
-function WorkspaceLanding() {
-  const gt = useGT();
-  const projects = useProjects();
-  const primary = usePrimaryEnvironment();
-  const [t3] = useT3Workspace();
-  if (t3 || !projects.some((p) => p.environmentId === primary?.environmentId))
-    return <IndexDraftLanding />;
-  return (
-    <SidebarInset
-      {...workspaceAreaProps("home", 1, gt`Research room`)}
-      role="main"
-      className="h-dvh min-h-0 overflow-hidden"
-    >
-      <WorkspacePageHeader electron={isElectron} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <ResearchRoom />
-      </div>
-    </SidebarInset>
-  );
+  return <IndexDraftLanding />;
 }
 
 function IndexDraftLanding() {
-  const [t3] = useT3Workspace();
   const projects = useProjects();
   const threads = useVisibleThreadShells();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
@@ -95,11 +71,9 @@ function IndexDraftLanding() {
     expectsPrimaryEnvironment();
   const timedOut = useDeadlinePassed(waitingForPrimary ? deadline : null);
 
-  const [linked] = useViewsLinked();
   const [study] = useCurrentStudy(primary?.environmentId ?? null);
   const studyProject = projects.find(
     (project) =>
-      linked &&
       project.id === study &&
       project.environmentId === primary?.environmentId &&
       connected.includes(project.environmentId),
@@ -149,7 +123,7 @@ function IndexDraftLanding() {
   }
   // A pending environment cannot prove the workspace is empty.
   if (!bootstrapped) return null;
-  return t3 ? <NoProjectsHero /> : <Welcome />;
+  return <Welcome />;
 }
 
 function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {

@@ -60,6 +60,8 @@ import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  LibraryIcon,
+  FileTextIcon,
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
@@ -305,8 +307,6 @@ import { buildSidebarProjectPickerEntries } from "../sidebarProjectGrouping";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
-import { openStudy } from "../kepler/currentStudy";
-import { isT3Workspace } from "../kepler/useResearchTools";
 import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
@@ -705,15 +705,6 @@ function OpenCommandPaletteDialog(props: {
     if (!projectOpen.isCurrent()) return;
     if (project !== null && (await moveDraftToAddedProject(project, projectOpen.pathname))) return;
     if (router.latestLocation.pathname === projectOpen.pathname) {
-      if (
-        projectOpen.pathname === "/" &&
-        projectRef.environmentId === primaryEnvironmentId &&
-        !isT3Workspace()
-      ) {
-        // The research room is the home page, so a study added there opens in place.
-        openStudy(projectRef);
-        return;
-      }
       await openProjectNewThread(projectRef);
     }
   };
@@ -1815,6 +1806,32 @@ function OpenCommandPaletteDialog(props: {
         useRightPanelStore.getState().open(threadRef, "subagents");
       },
     });
+  }
+
+  if (activeThread) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push(
+      {
+        kind: "action",
+        value: "action:open-manuscript",
+        searchTerms: ["manuscript", "paper", "draft", "write", "word", "panel"],
+        title: gt`Open manuscript`,
+        icon: <FileTextIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          useRightPanelStore.getState().open(threadRef, "manuscript");
+        },
+      },
+      {
+        kind: "action",
+        value: "action:open-sources",
+        searchTerms: ["sources", "papers", "references", "library", "literature", "panel"],
+        title: gt`Open sources`,
+        icon: <LibraryIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          useRightPanelStore.getState().open(threadRef, "sources");
+        },
+      },
+    );
   }
 
   if (activeThread !== null && canShareActiveThreadWithGuest) {

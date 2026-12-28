@@ -125,7 +125,7 @@ import {
   multipleModelSendBlock,
   referencedThreadContexts,
 } from "./composerSend.logic";
-import { withAskedModels } from "../../kepler/askedModels";
+import { setChatSources, withChatMaterial } from "../../kepler/chatMaterial";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import {
@@ -1235,8 +1235,8 @@ export function useComposerSend(input: ComposerSendInput) {
       model: ctxSelectedModel,
       models: ctxSelectedProviderModels,
       effort: ctxSelectedPromptEffort,
-      text: withAskedModels(
-        threadIdForSend,
+      text: withChatMaterial(
+        scopeThreadRef(environmentId, threadIdForSend),
         messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
       ),
     });
@@ -2024,6 +2024,7 @@ export function useComposerSend(input: ComposerSendInput) {
     markMessageSent();
     sendInFlightRef.current = false;
     setSetupQueueSendThreadKey((current) => (current === activeThreadKey ? null : current));
+    if (turnStartSucceeded) setChatSources(threadIdForSend, []);
     if (!turnStartSucceeded) {
       setDockedDraftHeroThreadKey((currentThreadKey) =>
         currentThreadKey === activeThreadKey ? null : currentThreadKey,

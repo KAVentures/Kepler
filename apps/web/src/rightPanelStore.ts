@@ -30,6 +30,8 @@ const RIGHT_PANEL_KINDS = [
   "pull-request",
   "pull-requests",
   "subagents",
+  "manuscript",
+  "sources",
   "issue",
   "thread",
   "linked-thread",
@@ -94,6 +96,8 @@ export type RightPanelSurface =
     }
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: "subagents"; kind: "subagents" }
+  | { id: "manuscript"; kind: "manuscript" }
+  | { id: "sources"; kind: "sources" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -362,6 +366,10 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "subagents":
       return { id: "subagents", kind };
+    case "manuscript":
+      return { id: "manuscript", kind };
+    case "sources":
+      return { id: "sources", kind };
     case "device":
       return { id: "device", kind };
   }

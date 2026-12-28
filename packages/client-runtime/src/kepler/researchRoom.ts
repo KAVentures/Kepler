@@ -15,6 +15,8 @@ export * from "./latex.ts";
 export * from "./paperText.ts";
 export * from "./scriptRuns.ts";
 export * from "./askTogether.ts";
+export * from "./manuscriptChanges.ts";
+export * from "./researchMessage.ts";
 export { roomBilling, tightestWindow, type Billing } from "./roomBilling.ts";
 export {
   auditCitations,

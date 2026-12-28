@@ -50,7 +50,6 @@ import { useResearchLaunch } from "./useResearchLaunch";
 import { buildThreadRouteParams } from "../threadRoutes";
 
 import { Button } from "../components/ui/button";
-import { useDeveloperTools, useViewsLinked } from "./useResearchTools";
 
 import { useAtomCommand } from "../state/use-atom-command";
 import { threadEnvironment } from "../state/threads";
@@ -198,9 +197,8 @@ function Reply({
     ? firstGroupAnswer(projection?.runs ?? [], messages)
     : messages.findLast((m) => m.role === "assistant" && m.runId === thread.latestRun?.runId);
   // What the researcher and this model wrote in the chat after the shared round.
-  const [linked] = useViewsLinked();
   const later =
-    linked && group && answer
+    group && answer
       ? messages.findLast(
           (m) =>
             m.role === "assistant" &&
@@ -1040,7 +1038,6 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
 
 export function ResearchRoom() {
   const gt = useGT();
-  const [developer, setDeveloper] = useDeveloperTools();
   const environment = usePrimaryEnvironmentId();
   const projects = useProjects().filter((p) => p.environmentId === environment);
   const [id, setId] = useCurrentStudy(environment);
@@ -1055,7 +1052,7 @@ export function ResearchRoom() {
             <OrbitIcon size={18} /> <T>Kepler</T>
           </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            <T>Research room</T>
+            <T>Research tools</T>
           </h1>
         </div>
         <div className="flex w-full items-center gap-2 sm:w-96">
@@ -1088,14 +1085,6 @@ export function ResearchRoom() {
           <T>Open a local project first.</T>
         </p>
       )}
-      <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        <input
-          type="checkbox"
-          checked={developer}
-          onChange={(e) => setDeveloper(e.target.checked)}
-        />
-        <T>Show developer tools</T>
-      </label>
     </section>
   );
 }

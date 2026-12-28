@@ -378,6 +378,7 @@ import {
   buildComposerPromptHistoryEntries,
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
+import { StartShortcuts } from "../kepler/StartShortcuts";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { pendingDraftWork } from "./chat/pendingDraftWork";
@@ -3760,6 +3761,19 @@ export default function ChatView(props: ChatViewProps) {
     void onSend(undefined, "auto", "foreground", { annotation, image });
   };
   const sendPreviewAnnotationStable = useStableCallback(sendPreviewAnnotation);
+  const askFromStudy = (text: string) => {
+    const written = promptRef.current.trim();
+    const next = written ? `${written}\n\n${text}` : text;
+    setComposerDraftPrompt(composerDraftTarget, next);
+    // A half-written message or an open question from the AI stays the user's to send.
+    if (written || activePendingUserInput) {
+      composerRef.current?.focusAtEnd();
+      return;
+    }
+    promptRef.current = next;
+    void onSend();
+  };
+  const askFromStudyStable = useStableCallback(askFromStudy);
   const onComposerResumeStable = useStableCallback(onResume);
   const onComposerCompactContextStable = useStableCallback(onCompactContext);
   // Rebuilt on every item update but only read from key handlers, so the composer can skip those.
@@ -4094,6 +4108,7 @@ export default function ChatView(props: ChatViewProps) {
       filesHead={filesHead}
       getShortcutContext={getShortcutContextStable}
       onSendAnnotation={sendPreviewAnnotationStable}
+      onAskFromStudy={askFromStudyStable}
       onCloseSurface={closeRightPanelSurface}
       sideChatParentPanel={sideChatParentPanel}
       onBackToSubagents={subagentsSurfaceAvailable ? addSubagentsSurfaceStable : undefined}
@@ -4487,6 +4502,15 @@ export default function ChatView(props: ChatViewProps) {
                           activeProjectRef={activeProjectRef}
                           activeProjectTitle={activeProject?.title ?? null}
                         />
+                        {activeThreadRef && activeProject ? (
+                          <StartShortcuts
+                            threadRef={activeThreadRef}
+                            write={(text) => {
+                              setComposerDraftPrompt(composerDraftTarget, text);
+                              requestAnimationFrame(() => composerRef.current?.focusAtEnd());
+                            }}
+                          />
+                        ) : null}
                       </div>
                     </div>
                   ) : null}
@@ -5001,6 +5025,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddDevice={addDeviceSurfaceStable}
+          onAddStudyPanel={(kind) => useRightPanelStore.getState().open(activeThreadRef, kind)}
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
