@@ -57,36 +57,51 @@ const duration = /\b\d+(?:[.,]\d+)?[\s-]*(?:minutes?|hours?|days?|weeks?|months?
  * Which group each number describes, or null unless every number sits next to exactly one group.
  * "10% and 20%, respectively" and similar wording is left to the reader instead of guessed.
  */
-function numbersByArm(text: string) {
+function numbersByArm(text: string, rates: readonly string[] = []) {
   const found = new Map<string, Set<string>>();
   const plain = text.replace(duration, " ");
   if (/\brespectively\b/iu.test(plain)) return null;
   for (const part of plain.split(
     /,\s|[;()]|\b(?:and|versus|vs|than|compared (?:with|to)|but|while|whereas)\b/iu,
   )) {
-    const values = numbers(part);
+    let values = numbers(part);
     const groups = Object.entries(arms).flatMap(([arm, words]) => (words.test(part) ? [arm] : []));
     if (!values.length && !groups.length) continue;
-    if (values.length !== 1 || groups.length !== 1) return null;
-    found.set(values[0]!, (found.get(values[0]!) ?? new Set()).add(groups[0]!));
+    if (groups.length !== 1) return null;
+    if (values.length === 2) {
+      // A paired count is one result. Keep its denominator and any rounded rates
+      // together so a percentage from a different group cannot explain the claim.
+      const counts = fractions(part);
+      const count = counts[0];
+      if (!count) return null;
+      values = [count.part + "/" + count.whole, ...rates.filter((rate) => isDerived(rate, counts))];
+    } else if (values.length !== 1) return null;
+    for (const value of values) {
+      found.set(value, (found.get(value) ?? new Set()).add(groups[0]!));
+    }
   }
   return found.size ? found : null;
 }
 const fractions = (text: string) =>
-  Array.from(text.matchAll(/\b(\d+)\s*(?:\/|(?:out )?of(?: the)?)\s*(\d+)\b/giu), (m) => ({
-    part: Number(m[1]),
-    whole: Number(m[2]),
-  }));
-/** Accepts a percentage the reader can work out from "12 of 40" in the source. */
-const isDerived = (value: string, source: ReturnType<typeof fractions>) => {
-  const percent = /^(\d+(?:\.(\d+))?)%$/u.exec(value);
-  return (
-    percent !== null &&
-    source.some(
-      ({ part, whole }) =>
-        whole > 0 && ((part / whole) * 100).toFixed(percent[2]?.length ?? 0) === percent[1],
-    )
+  Array.from(
+    text.matchAll(
+      /(?<![+−/\d-]|\d[.,])\b(\d{1,15})\s*(?:\/|(?:out )?of(?: the)?)\s*(\d{1,15})\b(?![.,]\d|\/|\s*%)/giu,
+    ),
+    (m) => ({ part: Number(m[1]), whole: Number(m[2]) }),
   );
+/** Compare at the reported precision. Bound the input before converting to integers. */
+const isDerived = (value: string, source: ReturnType<typeof fractions>) => {
+  const percent = /^(\d{1,3})(?:\.(\d{1,12}))?%$/u.exec(value);
+  if (!percent) return false;
+  const digits = percent[2] ?? "";
+  const scaled = BigInt(percent[1] + digits);
+  const factor = 100n * 10n ** BigInt(digits.length);
+  return source.some(({ part, whole }) => {
+    if (!whole || part > whole) return false;
+    // Round half up without floating-point drift at a decimal boundary.
+    const denominator = BigInt(whole);
+    return (BigInt(part) * factor + denominator / 2n) / denominator === scaled;
+  });
 };
 const subgroups = [
   [
@@ -160,13 +175,21 @@ export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) 
       const counts = fractions(passage);
       const claimedCounts = fractions(claim);
       const claimedArms = numbersByArm(claim);
-      const sourceArms = numbersByArm(passage);
-      const comparable = claimedArms !== null && sourceArms !== null;
+      const sourceArms =
+        claimedArms &&
+        numbersByArm(
+          passage,
+          [...claimedArms.keys()].filter((n) => n.endsWith("%")),
+        );
+      const comparable =
+        claimedArms !== null &&
+        sourceArms !== null &&
+        [...claimedArms.keys()].every((n) => sourceArms.has(n));
       if (reported.some((n) => !available.has(n) && !isDerived(n, counts))) issues.push("number");
       else if (
         comparable &&
         [...claimedArms].some(([n, groups]) =>
-          [...groups].some((arm) => sourceArms.has(n) && !sourceArms.get(n)!.has(arm)),
+          [...groups].some((arm) => !sourceArms.get(n)!.has(arm)),
         )
       )
         issues.push("arm");
