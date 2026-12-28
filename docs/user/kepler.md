@@ -109,6 +109,12 @@ By default two people judge every title and abstract, then every full text. Kepl
 
 To combine results, open **What to collect** and choose whether the papers report a ratio or a difference. Name one outcome, comparison and time point. Each paper then has a place for its estimate and 95% confidence interval. Kepler combines finished papers and draws a forest plot, with the expected range for a new study. It lists the papers it left out. It uses a random-effects model (REML) with a Hartung-Knapp interval whose variance correction is kept at 1 or more, the same as `rma(method = "REML", test = "adhoc")` in the R package metafor. Kepler takes the precision of each result from its printed interval, so rounding in a paper has a small effect. It does not check for publication bias, run subgroup analyses or combine raw counts. Only combine papers that measure the same thing, and ask a statistician before you publish.
 
+### Move a study to another computer
+
+Close Kepler, copy the whole study folder to the other computer, then pick the copy there with **Choose a study folder**, or with **Add folder** if Kepler already has a study. Your sources, page text of indexed PDFs, screening, manuscript, versions, reviews, script runs and the group discussion with its finished replies come along. Open the study once before you copy it, so the last replies are saved.
+
+These stay behind: the chats themselves, reviewer reports you have not recorded yet, an unsent question, your monthly limit and your AI sign-ins. Connect your accounts again on the new computer. Work in one copy at a time, since Kepler does not merge two copies.
+
 ## Manuscript studio
 
 Open a dedicated project folder, then **Research room → Manuscript studio**. The project is accessible to provider tools. Keep confidential files elsewhere.

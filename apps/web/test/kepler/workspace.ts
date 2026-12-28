@@ -1333,6 +1333,52 @@ export function registerResearchWorkspaceTests() {
     await room.click();
     await expect.element(study).toHaveValue(other);
   });
+  it("keeps a finished discussion readable on a computer that does not have its chats", async () => {
+    const thread = threadWithHistory("siesta", 1);
+    const reply = {
+      id: MessageId.make("siesta-reply"),
+      threadId: thread.id,
+      runId: thread.runs[0]!.id,
+      nodeId: null,
+      role: "assistant" as const,
+      text: "Naps help a little.",
+      attachments: [],
+      streaming: false,
+      createdBy: "agent" as const,
+      creationSource: "provider" as const,
+      createdAt: thread.runs[0]!.requestedAt,
+      updatedAt: thread.runs[0]!.requestedAt,
+    };
+    let moved = "";
+    {
+      using _environment = installFakeEnvironment([{ ...thread, messages: [reply] }]);
+      using folder = installStudyFolder({
+        "Kepler/data/discussion.json": JSON.stringify({
+          current: { history: [], question: "Do naps help?", ids: ["siesta"], team: [] },
+        }),
+      });
+      await using _app = await openApp("/");
+      await vi.waitFor(() =>
+        expect(folder.json("discussion.json").current.answers).toEqual([
+          { id: "siesta", title: "Codex · GPT-5.4", text: "Naps help a little." },
+        ]),
+      );
+      moved = folder.files.get("Kepler/data/discussion.json")!;
+    }
+    localStorage.clear();
+    using _other = installFakeEnvironment([]);
+    using _folder = installStudyFolder({ "Kepler/data/discussion.json": moved });
+    await using _app = await openApp("/");
+    await expect.element(page.getByText("Naps help a little.")).toBeVisible();
+    await expect.element(page.getByText(/chat is not on this computer/)).toBeVisible();
+    await page.getByLabelText("Research question").fill("Why?");
+    await page
+      .getByRole("combobox", { name: "Add a model" })
+      .selectOptions(page.getByRole("option", { name: /GPT-5\.4/ }));
+    await page.getByRole("button", { name: "Review message" }).click();
+    await expect.element(page.getByText("Review the exact message")).toBeVisible();
+    expect(document.querySelector("pre")?.textContent).toContain("Naps help a little.");
+  });
   it("asks before a re-run and saves what the app recorded, not what the reviewer claims", async () => {
     const thread = threadWithHistory("rerun", 2);
     const last = thread.runs[1]!;

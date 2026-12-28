@@ -22,6 +22,8 @@ export type Discussion = {
   question: string;
   ids: string[];
   team: string[];
+  /** The finished replies of this round. Their chats stay behind when the study folder moves. */
+  answers?: { id: string; title: string; text: string }[];
   /** Its answers were written when source numbers still restarted every round. */
   earlierNumbers?: boolean;
 };
@@ -97,7 +99,10 @@ const isDiscussion = (value: unknown): value is Discussion =>
   value.ids.length <= 4 &&
   isStrings(value.team) &&
   Array.isArray(value.history) &&
-  value.history.every(isExcerpt);
+  value.history.every(isExcerpt) &&
+  (value.answers === undefined ||
+    (Array.isArray(value.answers) &&
+      value.answers.every((item) => isExcerpt(item) && typeof (item as Loose).id === "string")));
 
 const legacyScope = (study: EnvironmentProject) =>
   "kepler:sources:v1:" + study.environmentId + ":" + study.id;

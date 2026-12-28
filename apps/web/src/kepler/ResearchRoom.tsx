@@ -39,7 +39,7 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { OrbitIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { newThreadId } from "../lib/utils";
 import { useProjects, useThreadProjection, useVisibleThreadShells } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
@@ -65,13 +65,14 @@ function useParticipant(thread: EnvironmentThreadShell | undefined) {
   const projection = useThreadProjection(
     thread ? scopeThreadRef(thread.environmentId, thread.id) : null,
   )?.projection;
-  if (!thread || !projection) return null;
-  const run = projection.runs.find((r) => r.ordinal === 1);
+  const run = projection?.runs.find((r) => r.ordinal === 1);
+  if (!thread || !projection || !run) return { ended: false, answer: null };
   const answer = firstGroupAnswer(projection.runs, projection.messages);
-  if (!answer?.text || answer.streaming || run?.status !== "completed") return null;
+  if (!answer?.text || answer.streaming || run.status !== "completed")
+    return { ended: ["failed", "interrupted", "cancelled"].includes(run.status), answer: null };
   return {
-    title: modelName(providers, run.modelSelection),
-    text: answer.text,
+    ended: true,
+    answer: { id: thread.id, title: modelName(providers, run.modelSelection), text: answer.text },
   };
 }
 function CitationAudit({ prompt, answer }: { prompt: string; answer: string }) {
@@ -333,21 +334,33 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
   const discussion = talk.value.current;
   const picks = composer.picks ?? discussion?.team ?? [];
   const participants = discussion?.ids.map((id) => threads.find((t) => t.id === id)) ?? [];
-  const answers = [
+  const live = [
     useParticipant(participants[0]),
     useParticipant(participants[1]),
     useParticipant(participants[2]),
     useParticipant(participants[3]),
-  ].filter((a) => a !== null);
+  ];
+  const kept = new Map(discussion?.answers?.map((answer) => [answer.id, answer]));
+  const answers = (discussion?.ids ?? []).flatMap((id, i) => live[i]?.answer ?? kept.get(id) ?? []);
+  // Saved once, when every reply has ended, so two open windows write the same text.
+  const unkept =
+    talk.status === "ready" &&
+    !talk.problem &&
+    answers.some(({ id }) => !kept.has(id)) &&
+    (discussion?.ids ?? []).every((id, i) => kept.has(id) || live[i]?.ended);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Replies finish on the server, and the study folder has to hold them before it is copied elsewhere.
+  useEffect(() => {
+    if (unkept && discussion) void talk.file.save({ current: { ...discussion, answers } }, true);
+  }, [unkept, discussion, answers, talk.file]);
   const [trimHistory, setTrimHistory] = useState(false);
   const history = discussion
     ? [
         ...(trimHistory ? [] : discussion.history),
         { title: gt`Researcher`, text: discussion.question },
-        ...answers.map((answer) =>
+        ...answers.map(({ title, text }) =>
           discussion.earlierNumbers
-            ? { ...answer, title: answer.title + " (earlier source numbers)" }
-            : answer,
+            ? { title: title + " (earlier source numbers)", text }
+            : { title, text },
         ),
       ]
     : [];
@@ -632,6 +645,20 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                         toggle={toggleReply}
                         askAnother={askAnother}
                       />
+                    ) : kept.has(discussion.ids[i]!) ? (
+                      <article className={card} key={discussion.ids[i]}>
+                        <strong className="text-xs">{kept.get(discussion.ids[i]!)!.title}</strong>
+                        <p className={subtle}>
+                          <T>Saved in your study folder. Its chat is not on this computer.</T>
+                        </p>
+                        <div className="max-h-96 overflow-auto pr-1">
+                          <ChatMarkdown
+                            text={kept.get(discussion.ids[i]!)!.text}
+                            cwd={undefined}
+                            className="text-sm"
+                          />
+                        </div>
+                      </article>
                     ) : (
                       <p className={subtle} key={discussion.ids[i]}>
                         <T>Waiting for chat or chat unavailable.</T>
