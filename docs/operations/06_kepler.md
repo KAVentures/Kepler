@@ -1,6 +1,6 @@
 # Maintaining Kepler
 
-For people who build, package or update the fork. The [user guide](../user/kepler.md) covers the Research room.
+For people who build, package or update the fork. The [user guide](../user/kepler.md) covers how to use it.
 
 ## Maintaining the fork
 

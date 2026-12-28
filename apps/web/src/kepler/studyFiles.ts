@@ -169,6 +169,18 @@ export class StudyFile<T> {
     this.set({ status: "ready", value, problem: null });
   };
 
+  /** What is in the file now, or null when it was never read. */
+  readonly opened = async (): Promise<T | null> => {
+    // Another read that starts meanwhile replaces this one, so one round may not be enough.
+    for (let tries = 0; tries < 5; tries++) {
+      const loading = this.load();
+      const read = this.reads;
+      await loading;
+      if (read === this.reads) break;
+    }
+    return this.state.status === "ready" ? this.state.value : null;
+  };
+
   private decode(contents: string | undefined): T | null {
     if (contents === undefined) return null;
     try {

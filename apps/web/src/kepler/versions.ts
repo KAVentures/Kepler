@@ -1,12 +1,13 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { isLatex } from "@t3tools/client-runtime/research-room";
+import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import { exportLatex } from "./latexExport";
-import type { Draft } from "./manuscriptWorkflow";
+import { type Draft, draftJson } from "./manuscriptWorkflow";
 import { isDraft, versionsFile, wordCount, type Version } from "./studyData";
 import { readStudyFile, studyFile, studyFolderName, writeStudyFile } from "./studyFiles";
-import { markdownFromWord, wordFromMarkdown } from "./wordFile";
+import { base64Of, mainPath, readWordFile, wordOfDraft } from "./manuscriptFile";
+import { markdownFromWord } from "./wordFile";
 
-export const mainPath = studyFolderName + "/Main.docx";
 const versionData = (number: number) => `${studyFolderName}/data/versions/${number}.json`;
 export const fileName = (name: string) =>
   name
@@ -43,6 +44,7 @@ export async function saveVersion(
   if (status !== "ready" || problem) return null;
   let number = Math.max(0, ...value.items.map((item) => item.number)) + 1;
   const latex = !word && isLatex(draft.body);
+  const main = latex || word ? null : await readWordFile(study, mainPath);
   const path = () =>
     `${studyFolderName}/Versions/${["v" + String(number).padStart(3, "0"), fileName(name)].filter(Boolean).join(" ")}${latex ? ".tex" : ".docx"}`;
   // The list can be missing versions whose files are still in the folder.
@@ -68,12 +70,15 @@ export async function saveVersion(
     : await writeStudyFile(
         study,
         version.file,
-        word ?? (await wordFromMarkdown(draft.body)),
+        word ??
+          base64Of(
+            await wordOfDraft(study, draft, main && !main.truncated ? main.contents || null : null),
+          ),
         null,
         "base64",
       );
   if (written !== "saved") return null;
-  const data = JSON.stringify(draft, null, 2) + "\n";
+  const data = draftJson(draft, 2) + "\n";
   if ((await writeStudyFile(study, versionData(number), data, null)) !== "saved") return null;
   const latest = index.getSnapshot().value;
   return (await index.save({ ...latest, items: [version, ...latest.items] }, true))
@@ -88,13 +93,13 @@ export async function keepDraft(study: EnvironmentProject, draft: Draft, name: s
   if (index.getSnapshot().problem) return null;
   const latest = index.getSnapshot().value.items[0];
   const saved = latest && (await readVersion(study, latest.number));
-  if (latest && saved && JSON.stringify(saved) === JSON.stringify(draft)) return latest;
+  if (latest && saved && draftJson(saved) === draftJson(draft)) return latest;
   return saveVersion(study, draft, name);
 }
 
 export async function mainState(study: EnvironmentProject): Promise<MainState> {
   const index = studyFile(study, versionsFile);
-  const file = await readStudyFile(study, mainPath, "base64");
+  const file = await readWordFile(study, mainPath);
   if (!file) return "unreadable";
   if (file.revision === null) return "none";
   if (file.revision === index.getSnapshot().value.main?.revision) return "current";
@@ -109,11 +114,12 @@ export async function updateMain(
 ): Promise<"saved" | "edited" | "failed"> {
   const version = await keepDraft(study, draft, name);
   const index = studyFile(study, versionsFile);
-  const existing = await readStudyFile(study, mainPath, "base64");
+  const existing = await readWordFile(study, mainPath);
   if (!version || !existing) return "failed";
   const { main } = index.getSnapshot().value;
   if (existing.revision !== null && !main) return "edited";
-  const contents = await wordFromMarkdown(draft.body);
+  if (existing.truncated) return "failed";
+  const contents = base64Of(await wordOfDraft(study, draft, existing.contents || null));
   const outcome = await writeStudyFile(
     study,
     mainPath,
@@ -123,11 +129,9 @@ export async function updateMain(
   );
   if (outcome === "changed") return "edited";
   if (outcome !== "saved") return "failed";
-  const written = await readStudyFile(study, mainPath, "base64");
-  if (!written?.revision) return "failed";
   const latest = index.getSnapshot().value;
   const saved = await index.save(
-    { ...latest, main: { number: version.number, revision: written.revision } },
+    { ...latest, main: { number: version.number, revision: fileContentRevision(contents) } },
     true,
   );
   return saved ? "saved" : "failed";
@@ -144,7 +148,7 @@ export async function takeWordEdits(
   /** What the researcher chose from the Word text they saw. */
   chosen?: { seen: string; body: string },
 ): Promise<Draft | null> {
-  const file = await readStudyFile(study, mainPath, "base64");
+  const file = await readWordFile(study, mainPath);
   if (!file?.revision || file.truncated) return null;
   const next = { ...draft, body: await markdownFromWord(file.contents) };
   if (chosen && chosen.seen !== next.body) return null;

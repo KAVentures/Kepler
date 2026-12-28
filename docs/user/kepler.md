@@ -1,30 +1,74 @@
 # Kepler guide
 
-How to use the Research room. For installation and common questions, start with the [README](../../README.md).
+How to use Kepler. For installation and common questions, start with the [README](../../README.md).
 
-## First visit
+## Start
 
-Use **Start with papers and notes** to work before connecting AI. Then say what you are starting with: a question, papers, or data or a draft. You can also select a dedicated study folder. In **Sources**, you can search by topic, look up an identifier, index a local PDF or save a passage with its page number. Only checked passages join the next chat. In the studio, attach sources to the manuscript separately.
+Kepler opens in a chat. Type a question, or start with one of three buttons:
 
-## Switch workspaces
+- **Literature review** opens your sources beside the chat.
+- **Review my work** opens your manuscript beside the chat and prepares a review request.
+- **Research together** lets you choose several AIs for the same question.
 
-Choose **Chat** in the sidebar for T3 Code’s standard chat composer, Git controls, terminal and developer settings where available. From an open chat this keeps the current conversation. From the research room it opens a new chat in the same study. Choose **Research room** to return. Your choice is remembered on this device. Each study is one project, and its chats and files appear in both views.
+Nothing is sent until you send it. The assistant in a chat can read your study folder.
 
-The link button between them keeps the two views on the same study. While it is on, opening a chat also selects its study in the Research room. When you continue a shared discussion in one of its chats, the latest reply appears on that model’s card, and you choose whether to share it with the group. Turn it off to keep a different study open in each view. The assistant in a chat can read the study folder, but it does not receive your saved sources or draft unless you ask it to read them.
+## Work with several AIs
 
-Both views use the same Kepler projects, accounts and permissions. This does not open or sync a separate T3 installation.
+Choose **Chat** under the message box to change who answers:
+
+- **Chat**: the AI of this chat answers on its own.
+- **Compare**: each AI you tick answers on its own, and you see the answers next to each other.
+- **Discuss**: the AIs answer, read each other's answers and answer again.
+- **Review**: other AIs look for problems in the last answer, your manuscript or whatever you name.
+- **Synthesize**: the AIs answer on their own, and the AI of this chat writes one combined answer.
+
+The others work in separate subagents, which you can open to read what each one said. Your choice stays on in that chat until you choose **Chat** again, and every message uses each account you ticked. Agreement between AIs is not proof.
+
+## Write beside the chat
+
+Open **Manuscript** with the **+** in the side panel or from the command palette. It shows your paper as pages, and you type on them as in Word. Every chat in the study shows the same manuscript. It is an ordinary Word file, `Kepler/Main.docx`, so you can also open it in Word and share it. Close it in one place before you edit it in the other.
+
+- **Ask about anything on the page.** Highlight text or click a figure, and a small box appears.
+- **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. Until you keep a change, it does not count as part of your text.
+- **Cite.** Click in the text and choose a source under **Cite a source**. Kepler writes the citation and the reference list, and rewrites both when you choose another citation style. Check them against your journal's own rules before you submit.
+- **Change the look.** **Layout** has ready-made looks. **Match a paper you like** takes a PDF, a link, or a description in your own words. Kepler can measure the look only from a PDF. For a link or a description, the AI suggests the changes.
+- **Export** a Word file, or print to PDF.
+
+LaTeX manuscripts open as text, not as pages.
+
+Under a reply:
+
+- **Add to manuscript** asks what to do with the text, such as shortening it or putting it in the discussion, and which manuscript it belongs to.
+- **Verify sources** compares each citation with the closest sentence in your saved source. It points out what to check and cannot prove a claim.
+- **Ask another AI** prepares a review of the answer by the AIs you choose.
+
+While **Manuscript** is open in a chat, the AI is told where to find the text.
+
+## Send sources with a question
+
+Open **Sources** in the side panel to search for papers, index a local PDF or save a passage. Tick the ones to send with your next message. The message lists what went with it, and the ticks clear once it is sent.
+
+## Start a project
+
+**New project** makes a plain, empty folder. Tick **Create a Git repository** if you also want version history for code.
+
+## Research tools
+
+The flask button at the bottom of the sidebar opens the tools that do not have a place beside the chat yet: the group chat with citation checks, the review studio and screening for systematic reviews. They are moving into the chat one by one. They use the same study, sources and manuscript, and open on the study of your last chat.
+
+Git, terminal, issue and pull request controls are hidden. Turn them on under **Settings → General → Developer tools**. Hiding them does not restrict what an agent may do.
 
 ## Control what you spend
 
-If a selected account charges for each use or sends to a custom address, Kepler asks before it sends anything from **Ask AI** or a manuscript review. It shows what that AI company’s chats from Kepler cost this month and, when it can, what a chat with that model usually costs. You can set a monthly limit for each AI company. Kepler then stops new messages once it is reached, when a message would probably pass it, or if the costs cannot be read.
+If a selected account charges for each use or sends to a custom address, Kepler asks before it sends anything. In a chat it asks once, and again if you add another such account or reach your limit. It shows what that AI company’s chats from Kepler cost this month and, when it can, what a chat with that model usually costs. You can set a monthly limit for each AI company. Kepler then stops new messages once it is reached, when a message would probably pass it, or if the costs cannot be read.
 
-The limit applies to all studies on this computer, not to one study. Amounts are estimates from list prices. A reply that is already running can pass the limit, and follow-ups you send in **Chat** are not checked. When Kepler cannot tell how an account is charged, it says so but does not ask or apply the limit. For a hard limit, set one in your account with the AI company.
+The limit applies to all studies on this computer, not to one study. Amounts are estimates from list prices. A reply that is already running can pass the limit. When Kepler cannot tell how an account is charged, it says so but does not ask or apply the limit. For a hard limit, set one in your account with the AI company.
 
 If an account reaches its usage limit, Kepler says so on that reply. It never sends your question to another account instead.
 
 ## Get a second opinion
 
-Choose **Get a second opinion** on a finished reply. Kepler prepares a message with that reply, your original question and the source excerpts sent with it. It chooses a model from another company only when a plan you already have covers it. Otherwise you choose. Nothing is sent until you have reviewed the message.
+In **Research tools**, choose **Get a second opinion** on a finished reply. Kepler prepares a message with that reply, your original question and the source excerpts sent with it. It chooses a model from another company only when a plan you already have covers it. Otherwise you choose. Nothing is sent until you have reviewed the message.
 
 ## Connect existing accounts
 
@@ -34,7 +78,7 @@ To manage accounts later, open **Settings → Providers**. For [Codex](providers
 
 ## Work with a team
 
-1. Choose a study in **Research room**. **Ask AI** opens your conversations, **Sources** keeps your references, and **Manuscript studio** guides you through drafting, review and export. **Show developer tools** reveals Git, issues, pull request and terminal controls if you need them. Hiding controls does not restrict agent permissions.
+1. Choose a study in **Research tools**. **Ask AI** opens your conversations, **Sources** keeps your references, and **Manuscript studio** guides you through drafting, review and export.
 2. Select up to four models. **Group chat** sends your question to each in its own supervised chat. Review the recipients, workspace and user message before every send. Look for approvals or errors under **Open chat**. Once every reply has ended, **Combine into one answer** asks one of these models to write a single answer that says where they agree and differ. You see that message before it is sent. The result appears above the separate answers, and your next question shares it with the group. It is a summary, not a vote on who is right.
 3. On a follow-up, all selected recipients see the earlier group questions and completed answers, even if a model just joined. They do not see private follow-ups from individual chats unless you include them. Pending replies block review unless you explicitly skip them. Changing the context during review requires a fresh review. Every round is started by you. There is no background model loop.
    Use **Add files** or drop files on the question to send them to every selected model. Any file type can be attached. What an assistant can read depends on its own tools, so data files from SPSS, Stata or R may need Python or R on this computer. Files stay attached for follow-ups until you remove them. The host clears uploads after a day, so add them again for a later round.
@@ -117,7 +161,7 @@ These stay behind: the chats themselves, reviewer reports you have not recorded 
 
 ## Manuscript studio
 
-Open a dedicated project folder, then **Research room → Manuscript studio**. The project is accessible to provider tools. Keep confidential files elsewhere.
+Open a dedicated project folder, then **Research tools → Manuscript studio**. The project is accessible to provider tools. Keep confidential files elsewhere.
 
 1. In **Draft**, import a Word file, searchable PDF, LaTeX project, Markdown or plain text. Review the extracted text before importing. If tracked changes produce different text, choose **Original text** or **With edits accepted** for the whole document, or **Decide one by one**. For PDFs, check any pages listed as missing text. Scanned pages cannot be imported here. Use **Compare with current draft** to check changes to text and citation numbers, and **Decide one by one** there to take only some of them. Replacing nonempty text saves the previous draft under **Versions**. Your attached sources stay in place, so check that citation numbers still refer to the correct papers. The selected file stays unchanged. Pick a structure or paste an example into the outline field, extract its headings and inspect them before replacing a draft. Journal starters and short CONSORT, STROBE and PRISMA prompts are incomplete aids. Check current instructions independently.
 2. In **Sources**, search papers or import public metadata from arXiv, Zenodo, Crossref, OpenAlex, Semantic Scholar, PubMed, ORCID or GitHub. Enter the identifier first, even for saved API responses. Some services restrict browser requests or rate-limit users. Zenodo file lists and GitHub commit references identify artifacts without downloading them. Attach saved sources in the studio. Cite them by the number shown next to each one, such as [S1].

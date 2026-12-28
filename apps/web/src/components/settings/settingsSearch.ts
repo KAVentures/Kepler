@@ -956,6 +956,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "developer-tools",
+    title: msg("Developer tools"),
+    to: "/settings/general",
+    searchTerms: [msg("git terminal branch diff pull request issues code")],
+  },
+  {
     id: "language",
     title: msg("Language"),
     to: "/settings/general",

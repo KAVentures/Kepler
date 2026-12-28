@@ -123,14 +123,14 @@ You can add any service that offers an MCP server under **Settings → Tools**. 
 <details>
 <summary><strong>Is there a phone app?</strong></summary>
 
-No. The Research room fits a phone-sized browser window, but there is no Kepler mobile app.
+No. Kepler fits a phone-sized browser window, but there is no Kepler mobile app.
 
 </details>
 
 <details>
 <summary><strong>How is it different from T3 Code?</strong></summary>
 
-T3 Code is made for programming. Kepler adds the Research room, source checks and manuscript tools, and hides most coding controls. Those are still there under **Show developer tools**. A daily check looks for new T3 changes, tests them with Kepler and proposes them as an update.
+T3 Code is made for programming. Kepler adds sources and a manuscript beside the chat, several AIs in one conversation and citation checks, and hides most coding controls. Those are still there under **Settings → General → Developer tools**. A daily check looks for new T3 changes, tests them with Kepler and proposes them as an update.
 
 </details>
 

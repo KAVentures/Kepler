@@ -1,6 +1,6 @@
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import { citationMarkers, sourceId, uncitedClaims } from "@t3tools/client-runtime/research-room";
-import type { Draft, Study, scan } from "./manuscriptWorkflow";
+import { type Draft, draftJson, type Study, type scan } from "./manuscriptWorkflow";
 
 export type Verdict = "supported" | "unclear" | "contradicted";
 export type Assessment = {
@@ -21,7 +21,7 @@ type Rows = ReturnType<typeof scan>;
 // Reuse the same revision primitive as study files. Never infer that two files
 // with the same display name, size or citation number contain the same evidence.
 export function draftRevision(draft: Draft) {
-  return fileContentRevision(JSON.stringify(draft));
+  return fileContentRevision(draftJson(draft));
 }
 
 export function checkedFor(study: Study, draft: Draft) {

@@ -4,7 +4,7 @@ import { T, useGT } from "gt-react";
 import { useState } from "react";
 import { Button } from "../components/ui/button";
 import { FileButton } from "./StudyStatus";
-import type { Draft, Study } from "./manuscriptWorkflow";
+import { type Draft, draftJson, type Study } from "./manuscriptWorkflow";
 import type { ReviewEntry } from "./studyData";
 
 type Props = { draft: Draft; latest: Study | null; reviews: readonly ReviewEntry[] };
@@ -26,7 +26,7 @@ function Result({ result, draft, reviews, latest }: { result: ArchiveCheck } & P
       </p>
     );
   }
-  const sameDraft = fileContentRevision(JSON.stringify(draft, null, 2) + "\n") === result.revision;
+  const sameDraft = fileContentRevision(draftJson(draft, 2) + "\n") === result.revision;
   const sameReviews =
     reviews.length === result.reviews.length &&
     reviews.every((review, i) => review.id === result.reviews[i]);

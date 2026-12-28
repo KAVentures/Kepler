@@ -1,15 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { T, useGT } from "gt-react";
-import { FolderOpenIcon, OrbitIcon, ArrowRightIcon } from "lucide-react";
+import { FolderOpenIcon, OrbitIcon, MessageCircleIcon } from "lucide-react";
 import { openCommandPalette } from "../commandPaletteBus";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { isElectron } from "../env";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { SidebarInset } from "../components/ui/sidebar";
-import type { Area } from "./ResearchNavigation";
-import { openArea } from "./roomComposer";
 import { Button } from "../components/ui/button";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { NoProjectsHero } from "../components/NoProjectsHero";
@@ -20,19 +18,10 @@ export function Welcome() {
   const { scratchEnvironmentId, openScratchProject } = useScratchProject();
   const [waiting, setWaiting] = useState(false);
   if (!primary) return <NoProjectsHero />;
-  const goals = [
-    { area: "chat", title: gt`A question`, hint: gt`Ask one or more AI assistants` },
-    { area: "sources", title: gt`Papers`, hint: gt`Search, import or open PDFs. No AI needed.` },
-    {
-      area: "studio",
-      title: gt`Data or a draft`,
-      hint: gt`Write, check citations and prepare a review. No AI needed.`,
-    },
-  ] as const;
-  async function start(area: Area) {
+  async function start() {
     setWaiting(true);
-    const study = await openScratchProject(primary!).finally(() => setWaiting(false));
-    if (study) openArea(study, area);
+    // The home page opens a chat in the new study by itself.
+    await openScratchProject(primary!).finally(() => setWaiting(false));
   }
   return (
     <SidebarInset
@@ -47,35 +36,20 @@ export function Welcome() {
           <T>Kepler</T>
         </div>
         <h1 className="text-3xl font-semibold tracking-tight">
-          <T>Start your first study</T>
+          <T>What are you working on?</T>
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
           <T>
-            Keep papers, questions and reviews together. You can organize sources and draft a paper
-            before connecting an AI account.
+            Ask your AIs, keep your sources and write your paper in one place. You can start on the
+            paper before connecting an AI account.
           </T>
         </p>
         <div className="space-y-3 rounded-2xl border bg-card p-5">
           {scratchEnvironmentId(primary) === primary && (
-            <fieldset disabled={waiting} className="space-y-2">
-              <legend className="mb-2 font-medium">
-                <T>What are you starting with?</T>
-              </legend>
-              {goals.map(({ area, title, hint }) => (
-                <button
-                  key={area}
-                  type="button"
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left hover:bg-muted disabled:opacity-60"
-                  onClick={() => void start(area)}
-                >
-                  <span>
-                    <span className="block text-sm font-medium">{title}</span>
-                    <span className="block text-xs text-muted-foreground">{hint}</span>
-                  </span>
-                  <ArrowRightIcon className="size-4 shrink-0" />
-                </button>
-              ))}
-            </fieldset>
+            <Button className="flex" disabled={waiting} onClick={() => void start()}>
+              <MessageCircleIcon />
+              <T>Start a chat</T>
+            </Button>
           )}
           <Button
             variant="outline"

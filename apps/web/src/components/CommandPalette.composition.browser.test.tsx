@@ -262,7 +262,6 @@ it.each([
   },
 ] as const)("opens only the newest folder when replies arrive %j", async (row) => {
   setup();
-  localStorage.removeItem("kepler:project:local");
   const pending = new Map<string, PromiseWithResolvers<void>>();
   scopes.addProject.mockImplementation(async (command) => {
     if (!command) throw new Error("Missing create command");
@@ -284,7 +283,7 @@ it.each([
       reply?.resolve();
       await reply?.promise;
     });
-    if (name !== row.opens) expect(localStorage.getItem("kepler:project:local")).toBeNull();
+    if (name !== row.opens) expect(scopes.openDraft).not.toHaveBeenCalled();
   }
   const creates = scopes.addProject.mock.calls.map(([command]) => command);
   expect(creates.map((command) => [command?.environmentId, command?.input.workspaceRoot])).toEqual([
@@ -294,11 +293,10 @@ it.each([
   const opened = creates.find(
     (command) => command?.input.workspaceRoot === `/workspace/${row.opens}`,
   );
-  expect(localStorage.getItem("kepler:project:local")).toBe(
-    JSON.stringify(opened?.input.projectId),
+  expect(scopes.openDraft).toHaveBeenCalledTimes(1);
+  expect(scopes.openDraft).toHaveBeenCalledWith(
+    expect.objectContaining({ environmentId, projectId: opened?.input.projectId }),
   );
-  // The home page is the research room, so adding a study there never leaves for a new thread.
-  expect(scopes.openDraft).not.toHaveBeenCalled();
 });
 
 it("starts a grouped project's thread on the checkout whose machine has a usable provider", async () => {

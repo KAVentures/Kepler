@@ -55,6 +55,8 @@ import {
   Volume2Icon,
   VolumeOffIcon,
   WorkflowIcon,
+  FileTextIcon,
+  LibraryIcon,
 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -179,6 +181,8 @@ export interface RightPanelTabsProps {
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
+  /** Absent where there is no study (e.g. non-thread pages). */
+  onAddStudyPanel?: ((kind: "manuscript" | "sources") => void) | undefined;
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
@@ -374,6 +378,8 @@ function RightPanelEmptyState(props: {
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
+  /** Absent where there is no study (e.g. non-thread pages). */
+  onAddStudyPanel?: ((kind: "manuscript" | "sources") => void) | undefined;
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
@@ -394,6 +400,28 @@ function RightPanelEmptyState(props: {
   const [highlight, setHighlight] = useState(-1);
 
   const actions = [
+    ...(props.onAddStudyPanel
+      ? [
+          {
+            label: msg("Manuscript"),
+            description: msg("Write beside the chat and highlight text to ask about it."),
+            icon: FileTextIcon,
+            shortcut: "W",
+            available: props.filesAvailable,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
+            onClick: () => props.onAddStudyPanel?.("manuscript"),
+          },
+          {
+            label: msg("Sources"),
+            description: msg("Find papers and choose what goes with your next message."),
+            icon: LibraryIcon,
+            shortcut: "R",
+            available: props.filesAvailable,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
+            onClick: () => props.onAddStudyPanel?.("sources"),
+          },
+        ]
+      : []),
     {
       label: msg("Browser"),
       icon: Globe2,
@@ -680,6 +708,10 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "subagents":
       return resolve(msg("Subagents"));
+    case "manuscript":
+      return resolve(msg("Manuscript"));
+    case "sources":
+      return resolve(msg("Sources"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -782,6 +814,10 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "manuscript":
+      return <FileTextIcon className="size-3 shrink-0" />;
+    case "sources":
+      return <LibraryIcon className="size-3 shrink-0" />;
     case "subagents":
       return (
         <>
@@ -1368,6 +1404,26 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   };
 
   const addSurfaceActions = [
+    ...(props.onAddStudyPanel
+      ? [
+          {
+            label: msg("Manuscript"),
+            icon: FileTextIcon,
+            shortcut: "W",
+            available: props.filesAvailable,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.files),
+            onClick: () => props.onAddStudyPanel?.("manuscript"),
+          },
+          {
+            label: msg("Sources"),
+            icon: LibraryIcon,
+            shortcut: "R",
+            available: props.filesAvailable,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.files),
+            onClick: () => props.onAddStudyPanel?.("sources"),
+          },
+        ]
+      : []),
     {
       label: msg("Browser"),
       icon: Globe2,
@@ -1997,6 +2053,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
             onAddSubagents={props.onAddSubagents}
+            onAddStudyPanel={props.onAddStudyPanel}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}

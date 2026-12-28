@@ -4,6 +4,7 @@ import {
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
   SettingsIcon,
+  FlaskConicalIcon,
   GiftIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -324,6 +325,14 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             }
             label={gt`Settings`}
             onClick={handleSettingsClick}
+          />
+          <SidebarUtilityItem
+            icon={<FlaskConicalIcon />}
+            label={gt`Research tools`}
+            onClick={() => {
+              closeMobileSidebar();
+              void navigate({ to: "/research" });
+            }}
           />
           {developerTools && pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
             <SidebarUtilityItem

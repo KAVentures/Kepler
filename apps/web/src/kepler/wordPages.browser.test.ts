@@ -1,0 +1,124 @@
+import type { CitedWork } from "@t3tools/client-runtime/research-room";
+import JSZip from "jszip";
+import { describe, expect, it } from "vite-plus/test";
+import { wordFromMarkdown } from "./wordFile";
+import { WordPages } from "./wordPages";
+
+const claude = { author: "Claude", at: "2026-01-02T03:04:05Z" };
+const document = async (file: Uint8Array) =>
+  (await (await JSZip.loadAsync(file)).file("word/document.xml")!.async("string"))!;
+const again = async (pages: WordPages) => {
+  const file = await pages.save();
+  return { file, xml: await document(file), pages: await WordPages.open(file) };
+};
+const text = `# Naps and recall
+
+We *enrolled* 40 adults [S1]. The effect was **large** [S2][S1].
+
+- Morning
+- Evening
+
+| **Group** | **n** |
+| --- | --- |
+| Nap | 20 |
+| Rest | 20 |
+
+## References`;
+const works = new Map<string, CitedWork>([
+  ["S1", { title: "Sleep and memory", authors: ["Lahl, Olaf"], date: "2008", journal: "Sleep" }],
+  ["S2", { title: "Short naps", authors: ["Mednick, Sara", "Nakayama, Ken"], date: "2003" }],
+]);
+
+describe("Word pages", () => {
+  it("reads a manuscript back as it was written", async () => {
+    const pages = await WordPages.open(await wordFromMarkdown(text));
+    expect(await pages.text()).toBe(text);
+    expect(await pages.write(text)).toBe(false);
+  });
+
+  it("changes only the words that differ and keeps hand formatting", async () => {
+    const source = await JSZip.loadAsync(await wordFromMarkdown(text), { base64: true });
+    const xml = await source.file("word/document.xml")!.async("string");
+    source.file(
+      "word/document.xml",
+      xml.replace(
+        '<w:r><w:t xml:space="preserve"> 40 adults',
+        '<w:commentRangeStart w:id="9"/><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve"> 40 adults',
+      ),
+    );
+    const pages = await WordPages.open(await source.generateAsync({ type: "uint8array" }));
+    const next = text
+      .replace("40 adults", "42 adults")
+      .replace("| Rest | 20 |", "| Rest | 22 |")
+      .replace("- Evening", "- Evening\n- Night")
+      .replace("## References", "New *closing* words.\n\n## References");
+    expect(await pages.write(next)).toBe(true);
+    const saved = await again(pages);
+    expect(await saved.pages.text()).toBe(next);
+    expect(saved.xml).toContain('w:val="FF0000"');
+    expect(saved.xml).toContain("commentRangeStart");
+    expect(saved.xml).not.toContain("<w:ins ");
+  });
+
+  it("proposes changes that count only once someone accepts them", async () => {
+    const pages = await WordPages.open(await wordFromMarkdown(text));
+    const next = text
+      .replace("40 adults", "42 adults")
+      .replace("- Morning\n", "")
+      .replace("## References", "New closing words.\n\n## References");
+    expect(await pages.write(next, claude)).toBe(true);
+    const { file, pages: saved, xml } = await again(pages);
+    expect(await saved.text()).toBe(text);
+    expect(xml).toMatch(/<w:del [^>]*w:author="Claude"[^>]*>.{0,60}<w:delText[^>]*>40</u);
+    expect(xml).toMatch(/<w:ins [^>]*w:author="Claude"[^>]*>.{0,60}<w:t[^>]*>42</u);
+    const { exportDocxMarkdown } = await import("@betteroffice/docx");
+    const { markdown } = await exportDocxMarkdown(file, {
+      revisionView: "accepted",
+      stories: ["body"],
+    });
+    expect(markdown).toContain("42 adults");
+    expect(markdown).toContain("New closing words.");
+    expect(markdown).not.toContain("Morning");
+  });
+
+  it("formats citations, changes their style and still reads them as sources", async () => {
+    const pages = await WordPages.open(await wordFromMarkdown(text));
+    pages.cite("apa", works);
+    const apa = await again(pages);
+    expect(apa.xml).toContain("(Lahl, 2008)");
+    expect(apa.xml).toContain("(Lahl, 2008; Mednick &amp; Nakayama, 2003)");
+    expect(apa.xml).toContain("Sleep and memory. ");
+    expect(await apa.pages.text()).toBe(text);
+    apa.pages.cite("nature", works);
+    const nature = await again(apa.pages);
+    expect(nature.xml).not.toContain("(Lahl, 2008)");
+    expect(nature.xml).toMatch(/superscript"\/><\/w:rPr><w:t[^>]*>1,2</u);
+    expect(nature.xml.match(/KeplerReference/gu)).toHaveLength(2);
+    nature.pages.cite("vancouver", works);
+    const vancouver = await again(nature.pages);
+    expect(await vancouver.pages.text()).toBe(text);
+    // An AI that rewrites the sentence sees and returns source numbers.
+    expect(await vancouver.pages.write(text.replace("[S2][S1]", "[S2]"))).toBe(true);
+    expect(await vancouver.pages.text()).toBe(text.replace("[S2][S1]", "[S2]"));
+  });
+
+  it("sets the look of the whole document", async () => {
+    const pages = await WordPages.open(await wordFromMarkdown(text));
+    pages.arrange({
+      font: "Arial",
+      size: 10,
+      lineSpacing: 1,
+      paragraphGap: 6,
+      margin: 2,
+      columns: 2,
+      justified: true,
+      paper: "a4",
+    });
+    const { file, xml, pages: saved } = await again(pages);
+    expect(xml).toMatch(/<w:cols [^>]*w:num="2"/u);
+    const styles = await (await JSZip.loadAsync(file)).file("word/styles.xml")!.async("string");
+    expect(styles).toContain('w:ascii="Arial"');
+    expect(styles).toContain('<w:sz w:val="20"/>');
+    expect(await saved.text()).toBe(text);
+  });
+});

@@ -10,7 +10,7 @@ import type {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
 } from "@t3tools/contracts/threadPullRequest";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense, useState } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
@@ -47,6 +47,9 @@ const PreviewPanel = lazyPanel(async () => ({
 const DiffPanel = lazyPanel(() => import("../DiffPanel"));
 const DevicePanel = lazyPanel(async () => ({
   default: (await import("../device/DevicePanel")).DevicePanel,
+}));
+const StudyPanel = lazyPanel(async () => ({
+  default: (await import("../../kepler/StudyPanel")).StudyPanel,
 }));
 const FilePreviewPanel = lazyPanel(() => import("../files/FilePreviewPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
@@ -98,6 +101,8 @@ interface RightPanelSurfaceContentProps {
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
   ) => void;
+  /** Sends a question about the study in this chat. */
+  readonly onAskFromStudy: (text: string) => void;
   readonly onCloseSurface: (surface: RightPanelSurface) => void;
   readonly terminal: RightPanelTerminalProps;
   readonly pullRequest: RightPanelPullRequestProps;
@@ -407,6 +412,18 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
           <ThreadPullRequestsPanel threadRef={threadRef} />
         </Suspense>
       );
+    case "manuscript":
+    case "sources":
+      return props.files.projectId ? (
+        <Suspense fallback={null}>
+          <StudyPanel
+            kind={surface.kind}
+            projectRef={scopeProjectRef(props.environmentId, props.files.projectId)}
+            threadRef={threadRef}
+            ask={props.onAskFromStudy}
+          />
+        </Suspense>
+      ) : null;
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
     case "thread":

@@ -9,6 +9,7 @@ import {
   isLatex,
   roomPrompt,
   sourceId,
+  type CitationStyle,
   type RoomExcerpt,
   type roomChoices,
 } from "@t3tools/client-runtime/research-room";
@@ -106,7 +107,14 @@ export type Draft = {
   sources: StudioSource[];
   artifact: string;
   filename: string;
+  /** How the document shows its citations. APA when nobody chose one. */
+  citations?: CitationStyle;
+  /** Suggestions already placed or refused. Kept with the text, so no other device offers them again. */
+  decided?: string[];
 };
+/** What the draft says, without which suggestions were dealt with. */
+export const draftJson = (draft: Draft, space?: number) =>
+  JSON.stringify({ ...draft, decided: undefined }, null, space);
 export type Stage = "review" | "synthesis" | "verification";
 export type Assignment = { key: string; label: string; role: string; prompt: string };
 /** The exact message stays in the job's own chat, so it is not stored a second time. */

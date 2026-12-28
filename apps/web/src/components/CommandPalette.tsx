@@ -60,6 +60,8 @@ import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  LibraryIcon,
+  FileTextIcon,
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
@@ -305,8 +307,6 @@ import { buildSidebarProjectPickerEntries } from "../sidebarProjectGrouping";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
-import { openStudy } from "../kepler/currentStudy";
-import { isT3Workspace } from "../kepler/useResearchTools";
 import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
@@ -636,6 +636,7 @@ function OpenCommandPaletteDialog(props: {
     readonly environmentId: EnvironmentId;
     readonly sourcesEnvironmentId: EnvironmentId | null;
   } | null>(null);
+  const [newProjectUsesGit, setNewProjectUsesGit] = useState(false);
   const [newProjectPublishes, setNewProjectPublishes] = useState(false);
   const [newProjectPublishKind, setNewProjectPublishKind] =
     useState<SourceControlProviderKind | null>(null);
@@ -704,15 +705,6 @@ function OpenCommandPaletteDialog(props: {
     if (!projectOpen.isCurrent()) return;
     if (project !== null && (await moveDraftToAddedProject(project, projectOpen.pathname))) return;
     if (router.latestLocation.pathname === projectOpen.pathname) {
-      if (
-        projectOpen.pathname === "/" &&
-        projectRef.environmentId === primaryEnvironmentId &&
-        !isT3Workspace()
-      ) {
-        // The research room is the home page, so a study added there opens in place.
-        openStudy(projectRef);
-        return;
-      }
       await openProjectNewThread(projectRef);
     }
   };
@@ -1273,6 +1265,7 @@ function OpenCommandPaletteDialog(props: {
     setAddProjectEnvironmentId(environmentId);
     setAddProjectCloneFlow(null);
     setNewProjectFlow({ environmentId, sourcesEnvironmentId });
+    setNewProjectUsesGit(false);
     setNewProjectPublishes(false);
     setNewProjectPublishKind(null);
     pushPaletteView({
@@ -1813,6 +1806,32 @@ function OpenCommandPaletteDialog(props: {
         useRightPanelStore.getState().open(threadRef, "subagents");
       },
     });
+  }
+
+  if (activeThread) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push(
+      {
+        kind: "action",
+        value: "action:open-manuscript",
+        searchTerms: ["manuscript", "paper", "draft", "write", "word", "panel"],
+        title: gt`Open manuscript`,
+        icon: <FileTextIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          useRightPanelStore.getState().open(threadRef, "manuscript");
+        },
+      },
+      {
+        kind: "action",
+        value: "action:open-sources",
+        searchTerms: ["sources", "papers", "references", "library", "literature", "panel"],
+        title: gt`Open sources`,
+        icon: <LibraryIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          useRightPanelStore.getState().open(threadRef, "sources");
+        },
+      },
+    );
   }
 
   if (activeThread !== null && canShareActiveThreadWithGuest) {
@@ -2601,6 +2620,7 @@ function OpenCommandPaletteDialog(props: {
         {
           environmentId: newProjectFlow.environmentId,
           name: newProjectName,
+          createRepository: newProjectUsesGit || newProjectPublishes,
           publishTo: newProjectPublishes ? newProjectPublishTarget : null,
         },
         (projectRef, project) => openSyncedProject(projectRef, project, projectOpen),
@@ -2991,7 +3011,7 @@ function OpenCommandPaletteDialog(props: {
           ],
         };
   const newProjectOptionGroups: CommandPaletteView["groups"] =
-    newProjectPublishTarget === null || newProjectPathPreview === null
+    newProjectPathPreview === null
       ? []
       : [
           {
@@ -2999,41 +3019,71 @@ function OpenCommandPaletteDialog(props: {
             label: gt`Options`,
             items: [
               {
-                kind: "action",
-                value: newProjectPublishToggleValue,
+                kind: "action" as const,
+                value: "new-project:git",
                 searchTerms: [],
-                title:
-                  newProjectPublishTargets.length > 1
-                    ? gt`Create private repository`
-                    : gt`Create private repository on ${{ host: newProjectPublishTarget.definition.label }}`,
-                description:
-                  newProjectName.length > 0
-                    ? getNewProjectRepository(newProjectPublishTarget, newProjectPathPreview)
-                    : (newProjectPublishTarget.owner ??
-                      gt`Your ${{ host: newProjectPublishTarget.definition.label }} account`),
-                icon: sourceControlHostIcon(newProjectPublishTarget.definition, ITEM_ICON_CLASS),
+                title: gt`Create a Git repository`,
+                description: gt`Optional. Mostly for code.`,
+                icon: <FolderGit2Icon className={ITEM_ICON_CLASS} />,
                 titleTrailingContent: (
-                  <span className="ms-auto flex items-center gap-2">
-                    {newProjectPublishTargets.length > 1 ? (
-                      <NewProjectPublishHostPicker
-                        disabled={isCreatingNewProject}
-                        targets={newProjectPublishTargets}
-                        value={newProjectPublishTarget.definition.kind}
-                        onValueChange={setNewProjectPublishKind}
-                      />
-                    ) : null}
-                    <span className="pointer-events-none flex">
-                      <Checkbox checked={newProjectPublishes} tabIndex={-1} aria-hidden />
-                    </span>
+                  <span className="pointer-events-none ms-auto flex">
+                    <Checkbox
+                      checked={newProjectUsesGit || newProjectPublishes}
+                      tabIndex={-1}
+                      aria-hidden
+                    />
                   </span>
                 ),
-                ...(isCreatingNewProject ? { disabled: true } : {}),
+                ...(isCreatingNewProject || newProjectPublishes ? { disabled: true } : {}),
                 keepOpen: true,
-                checked: newProjectPublishes,
+                checked: newProjectUsesGit || newProjectPublishes,
                 run: async () => {
-                  setNewProjectPublishes((publishes) => !publishes);
+                  setNewProjectUsesGit((usesGit) => !usesGit);
                 },
               },
+              ...(newProjectPublishTarget === null
+                ? []
+                : [
+                    {
+                      kind: "action" as const,
+                      value: newProjectPublishToggleValue,
+                      searchTerms: [],
+                      title:
+                        newProjectPublishTargets.length > 1
+                          ? gt`Create private repository`
+                          : gt`Create private repository on ${{ host: newProjectPublishTarget.definition.label }}`,
+                      description:
+                        newProjectName.length > 0
+                          ? getNewProjectRepository(newProjectPublishTarget, newProjectPathPreview)
+                          : (newProjectPublishTarget.owner ??
+                            gt`Your ${{ host: newProjectPublishTarget.definition.label }} account`),
+                      icon: sourceControlHostIcon(
+                        newProjectPublishTarget.definition,
+                        ITEM_ICON_CLASS,
+                      ),
+                      titleTrailingContent: (
+                        <span className="ms-auto flex items-center gap-2">
+                          {newProjectPublishTargets.length > 1 ? (
+                            <NewProjectPublishHostPicker
+                              disabled={isCreatingNewProject}
+                              targets={newProjectPublishTargets}
+                              value={newProjectPublishTarget.definition.kind}
+                              onValueChange={setNewProjectPublishKind}
+                            />
+                          ) : null}
+                          <span className="pointer-events-none flex">
+                            <Checkbox checked={newProjectPublishes} tabIndex={-1} aria-hidden />
+                          </span>
+                        </span>
+                      ),
+                      ...(isCreatingNewProject ? { disabled: true } : {}),
+                      keepOpen: true,
+                      checked: newProjectPublishes,
+                      run: async () => {
+                        setNewProjectPublishes((publishes) => !publishes);
+                      },
+                    },
+                  ]),
             ],
           },
         ];

@@ -19,6 +19,10 @@ import {
 import { samplePdf } from "./samplePdf";
 import { revisedPaper } from "./revisedPaper";
 import { openApp } from "../openApp";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { useRightPanelStore } from "../../src/rightPanelStore";
+import { manuscriptSession } from "../../src/kepler/manuscriptSession";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { installStudyFolder } from "./studyFolder";
 import { markdownFromWord, wordFromMarkdown } from "../../src/kepler/wordFile";
 
@@ -53,6 +57,16 @@ function acceptUploads(): Disposable {
   };
 }
 
+/** Closes the pages and waits for their last save, which outlives the panel. */
+async function closeManuscript() {
+  const project = { environmentId: ENVIRONMENT_ID, workspaceRoot: "/workspace/render" };
+  useRightPanelStore.setState({ byThreadKey: {} });
+  await expect
+    .element(page.getByRole("group", { name: "Manuscript pages" }))
+    .not.toBeInTheDocument();
+  await manuscriptSession(project as EnvironmentProject).flush();
+}
+
 // Reuse the chat integration suite’s transport and full application boot.
 export function registerResearchWorkspaceTests() {
   // A file read left unanswered by an earlier test in this file would stay pending for these.
@@ -73,7 +87,7 @@ export function registerResearchWorkspaceTests() {
     const launch = vi.fn(() => Effect.never);
     using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
     await page.viewport(1280, 850);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: "Plan a study" }).click();
     await page.getByRole("button", { name: "Select both models" }).click();
     await page.getByRole("button", { name: /^Sources/ }).click();
@@ -122,7 +136,7 @@ export function registerResearchWorkspaceTests() {
       "Kepler/data/sources.json": JSON.stringify({ next: 1002, items }),
     });
     await page.viewport(390, 844);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     const picker = page.getByText("Attach library source", { exact: true });
     await picker.click();
@@ -144,7 +158,7 @@ export function registerResearchWorkspaceTests() {
     const launch = vi.fn(() => Effect.never);
     using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
     await page.viewport(390, 844);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /^Sources/ }).click();
     await page.getByText("Import or export references").click();
     const input = page.getByLabelText("Choose a reference file");
@@ -211,7 +225,7 @@ export function registerResearchWorkspaceTests() {
       }),
     });
     await page.viewport(390, 844);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page
       .getByText(/Citation check ·/)
@@ -253,7 +267,7 @@ export function registerResearchWorkspaceTests() {
         rounds: [{ at: entry.at, stage: "review", jobs: [job] }],
       }),
     });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByRole("button", { name: /Methods · R1\.1 No spread given/ }).click();
     await expect
@@ -308,7 +322,7 @@ export function registerResearchWorkspaceTests() {
       "Kepler/data/reviews/old.json": JSON.stringify(old.study),
       "Kepler/data/reviews/new.json": JSON.stringify(recent.study),
     });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByRole("button", { name: /2 · Review/ }).click();
     await expect.element(page.getByText("Human sign-off")).toBeVisible();
@@ -344,7 +358,7 @@ export function registerResearchWorkspaceTests() {
       "results.nbib",
     );
     const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /^Sources/ }).click();
     await button("Screen papers for a systematic review").click();
     await page.getByLabelText("Your name").fill("Ada");
@@ -464,7 +478,7 @@ export function registerResearchWorkspaceTests() {
       "Kepler/data/screening/votes-2.json": JSON.stringify({ title: vote, full: vote }),
     });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /^Sources/ }).click();
     await button("Screen papers for a systematic review").click();
     await button("Ada").click();
@@ -578,7 +592,7 @@ export function registerResearchWorkspaceTests() {
       "Kepler/data/screening/data-R3.json": JSON.stringify(done),
     });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /^Sources/ }).click();
     await button("Screen papers for a systematic review").click();
     await button("Ada").click();
@@ -675,7 +689,7 @@ export function registerResearchWorkspaceTests() {
     });
     try {
       await page.viewport(1280, 900);
-      await using _app = await openApp("/");
+      await using _app = await openApp("/research");
       await page.getByRole("button", { name: /Manuscript studio/ }).click();
       await page.getByRole("button", { name: "2 · Review" }).click();
       await page.getByText("Run my script in a locked space").click();
@@ -774,7 +788,7 @@ export function registerResearchWorkspaceTests() {
     using _confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     try {
       await page.viewport(1280, 900);
-      await using _app = await openApp("/");
+      await using _app = await openApp("/research");
       await page.getByRole("button", { name: /^Sources/ }).click();
       await expect.poll(() => folder.json("papers.json").items.length).toBe(2);
       await page.getByText(/^Search local PDFs/u).click();
@@ -862,7 +876,7 @@ export function registerResearchWorkspaceTests() {
     using _create = answerRpc(WS_METHODS.studyInviteCreate, create);
     using _revoke = answerRpc(WS_METHODS.studyInviteRevoke, revoke);
     await page.viewport(1280, 900);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     const suggestion = page.getByLabelText("Suggestion from Bo");
     await expect.element(suggestion).toBeVisible();
@@ -1023,7 +1037,7 @@ export function registerResearchWorkspaceTests() {
     };
     let shared: Map<string, string>;
     {
-      await using _app = await openApp("/");
+      await using _app = await openApp("/research");
       await button("Share").click();
       shared = await copy();
       expect([...shared.keys()].toSorted()).toEqual([
@@ -1049,7 +1063,7 @@ export function registerResearchWorkspaceTests() {
     }
     folder.files.clear();
     for (const [name, text] of shared) folder.files.set(name, text);
-    await using _coauthor = await openApp("/");
+    await using _coauthor = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await expect
       .element(page.getByRole("textbox", { name: "Manuscript text" }))
@@ -1091,7 +1105,7 @@ export function registerResearchWorkspaceTests() {
       calls.push(input);
       return Effect.never;
     });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByRole("button", { name: /Methods · Missing control group/ }).click();
     await expect
@@ -1140,7 +1154,7 @@ export function registerResearchWorkspaceTests() {
       [path]: JSON.stringify(review),
     });
     await page.viewport(390, 844);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByRole("button", { name: /3 · Export/ }).click();
     using download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -1175,20 +1189,95 @@ export function registerResearchWorkspaceTests() {
     expect(launch).not.toHaveBeenCalled();
   });
 
-  it("switches to the native T3 composer and returns to the research question", async () => {
-    using _environment = installFakeEnvironment([]);
-    using _folder = installStudyFolder();
-    await page.viewport(1280, 850);
+  it("starts in a chat, with the manuscript, sources and several AIs one click away", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+    });
+    using folder = installStudyFolder();
+    await page.viewport(1400, 900);
     await using _app = await openApp("/");
-    await page.getByLabelText("Research question").fill("Compare outcomes");
-    const toggle = page.getByRole("button", { name: "Chat", exact: true });
-    await toggle.click();
+    const composer = page.getByTestId("composer-editor");
+    await expect.element(composer).toBeVisible();
+    await page.getByRole("button", { name: "Literature review" }).click();
+    await vi.waitFor(() => expect(composer.element().textContent).toMatch(/literature\s+review/));
+    await expect.element(page.getByText("Source library")).toBeVisible();
+    await page.getByRole("button", { name: "Review my work" }).click();
+    // What someone types on the pages is the Word file and the text an AI reads.
+    const pages = page.getByRole("group", { name: "Manuscript pages" });
+    const writing = pages.getByLabelText("Document input");
+    await expect.element(writing).toBeInTheDocument();
+    await expect.element(pages.getByText("Loading document...")).not.toBeInTheDocument();
+    writing.element().focus();
+    await userEvent.keyboard("We enrolled 40 mice.");
+    await vi.waitFor(
+      () => expect(folder.json("draft.json")).toMatchObject({ body: "We enrolled 40 mice." }),
+      15_000,
+    );
+    expect(await markdownFromWord(folder.files.get("Kepler/Main.docx")!)).toBe(
+      "We enrolled 40 mice.",
+    );
+    // The message box already holds text, so a question about a passage waits for the researcher.
+    await userEvent.tripleClick(pages.getByText("We enrolled 40 mice."), { force: true });
+    const question = page.getByLabelText("Ask about this text or say what to change");
+    await expect.element(question).toBeVisible();
+    question.element().focus();
+    await userEvent.keyboard("Is this enough?{Enter}");
+    await vi.waitFor(() =>
+      expect(composer.element().textContent).toMatch(/Is this enough\?.*We\s+enrolled/s),
+    );
+    await page.getByRole("button", { name: "Research together" }).click();
+    await expect.element(page.getByRole("list", { name: "AIs to ask" })).toBeVisible();
+    await closeManuscript();
+  });
+  it("marks a suggested change on the pages and counts it only after Keep", async () => {
+    const thread = threadWithHistory("edit", 1);
+    const run = thread.runs[0]!;
+    using _environment = installFakeEnvironment([
+      {
+        ...thread,
+        messages: [
+          {
+            id: MessageId.make("edit-answer"),
+            threadId: thread.id,
+            runId: run.id,
+            nodeId: null,
+            role: "assistant" as const,
+            text: "Softer:\n\n```diff manuscript\n-Naps prove it.\n+Naps may help.\n```\n\n```diff manuscript\n-Not in the text.\n+Other.\n```",
+            attachments: [],
+            streaming: false,
+            createdBy: "agent" as const,
+            creationSource: "provider" as const,
+            createdAt: run.requestedAt,
+            updatedAt: run.requestedAt,
+          },
+        ],
+      },
+    ]);
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({ ...emptyDraft, body: "Title\n\nNaps prove it." }),
+    });
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/edit");
     await expect.element(page.getByTestId("composer-editor")).toBeVisible();
-    await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(localStorage.getItem("kepler.developerTools")).toBeNull();
-    await page.getByRole("link", { name: "Research room", exact: true }).click();
-    await expect.element(page.getByLabelText("Research question")).toHaveValue("Compare outcomes");
-    await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    // The second change has no certain place, so it can only be discarded.
+    await expect.element(page.getByText(/cannot find this exact text/)).toBeVisible();
+    await expect.element(page.getByText(/Suggestion 1 of 1/)).toBeVisible();
+    // It is marked in the Word file, while the text an AI reads stays as it was.
+    const word = async () => {
+      const { default: Zip } = await import("jszip");
+      const zip = await Zip.loadAsync(folder.files.get("Kepler/Main.docx")!, { base64: true });
+      return zip.file("word/document.xml")!.async("string");
+    };
+    expect(await word()).toMatch(/<w:ins [^>]*>/);
+    expect(folder.json("draft.json").body).toBe("Title\n\nNaps prove it.");
+    await page.getByRole("button", { name: "Keep", exact: true }).click();
+    await vi.waitFor(
+      () => expect(folder.json("draft.json").body).toBe("Title\n\nNaps may help."),
+      15_000,
+    );
+    expect(await word()).not.toMatch(/<w:(?:ins|del) /);
+    await closeManuscript();
   });
   it("launches one supervised chat per selected provider only after review", async () => {
     using _environment = installFakeEnvironment([], {
@@ -1200,8 +1289,8 @@ export function registerResearchWorkspaceTests() {
       calls.push(input);
       return Effect.never;
     });
-    await using _app = await openApp("/");
-    await expect.element(page.getByRole("heading", { name: "Research room" })).toBeVisible();
+    await using _app = await openApp("/research");
+    await expect.element(page.getByRole("heading", { name: "Research tools" })).toBeVisible();
     const models = page.getByRole("combobox", { name: "Add a model" });
     await page.getByLabelText("Research question").fill("Which estimates disagree?");
     await models.selectOptions(page.getByRole("option", { name: /gpt-5\.4/i }));
@@ -1237,7 +1326,7 @@ export function registerResearchWorkspaceTests() {
       return Effect.succeed({ threadId, sequence: 1 });
     });
     using _uploads = acceptUploads();
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByLabelText("Research question").fill("What does the data show?");
     const models = page.getByRole("combobox", { name: "Add a model" });
     await models.selectOptions(page.getByRole("option", { name: /gpt-5\.4/i }));
@@ -1268,7 +1357,7 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByRole("button", { name: "× model.R" })).not.toBeInTheDocument();
   });
 
-  it("keeps one study across both views and brings later chat replies back to the group", async () => {
+  it("selects the study of an open chat and brings later chat replies back to the group", async () => {
     const other = ProjectId.make("project-other");
     const thread = threadWithHistory("naps", 2);
     const messages = thread.runs.map((run, i) => ({
@@ -1294,9 +1383,9 @@ export function registerResearchWorkspaceTests() {
       }),
     });
     await page.viewport(1280, 850);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     const study = page.getByLabelText("Research project");
-    const room = page.getByRole("link", { name: "Research room", exact: true });
+    const room = page.getByRole("button", { name: "Research tools", exact: true });
     await study.selectOptions(PROJECT_ID);
     await expect.element(page.getByText("Answer 0 for naps.").first()).toBeVisible();
     await page.getByText("You continued this in its chat. Latest reply").click();
@@ -1312,26 +1401,10 @@ export function registerResearchWorkspaceTests() {
     await page.getByRole("button", { name: "Back", exact: true }).click();
 
     await study.selectOptions(other);
-    await page.getByRole("button", { name: "Chat", exact: true }).click();
-    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
-    await expect.element(page.getByText("Other study").first()).toBeVisible();
-    await room.click();
-    await expect.element(study).toHaveValue(other);
     await page.getByText("Thread naps").first().click();
     await expect.element(page.getByText("naps: question 1")).toBeVisible();
     await room.click();
     await expect.element(study).toHaveValue(PROJECT_ID);
-
-    // Unlinked, the room keeps its own study and the shared discussion stays as it was sent.
-    const link = page.getByRole("button", { name: "Keep Research room and Chat linked" });
-    await link.click();
-    await expect.element(link).toHaveAttribute("aria-pressed", "false");
-    await expect.element(page.getByText(/You continued this in its chat/)).not.toBeInTheDocument();
-    await study.selectOptions(other);
-    await page.getByText("Thread naps").first().click();
-    await expect.element(page.getByText("naps: question 1")).toBeVisible();
-    await room.click();
-    await expect.element(study).toHaveValue(other);
   });
   it("keeps a finished discussion readable on a computer that does not have its chats", async () => {
     const thread = threadWithHistory("siesta", 1);
@@ -1357,7 +1430,7 @@ export function registerResearchWorkspaceTests() {
           current: { history: [], question: "Do naps help?", ids: ["siesta"], team: [] },
         }),
       });
-      await using _app = await openApp("/");
+      await using _app = await openApp("/research");
       await vi.waitFor(() =>
         expect(folder.json("discussion.json").current.answers).toEqual([
           { id: "siesta", title: "Codex · GPT-5.4", text: "Naps help a little." },
@@ -1368,7 +1441,7 @@ export function registerResearchWorkspaceTests() {
     localStorage.clear();
     using _other = installFakeEnvironment([]);
     using _folder = installStudyFolder({ "Kepler/data/discussion.json": moved });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await expect.element(page.getByText("Naps help a little.")).toBeVisible();
     await expect.element(page.getByText(/chat is not listed on this computer/)).toBeVisible();
     await page.getByLabelText("Research question").fill("Why?");
@@ -1422,7 +1495,7 @@ export function registerResearchWorkspaceTests() {
       return Effect.succeed({ threadId: (input as { threadId: string }).threadId, sequence: 1 });
     });
     await page.viewport(1280, 850);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     // The round is shown once, not again under the project's conversations.
     await expect.element(page.getByText("Answer from nap-no.")).toBeVisible();
     await page.getByRole("button", { name: "Combine into one answer" }).click();
@@ -1491,7 +1564,7 @@ export function registerResearchWorkspaceTests() {
         rounds: [{ at: entry.at, stage: "review", jobs: [job] }],
       }),
     });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByRole("button", { name: /2 · Review/ }).click();
     await page.getByRole("button", { name: "Record completed report" }).click();
@@ -1578,42 +1651,67 @@ export function registerResearchWorkspaceTests() {
         scanDurationMs: 1,
       }),
     );
-    await using _app = await openApp("/");
-    await page.getByLabelText("Research question").fill("Which estimates disagree?");
-    await page
-      .getByRole("combobox", { name: "Add a model" })
-      .selectOptions(page.getByRole("option", { name: /Claude Opus 4\.6/ }));
-    await page.getByRole("button", { name: "Review message" }).click();
-    const send = page.getByRole("button", { name: "Send to selected models" });
     const agree = page.getByLabelText("Yes, send this to accounts that charge for each use");
-    const limit = page.getByLabelText(/Monthly limit for each AI company/);
-    await expect.element(page.getByText(/\$3\.00 spent from Kepler this month/)).toBeVisible();
-    await expect.element(page.getByText(/about \$1\.50 on average/)).toBeVisible();
-    await expect.element(send).toBeDisabled();
-    await limit.fill("3");
-    await agree.click();
-    await expect.element(page.getByText(/You reached your monthly limit/)).toBeVisible();
-    await expect.element(send).toBeDisabled();
-    await limit.fill("4");
-    await expect.element(page.getByText(/probably take you past your monthly limit/)).toBeVisible();
-    await expect.element(send).toBeDisabled();
-    // Another chat spends past the new limit while this message is on screen.
-    await limit.fill("5");
-    spent = 6;
-    await send.click();
-    await expect.element(page.getByText(/^Not sent\./)).toBeVisible();
-    expect(calls).toHaveLength(0);
-    await limit.fill("9");
-    // Going back cancels the consent as well as the message.
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByRole("button", { name: "Review message" }).click();
-    await expect.element(agree).not.toBeChecked();
-    await expect.element(send).toBeDisabled();
-    await agree.click();
-    await send.click();
-    // A start that failed is reported and left alone, since sending again could cost twice.
-    await expect.element(page.getByText(/^Launch unconfirmed\./)).toBeVisible();
+    {
+      await using _app = await openApp("/research");
+      await page.getByLabelText("Research question").fill("Which estimates disagree?");
+      await page
+        .getByRole("combobox", { name: "Add a model" })
+        .selectOptions(page.getByRole("option", { name: /Claude Opus 4\.6/ }));
+      await page.getByRole("button", { name: "Review message" }).click();
+      const send = page.getByRole("button", { name: "Send to selected models" });
+      const limit = page.getByLabelText(/Monthly limit for each AI company/);
+      await expect.element(page.getByText(/\$3\.00 spent from Kepler this month/)).toBeVisible();
+      await expect.element(page.getByText(/about \$1\.50 on average/)).toBeVisible();
+      await expect.element(send).toBeDisabled();
+      await limit.fill("3");
+      await agree.click();
+      await expect.element(page.getByText(/You reached your monthly limit/)).toBeVisible();
+      await expect.element(send).toBeDisabled();
+      await limit.fill("4");
+      await expect
+        .element(page.getByText(/probably take you past your monthly limit/))
+        .toBeVisible();
+      await expect.element(send).toBeDisabled();
+      // Another chat spends past the new limit while this message is on screen.
+      await limit.fill("5");
+      spent = 6;
+      await send.click();
+      await expect.element(page.getByText(/^Not sent\./)).toBeVisible();
+      expect(calls).toHaveLength(0);
+      await limit.fill("9");
+      // Going back cancels the consent as well as the message.
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await page.getByRole("button", { name: "Review message" }).click();
+      await expect.element(agree).not.toBeChecked();
+      await expect.element(send).toBeDisabled();
+      await agree.click();
+      await send.click();
+      // A start that failed is reported and left alone, since sending again could cost twice.
+      await expect.element(page.getByText(/^Launch unconfirmed\./)).toBeVisible();
+      expect(calls).toHaveLength(1);
+    }
+    // The ordinary chat keeps the same promise.
+    await using _chat = await openApp("/");
+    const composer = page.getByTestId("composer-editor");
+    await composer.fill("Which estimates disagree?");
+    const press = async (name: string) => {
+      const button = page.getByRole("button", { name });
+      await expect.element(button).toBeEnabled();
+      button.element().focus();
+      await userEvent.keyboard("{Enter}");
+      await expect.element(button).not.toBeInTheDocument();
+    };
+    await userEvent.keyboard("{Enter}");
+    await press("Do not send");
     expect(calls).toHaveLength(1);
+    await composer.click();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(agree).toBeVisible();
+    agree.element().focus();
+    await userEvent.keyboard(" ");
+    await press("Send, and do not ask again in this chat");
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
   });
   it("explains a used-up account and prepares a second opinion that only a plan may answer", async () => {
     const prompt = roomPrompt(
@@ -1674,7 +1772,7 @@ export function registerResearchWorkspaceTests() {
     const launch = vi.fn(() => Effect.never);
     using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
     await page.viewport(1280, 850);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await expect
       .element(page.getByText(/reached its usage limit\. Nothing was sent/))
       .toBeVisible();
@@ -1704,7 +1802,7 @@ export function registerResearchWorkspaceTests() {
       calls.push(input);
       return Effect.never;
     });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByLabelText("Manuscript text").fill("A replication study");
     await page.getByRole("button", { name: "Continue to review" }).click();
@@ -1737,7 +1835,7 @@ export function registerResearchWorkspaceTests() {
     const launch = vi.fn(() => Effect.never);
     using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
     await page.viewport(1280, 850);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: "Plan a study" }).click();
     await page.getByRole("button", { name: "Select both models" }).click();
     await page.getByRole("button", { name: /^Sources/ }).click();
@@ -1760,7 +1858,7 @@ export function registerResearchWorkspaceTests() {
     using _environment = installFakeEnvironment([], { providers: [] });
     using _folder = installStudyFolder();
     await page.viewport(390, 844);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await expect.element(page.getByText(/One account is enough/)).toBeVisible();
     await page.getByText("Try an example study without an account").click();
     await page.getByRole("button", { name: /A · Readmission/ }).click();
@@ -1789,7 +1887,7 @@ export function registerResearchWorkspaceTests() {
       providers: [{ ...CODEX_PROVIDER, auth: { status: "unauthenticated" } }],
     });
     using _folder = installStudyFolder();
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await expect.element(page.getByText("I use ChatGPT")).toBeVisible();
     await expect
       .element(page.getByText("Set up", { exact: true }))
@@ -1798,7 +1896,7 @@ export function registerResearchWorkspaceTests() {
   it("offers the only connected model in one click and starts on a one-reviewer task", async () => {
     using _environment = installFakeEnvironment([], { providers: [CODEX_PROVIDER] });
     using _folder = installStudyFolder();
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /^Use .*GPT-5\.4/ }).click();
     await expect.element(page.getByText("Who should answer? · 1/4")).toBeVisible();
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
@@ -1822,7 +1920,7 @@ export function registerResearchWorkspaceTests() {
       filename: "",
     };
     localStorage.setItem(key + ":studio:1", JSON.stringify({ draft, history: [] }));
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await expect.element(page.getByLabelText("Manuscript text")).toHaveValue("A claim [S1].");
     await vi.waitFor(() => expect(folder.json("draft.json")?.sources[0].ref).toBe(1));
@@ -1839,7 +1937,7 @@ export function registerResearchWorkspaceTests() {
   it("never writes over a draft that changed elsewhere", async () => {
     using _environment = installFakeEnvironment([], { providers: [] });
     using folder = installStudyFolder();
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     const text = page.getByLabelText("Manuscript text");
     await text.fill("Mine");
@@ -1891,7 +1989,7 @@ export function registerResearchWorkspaceTests() {
         ],
       }),
     });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByRole("button", { name: "Compare versions" }).click();
     await expect.element(page.getByRole("combobox", { name: "Before" })).toHaveValue("reviewed");
@@ -1914,7 +2012,7 @@ export function registerResearchWorkspaceTests() {
     const launch = vi.fn(() => Effect.never);
     using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
     await page.viewport(1320, 880);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     const text = page.getByLabelText("Manuscript text");
     await expect.element(text).toHaveValue(current.body);
@@ -1989,7 +2087,7 @@ Naps improved recall by 41\\% \\citep[p.~4]{garcia2025,lost}.
       "paper/refs.bib",
       "@article{garcia2025, title={Naps help}, doi={10.1/nap}, year=2025}\n@book{unused, title={Not cited}}",
     );
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page
       .getByLabelText("Import manuscript")
@@ -2026,7 +2124,7 @@ Naps improved recall by 41\\% \\citep[p.~4]{garcia2025,lost}.
       "Kepler/data/draft.json": JSON.stringify(current),
       "Kepler/data/versions.json": "invalid",
     });
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await expect.element(page.getByLabelText("Manuscript text")).toHaveValue(current.body);
     const original = new Map(folder.files);
@@ -2042,7 +2140,7 @@ Naps improved recall by 41\\% \\citep[p.~4]{garcia2025,lost}.
     using _environment = installFakeEnvironment([]);
     using folder = installStudyFolder();
     await page.viewport(390, 844);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByLabelText("Import manuscript").upload([samplePdf("")]);
     await expect.element(page.getByText(/Pages without extracted text · 2/)).toBeVisible();
@@ -2094,7 +2192,7 @@ Naps improved recall by 41\\% \\citep[p.~4]{garcia2025,lost}.
       "Kepler/data/versions/1.json": JSON.stringify(old),
     });
     await page.viewport(1320, 880);
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await expect.element(page.getByRole("button", { name: "Open version 1" })).toBeVisible();
     const original = new Map(folder.files);
@@ -2119,7 +2217,7 @@ Naps improved recall by 41\\% \\citep[p.~4]{garcia2025,lost}.
   it("keeps Word edits and every earlier draft as versions", async () => {
     using _environment = installFakeEnvironment([], { providers: [] });
     using folder = installStudyFolder();
-    await using _app = await openApp("/");
+    await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     const text = page.getByLabelText("Manuscript text");
     const first = "## Results\n\nSleep **helps** recall by 20% [S1].\n\n- one\n- two";

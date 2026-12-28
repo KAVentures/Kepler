@@ -15,7 +15,7 @@ import ChatMarkdown from "../components/ChatMarkdown";
 import type { StudioSource } from "./manuscriptWorkflow";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { Composer, composerKey, emptyComposer } from "./roomComposer";
-import { useIssueLabels } from "./useIssueLabels";
+import { CitationRows } from "./CitationAudit";
 import { useRunStatus } from "./useRunStatus";
 import { useCurrentStudy } from "./currentStudy";
 import { useAtomValue } from "@effect/atom-react";
@@ -50,7 +50,6 @@ import { useResearchLaunch } from "./useResearchLaunch";
 import { buildThreadRouteParams } from "../threadRoutes";
 
 import { Button } from "../components/ui/button";
-import { useDeveloperTools, useViewsLinked } from "./useResearchTools";
 
 import { useAtomCommand } from "../state/use-atom-command";
 import { threadEnvironment } from "../state/threads";
@@ -78,7 +77,6 @@ function useParticipant(thread: EnvironmentThreadShell | undefined) {
 }
 function CitationAudit({ prompt, answer }: { prompt: string; answer: string }) {
   const gt = useGT();
-  const labels = useIssueLabels();
   const sources = evidenceAtSend(prompt);
   if (!sources.length) return null;
   const rows = auditCitations(answer, sources);
@@ -90,29 +88,7 @@ function CitationAudit({ prompt, answer }: { prompt: string; answer: string }) {
           ? rows.filter((row) => row.issues.length).length + " / " + rows.length + " " + gt`flagged`
           : gt`No source markers found`}
       </summary>
-      <p className={subtle}>
-        <T>
-          First 100 references. Compare the claim with the closest sentence. Wording checks cannot
-          establish scientific support.
-        </T>
-      </p>
-      {rows.map((row, i) => (
-        <div
-          key={row.id + ":" + row.claim + ":" + String(i)}
-          className="mt-2 space-y-1 border-t pt-2 break-words"
-        >
-          <strong>
-            [{row.id}] {row.title}
-          </strong>
-          <p>{row.claim}</p>
-          <blockquote className="border-l-2 pl-2 text-muted-foreground">{row.passage}</blockquote>
-          <p className="font-medium">
-            {row.issues.length
-              ? row.issues.map((issue) => labels[issue]).join(" · ")
-              : gt`No wording flags`}
-          </p>
-        </div>
-      ))}
+      <CitationRows text={answer} sources={sources} />
     </details>
   );
 }
@@ -198,9 +174,8 @@ function Reply({
     ? firstGroupAnswer(projection?.runs ?? [], messages)
     : messages.findLast((m) => m.role === "assistant" && m.runId === thread.latestRun?.runId);
   // What the researcher and this model wrote in the chat after the shared round.
-  const [linked] = useViewsLinked();
   const later =
-    linked && group && answer
+    group && answer
       ? messages.findLast(
           (m) =>
             m.role === "assistant" &&
@@ -1040,7 +1015,6 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
 
 export function ResearchRoom() {
   const gt = useGT();
-  const [developer, setDeveloper] = useDeveloperTools();
   const environment = usePrimaryEnvironmentId();
   const projects = useProjects().filter((p) => p.environmentId === environment);
   const [id, setId] = useCurrentStudy(environment);
@@ -1055,7 +1029,7 @@ export function ResearchRoom() {
             <OrbitIcon size={18} /> <T>Kepler</T>
           </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            <T>Research room</T>
+            <T>Research tools</T>
           </h1>
         </div>
         <div className="flex w-full items-center gap-2 sm:w-96">
@@ -1088,14 +1062,6 @@ export function ResearchRoom() {
           <T>Open a local project first.</T>
         </p>
       )}
-      <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        <input
-          type="checkbox"
-          checked={developer}
-          onChange={(e) => setDeveloper(e.target.checked)}
-        />
-        <T>Show developer tools</T>
-      </label>
     </section>
   );
 }

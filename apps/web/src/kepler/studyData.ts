@@ -54,7 +54,8 @@ export const isDraft = (value: unknown): value is Draft =>
   typeof value.guide === "string" &&
   Object.hasOwn(checks, value.guide) &&
   Array.isArray(value.sources) &&
-  value.sources.every(isSource);
+  value.sources.every(isSource) &&
+  (value.decided === undefined || isStrings(value.decided));
 const isTask = (value: unknown): value is Task =>
   typeof value === "string" && Object.hasOwn(tasks, value);
 const isStudy = (value: unknown): value is Study =>

@@ -32,7 +32,8 @@ export function SourceShelf({
   included: string[];
   setIncluded: (ids: string[]) => void;
   setNotice: (text: string) => void;
-  go: (area: Area) => void;
+  /** Absent beside a chat, which has its own way to the other tools. */
+  go?: (area: Area) => void;
 }) {
   const gt = useGT();
   const [title, setTitle] = useState("");
@@ -52,7 +53,7 @@ export function SourceShelf({
         </strong>
         <p className={subtle}>
           <T>
-            Tick a source to include it in your next chat. Each source keeps its number, so S3
+            Tick a source to send it with your next message. Each source keeps its number, so S3
             always means the same one.
           </T>
         </p>
@@ -123,17 +124,19 @@ export function SourceShelf({
         </details>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => go("chat")}>
-          <T>Back to chat</T> · {included.length} <T>selected</T>
-        </Button>
-        <Button variant="outline" onClick={() => go("studio")}>
-          <T>Go to manuscript</T>
-        </Button>
-        <Button variant="outline" onClick={() => go("screening")}>
-          <T>Screen papers for a systematic review</T>
-        </Button>
-      </div>
+      {go && (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => go("chat")}>
+            <T>Back to chat</T> · {included.length} <T>selected</T>
+          </Button>
+          <Button variant="outline" onClick={() => go("studio")}>
+            <T>Go to manuscript</T>
+          </Button>
+          <Button variant="outline" onClick={() => go("screening")}>
+            <T>Screen papers for a systematic review</T>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

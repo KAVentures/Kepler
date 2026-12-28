@@ -1,0 +1,341 @@
+import {
+  type CitationStyle,
+  isLatex,
+  type ManuscriptLook,
+  sourceId,
+} from "@t3tools/client-runtime/research-room";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { DocxEditorRef } from "@betteroffice/docx-react";
+import {
+  mainPath,
+  type OpenManuscript,
+  openManuscript,
+  readWordFile,
+  savePages,
+  styleOf,
+  worksOf,
+} from "./manuscriptFile";
+import type { Draft, StudioSource } from "./manuscriptWorkflow";
+import { draftFile } from "./studyData";
+import { groupSuggestions, type Suggestion } from "./Suggestions";
+import { studyFile } from "./studyFiles";
+import { keepDraft } from "./versions";
+import { WordPages } from "./wordPages";
+
+export type PagesState = {
+  readonly status: "loading" | "ready" | "unreadable";
+  /** What the editor opens. A new object only when Kepler itself changed the file. */
+  readonly file: { bytes: Uint8Array; reveal?: string | undefined } | null;
+  readonly saving: boolean;
+  readonly problem: "changed" | "large" | "failed" | null;
+  /** The file held edits made in Word, which are on the pages now. */
+  readonly outside: boolean;
+};
+
+/**
+ * The open Word file of one study. The editor owns it while someone types. Everything Kepler
+ * changes goes through `change`, which takes the newest pages, edits them and opens the result.
+ */
+export class ManuscriptSession {
+  private state: PagesState = {
+    status: "loading",
+    file: null,
+    saving: false,
+    problem: null,
+    outside: false,
+  };
+  private readonly listeners = new Set<() => void>();
+  private open: OpenManuscript | null = null;
+  private editor: DocxEditorRef | null = null;
+  private edits = 0;
+  private savedEdits = 0;
+  private queue: Promise<unknown> = Promise.resolve();
+  private stopWatching: (() => void) | undefined;
+
+  constructor(private readonly study: EnvironmentProject) {}
+
+  readonly getSnapshot = () => this.state;
+  readonly subscribe = (listener: () => void) => {
+    if (!this.listeners.size) {
+      this.stopWatching = studyFile(this.study, draftFile).subscribe(this.follow);
+      void this.load();
+    }
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+      if (this.listeners.size) return;
+      this.stopWatching?.();
+    };
+  };
+  private set(patch: Partial<PagesState>) {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(task);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  private get draft() {
+    return studyFile(this.study, draftFile).getSnapshot().value;
+  }
+
+  readonly load = () =>
+    this.enqueue(async () => {
+      const open = await openManuscript(this.study, (draft) =>
+        keepDraft(this.study, draft, "Before Word edits"),
+      ).catch(() => null);
+      if (!open) return this.set({ status: "unreadable" });
+      const same = this.open?.revision === open.revision && open.revision !== null;
+      this.open = open;
+      this.set({
+        status: "ready",
+        problem: null,
+        outside: open.outside,
+        ...(same && this.state.file ? {} : { file: { bytes: open.bytes } }),
+      });
+    });
+
+  readonly attach = (editor: DocxEditorRef) => {
+    this.editor = editor;
+    return () => {
+      if (this.editor === editor) this.editor = null;
+    };
+  };
+  /** Saves the last words of an editor that is going away. The next one opens after this. */
+  readonly finish = (editor: DocxEditorRef) =>
+    this.enqueue(async () => {
+      // Words typed just now are on their way to the document and count as edits only then.
+      await editor.flushPendingInput().catch(() => undefined);
+      const at = this.edits;
+      const bytes = await editor.save().catch(() => null);
+      if (!bytes || !this.open) return;
+      const same = await WordPages.open(new Uint8Array(bytes)).then((pages) => pages.text());
+      if (this.dirty() || same !== this.open.body)
+        await this.store(new Uint8Array(bytes), undefined, at);
+    });
+
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  readonly edited = () => {
+    this.edits++;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.flush(), 800);
+  };
+  private readonly dirty = () => this.edits !== this.savedEdits;
+
+  private async store(bytes: Uint8Array, from: string | undefined, at: number) {
+    if (!this.open) return false;
+    this.set({ saving: true });
+    const saved = await savePages(this.study, bytes, this.open, from).catch(
+      () => "failed" as const,
+    );
+    if (typeof saved === "string") {
+      this.set({ saving: false, problem: saved });
+      return false;
+    }
+    this.open = saved;
+    this.savedEdits = at;
+    this.set({ saving: false, problem: null, outside: false });
+    return true;
+  }
+
+  /** Puts everything typed so far on disk, for steps that read the file. */
+  readonly flush = () => {
+    const at = this.edits;
+    if (!this.editor || !this.dirty()) return this.enqueue(async () => !this.dirty());
+    // Asked for at once, because the editor may be gone when this gets its turn.
+    const reading = this.editor.save().catch(() => null);
+    return this.enqueue(async () => {
+      const bytes = await reading;
+      if (at <= this.savedEdits) return true;
+      return bytes ? this.store(new Uint8Array(bytes), undefined, at) : false;
+    });
+  };
+
+  /** Edits the newest pages and shows them. Resolves false when nothing changed or it failed. */
+  readonly change = (
+    edit: (pages: WordPages, draft: Draft) => Promise<boolean | void>,
+    { from, reveal }: { from?: string; reveal?: string } = {},
+  ) =>
+    this.enqueue(async () => {
+      for (let tries = 0; tries < 4; tries++) {
+        if (!this.open) return false;
+        const at = this.edits;
+        const live = this.dirty() ? await this.editor?.save().catch(() => null) : null;
+        const pages = await WordPages.open(live ? new Uint8Array(live) : this.open.bytes);
+        if ((await edit(pages, this.draft)) === false) return false;
+        const bytes = await pages.save();
+        // Words typed in the meantime are not in these pages yet.
+        if (at !== this.edits) continue;
+        if (!(await this.store(bytes, from, at))) return false;
+        this.set({ file: { bytes, reveal } });
+        return true;
+      }
+      return false;
+    });
+
+  /** Brings text that was added or restored elsewhere onto the pages. */
+  private readonly follow = () => {
+    void this.enqueue(async () => {
+      const { body } = this.draft;
+      if (!this.open || body === this.open.body || isLatex(body)) return;
+      void this.change(
+        async (pages, draft) => {
+          if (draft.body !== body) return false;
+          await pages.write(body);
+          pages.cite(styleOf(draft), await worksOf(this.study, draft));
+          return true;
+        },
+        { from: body },
+      );
+    });
+  };
+
+  readonly cite = (style?: CitationStyle) =>
+    this.change(async (pages, draft) => {
+      const next = style ? { ...draft, citations: style } : draft;
+      if (style) await studyFile(this.study, draftFile).save(next, true);
+      pages.cite(styleOf(next), await worksOf(this.study, next));
+      return true;
+    });
+
+  readonly arrange = (look: Partial<ManuscriptLook>) =>
+    this.change(async (pages, draft) => {
+      pages.arrange(look);
+      const { citations } = look;
+      if (!citations) return true;
+      const next = { ...draft, citations };
+      await studyFile(this.study, draftFile).save(next, true);
+      pages.cite(citations, await worksOf(this.study, next));
+      return true;
+    });
+
+  /** Cites a source where the cursor is. False when the cursor is not in the text. */
+  async insertCitation(source: StudioSource) {
+    const editor = this.editor;
+    const place = await editor?.readSelectionInfo().catch(() => null);
+    if (!editor || !place?.paraId) return false;
+    const drafts = studyFile(this.study, draftFile);
+    const draft = this.draft;
+    if (!draft.sources.some(({ id }) => id === source.id))
+      await drafts.save({ ...draft, sources: [...draft.sources, source] }, true);
+    const { paraId } = place;
+    const read = await editor.readParagraphs({ view: "accepted" });
+    if (!read.ok) return false;
+    const paragraph = read.paragraphs.find((candidate) => candidate.paraId === paraId);
+    if (!paragraph) return false;
+    const offset = place.before.length + place.selectedText.length;
+    const result = await editor.applyEdits({
+      expectVersion: read.version,
+      steps: [
+        {
+          op: "insertText",
+          at: "end",
+          text: "[" + sourceId(source, 0) + "]",
+          target: {
+            kind: "range",
+            story: paragraph.story,
+            view: "accepted",
+            start: { paraId, offset },
+            end: { paraId, offset },
+          },
+        },
+      ],
+    });
+    if (!result.ok) return false;
+    this.edited();
+    return this.cite();
+  }
+
+  /** Adds a margin comment. False when the words it is about are not in the text. */
+  readonly comment = async (quote: string, text: string, author: string) => {
+    const editor = this.editor;
+    if (!editor) return false;
+    // Emphasis is shown, not written, and a citation reads differently on the page.
+    const words = quote
+      .replaceAll(/[*_`]/gu, "")
+      .split(/\s*\[S\d+[^\]]*\]\s*/u)
+      .toSorted((a, b) => b.length - a.length)[0]!
+      .trim();
+    const [found] = words ? await editor.findParagraphs(words, { limit: 1 }) : [];
+    if (!found) return false;
+    const { paraId } = found;
+    const id = await editor.insertComment({ paraId, text, author, search: words });
+    if (id === null) return false;
+    this.edited();
+    return true;
+  };
+
+  readonly review = async () => {
+    const found = await this.editor?.readReview().catch(() => null);
+    return found ? groupSuggestions(found.revisions, found.comments) : [];
+  };
+  readonly show = ({ ids: [id], comment }: Suggestion) => {
+    if (comment) void this.editor?.scrollToComment(comment.id);
+    else if (id) void this.editor?.scrollToChange(id);
+  };
+  readonly decide = async (items: readonly Suggestion[], keep: boolean) => {
+    for (const { ids, comment } of items) {
+      if (comment) this.editor?.resolveComment(comment.id);
+      for (const revisionId of ids)
+        await this.editor?.commands.execute(keep ? "reviewAccept" : "reviewReject", { revisionId });
+    }
+    this.edited();
+    await this.flush();
+  };
+  readonly selection = async () => {
+    const editor = this.editor;
+    if (!editor) return null;
+    const place = await editor.readSelectionInfo().catch(() => null);
+    // A picture inside a line counts as this one character.
+    const wordsOf = (text = "") => text.replaceAll("\uFFFC", "").trim();
+    const words = wordsOf(place?.selectedText);
+    if (words) return { kind: "text" as const, text: words };
+    if (!place?.selectedText && !editor.commands.getState("imageProperties").enabled) return null;
+    // The caption or the nearest text tells the AI which figure this is.
+    const read = await editor.readParagraphs({ view: "accepted" }).catch(() => null);
+    const around = read?.ok ? read.paragraphs : [];
+    const at = around.findIndex(({ paraId }) => paraId === place?.paraId);
+    const near = [around[at], around[at + 1], around[at - 1]]
+      .map((paragraph) => wordsOf(paragraph?.text))
+      .find(Boolean);
+    return { kind: "figure" as const, text: (at >= 0 && near) || "" };
+  };
+  readonly print = () => this.editor?.openPrintPreview();
+
+  /** The Word file as it is on the pages now. */
+  async download() {
+    await this.cite();
+    return this.open?.bytes ?? null;
+  }
+
+  readonly retry = () => {
+    this.edits++;
+    return this.flush();
+  };
+
+  /** Answers a "changed" problem: keep these pages, or take the file someone else saved. */
+  readonly resolve = async (keep: "mine" | "file") => {
+    if (keep === "file") {
+      this.open = null;
+      this.savedEdits = this.edits;
+      return this.load();
+    }
+    const now = await readWordFile(this.study, mainPath);
+    if (!now || !this.open) return;
+    this.open = { ...this.open, revision: now.revision };
+    await this.retry();
+  };
+}
+
+const sessions = new Map<string, ManuscriptSession>();
+/** One per study, so two chats beside the same manuscript never race each other's saves. */
+export function manuscriptSession(study: EnvironmentProject) {
+  const key = JSON.stringify([study.environmentId, study.workspaceRoot]);
+  const known = sessions.get(key);
+  if (known) return known;
+  const session = new ManuscriptSession(study);
+  sessions.set(key, session);
+  return session;
+}
