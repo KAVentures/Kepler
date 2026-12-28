@@ -1,5 +1,5 @@
 import { emptyDraft } from "../../src/kepler/manuscriptWorkflow";
-import { MessageId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, ProjectId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
@@ -784,6 +784,85 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText("naps: question 1")).toBeVisible();
     await room.click();
     await expect.element(study).toHaveValue(other);
+  });
+  it("asks before a re-run and saves what the app recorded, not what the reviewer claims", async () => {
+    const thread = threadWithHistory("rerun", 2);
+    const last = thread.runs[1]!;
+    const command = (id: string, input: string, over: object) => ({
+      ...thread.items[0]!,
+      id: TurnItemId.make(id),
+      runId: last.id,
+      ordinal: 10 + id.length,
+      type: "command_execution" as const,
+      input,
+      ...over,
+    });
+    const items = [
+      ...thread.items,
+      command("a", "Rscript analysis.R", { exitCode: 0, outputOmitted: true }),
+      command("bb", "python3 table2.py", { exitCode: 1 }),
+    ] as typeof thread.items;
+    const messages = thread.runs.map((run, i) => ({
+      id: MessageId.make("rerun-assistant-" + i),
+      threadId: thread.id,
+      runId: run.id,
+      nodeId: null,
+      role: "assistant" as const,
+      text: i ? "Table 2 matches." : "May I use R 4.4?",
+      attachments: [],
+      streaming: false,
+      createdBy: "agent" as const,
+      creationSource: "provider" as const,
+      createdAt: run.requestedAt,
+      updatedAt: run.requestedAt,
+    }));
+    using _environment = installFakeEnvironment([{ ...thread, items, messages }]);
+    using _output = answerRpc(ORCHESTRATION_V2_WS_METHODS.getTurnItem, () =>
+      Effect.succeed({ item: { ...items.at(-2)!, output: "mean 4.2" } }),
+    );
+    const draft = { ...emptyDraft, body: "The mean was 4.2." };
+    const entry = { id: "r", at: "2026-01-01T00:00:00Z", task: "Re-run my analysis" };
+    const job = { id: "rerun", label: "Reviewer", key: "test", role: "Re-run my analysis" };
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(draft),
+      "Kepler/data/reviews.json": JSON.stringify({ items: [entry] }),
+      "Kepler/data/reviews/r.json": JSON.stringify({
+        ...entry,
+        draft,
+        checked: [],
+        decisions: [],
+        rounds: [{ at: entry.at, stage: "review", jobs: [job] }],
+      }),
+    });
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByRole("button", { name: /2 · Review/ }).click();
+    await page.getByRole("button", { name: "Record completed report" }).click();
+    await expect.element(page.getByText("Commands it ran · 2")).toBeVisible();
+    await expect.element(page.getByText(/Ended with an error/)).toBeVisible();
+    await vi.waitFor(() =>
+      expect(folder.json("reviews/r.json").rounds[0].jobs[0]).toMatchObject({
+        answer: "Table 2 matches.",
+        commands: {
+          total: 2,
+          complete: true,
+          runs: [
+            { command: "Rscript analysis.R", outcome: "finished", output: "mean 4.2" },
+            { command: "python3 table2.py", outcome: "error", exitCode: 1 },
+          ],
+        },
+      }),
+    );
+
+    await page.getByLabelText("Review type").selectOptions("Re-run my analysis");
+    await page
+      .getByRole("combobox", { name: "Add a reviewer" })
+      .selectOptions(page.getByRole("option", { name: /GPT-5\.4/ }));
+    await page.getByRole("button", { name: "Check before sending" }).click();
+    const send = page.getByRole("button", { name: "Send to reviewers" });
+    await expect.element(send).toBeDisabled();
+    await page.getByLabelText("I trust the scripts in this study folder").click();
+    await expect.element(send).toBeEnabled();
   });
   it("asks before a pay-per-use account gets a message and stops at the monthly limit", async () => {
     using _environment = installFakeEnvironment([], {

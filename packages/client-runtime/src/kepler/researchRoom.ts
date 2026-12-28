@@ -4,6 +4,7 @@ import { sourceId } from "./researchEvidence.ts";
 export { indexSources, searchSources } from "./sourceSearch.ts";
 
 export * from "./extraction.ts";
+export * from "./commandRuns.ts";
 export * from "./roomSpending.ts";
 export * from "./screening.ts";
 export { roomBilling, tightestWindow, type Billing } from "./roomBilling.ts";

@@ -94,7 +94,15 @@ Open a dedicated project folder, then **Research room → Manuscript studio**. T
 2. In **Sources**, search papers or import public metadata from arXiv, Zenodo, Crossref, OpenAlex, Semantic Scholar, PubMed, ORCID or GitHub. Enter the identifier first, even for saved API responses. Some services restrict browser requests or rate-limit users. Zenodo file lists and GitHub commit references identify artifacts without downloading them. Attach saved sources in the studio. Cite them by the number shown next to each one, such as [S1].
 3. Pick a workflow and reviewers. Preview exactly what goes to each provider before launching. Swarm uses at least two provider drivers in separate chats. The drivers can still share underlying models, tools and project context. Open each chat for any approval requests. Record completed reports before starting another study.
 4. Consolidate and verify in separate supervised stages. Check the original source for each claim. Automatic flags cover up to 100 S markers. Exact quotation matching cannot determine support. Respond to each report, with a source quote if it helps, review the checklist and record a local sign-off. You can edit the draft after a review. The sign-off covers the exact text at that moment, so later edits need a new sign-off but not a new review. This record is editable local data, not a digital signature.
-5. Export the private working ZIP regularly. It includes prior drafts and reports. The exact messages stay in their chats. Only send individually reviewed files to journals or archives. The Zenodo plan is local. There are no remote writes. Reproduction computes descriptive summaries for simple CSV files and requests a model audit. Other analyses need a separate execution environment.
+5. Export the private working ZIP regularly. It includes prior drafts and reports. The exact messages stay in their chats. Only send individually reviewed files to journals or archives. The Zenodo plan is local. There are no remote writes. **Check my analysis without running it** summarizes a simple CSV file and asks a model to read the rest.
+
+### Re-run an analysis
+
+Keep your scripts and data in the study folder and the results in your draft. In **Manuscript studio → Review**, choose **Re-run my analysis with my scripts** and pick one reviewer. It works with any language already installed on your computer, such as Python or R.
+
+The reviewer asks in its chat before it runs a command. Answer its questions there until it gives its final report, then choose **Record completed report**. Kepler saves the report with the commands the app recorded, how each one ended and the end of its output. If no commands were recorded, Kepler says so, and the numbers are only the reviewer’s reading.
+
+The code runs on your computer with access to your other files. Only allow scripts you trust, and back up your data first. The reviewer is told not to change existing files, but Kepler cannot enforce this once you allow a command. A matching number shows that the script gives the same result again, not that the analysis is right.
 
 ### Resume a review and inspect evidence
 

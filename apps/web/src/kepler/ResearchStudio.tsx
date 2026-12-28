@@ -9,6 +9,7 @@ import {
   withoutFindings,
 } from "./findings";
 import { PaidSending, usePaidSending } from "./PaidSending";
+import { CommandLogView, readCommandLog, RunConsent } from "./CommandLogView";
 import { Recipients } from "./Recipients";
 import { ReviewHistory } from "./ReviewHistory";
 import { StudyDashboard } from "./StudyDashboard";
@@ -37,7 +38,7 @@ import { draftFile, reviewFile, reviewsFile, wordCount } from "./studyData";
 import { studyFile, useStudyFile } from "./studyFiles";
 import { VersionsPanel } from "./VersionsPanel";
 import { markdownFromWord } from "./wordFile";
-import { useThreadProjection } from "../state/entities";
+import { useThreadHistory, useThreadProjection } from "../state/entities";
 import { newThreadId } from "../lib/utils";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -95,6 +96,7 @@ function Report({
   current,
   locked,
   update,
+  record,
   show,
 }: {
   job: Job;
@@ -104,15 +106,24 @@ function Report({
   thread?: EnvironmentThreadShell | undefined;
   study: Study;
   update: (study: Study) => void;
+  record: (report: Partial<Job>) => void;
 }) {
   const gt = useGT();
   const time = useTime();
   const providers = useAtomValue(primaryServerProvidersAtom);
-  const projection = useThreadProjection(
-    thread ? scopeThreadRef(thread.environmentId, thread.id) : null,
-  )?.projection;
-  const run = projection?.runs.find((r) => r.ordinal === 1);
-  const reply = firstGroupAnswer(projection?.runs ?? [], projection?.messages ?? []);
+  const ref = thread ? scopeThreadRef(thread.environmentId, thread.id) : null;
+  const detail = useThreadProjection(ref);
+  const history = useThreadHistory(ref);
+  const projection = detail?.projection;
+  // A re-run usually needs a few turns to agree on packages, so its last report counts.
+  const reruns = study.task === "Re-run my analysis";
+  const run = reruns
+    ? projection?.runs.findLast(() => true)
+    : projection?.runs.find((r) => r.ordinal === 1);
+  const reply = reruns
+    ? projection?.messages.findLast((m) => m.role === "assistant" && m.runId === run?.id)
+    : firstGroupAnswer(projection?.runs ?? [], projection?.messages ?? []);
+  const [recording, setRecording] = useState(false);
   const [reason, setReason] = useState("");
   const [source, setSource] = useState("");
   const [quote, setQuote] = useState("");
@@ -174,30 +185,24 @@ function Report({
       </div>
       {!job.answer && (
         <Button
-          disabled={run?.status !== "completed" || !reply?.text || reply.streaming}
-          onClick={() => {
-            if (!run || !reply) return;
-            update({
-              ...study,
-              rounds: study.rounds.map((r) => ({
-                ...r,
-                jobs: r.jobs.map((j) =>
-                  j.id !== job.id
-                    ? j
-                    : {
-                        ...j,
-                        answer: reply.text,
-                        actual: modelName(providers, run.modelSelection),
-                        collected: now(),
-                      },
-                ),
-              })),
+          disabled={recording || run?.status !== "completed" || !reply?.text || reply.streaming}
+          onClick={async () => {
+            if (!run || !reply || !ref || !detail) return;
+            setRecording(true);
+            const log = await readCommandLog(ref, detail, !history?.hasMoreHistory);
+            setRecording(false);
+            record({
+              answer: reply.text,
+              actual: modelName(providers, run.modelSelection),
+              collected: now(),
+              ...(reruns || log.total ? { commands: log } : {}),
             });
           }}
         >
           <T>Record completed report</T>
         </Button>
       )}
+      {job.commands && <CommandLogView log={job.commands} />}
       {listed && listed.length > 0 && (
         <p className={note}>
           <T>
@@ -403,6 +408,7 @@ export function ResearchStudio({
     (new Set(choices.map((c) => c.provider.driver)).size === 1 ? "Audit my study" : "Review swarm");
   const [stage, setStage] = useState<Stage>("review");
   const [preview, setPreview] = useState("");
+  const [trusted, setTrusted] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const payFor = usePaidSending(project.environmentId);
@@ -437,6 +443,8 @@ export function ResearchStudio({
   );
   const paying = payFor(team.slice(0, jobs.length));
   const fingerprint = JSON.stringify([stage, root, jobs]);
+  const runsCode = stage === "review" && task === "Re-run my analysis";
+  const ready = paying.ready && (!runsCode || trusted);
   const valid =
     jobs.length > 0 &&
     team.length === selected.length &&
@@ -451,6 +459,18 @@ export function ResearchStudio({
   function update(next: Study) {
     void latest.file.save(next, true);
   }
+  // Reading the command log takes a moment, so this starts from what is saved by then.
+  function recordReport(id: string, report: Partial<Job>) {
+    const now = latest.file.getSnapshot().value;
+    if (now)
+      update({
+        ...now,
+        rounds: now.rounds.map((r) => ({
+          ...r,
+          jobs: r.jobs.map((j) => (j.id === id ? { ...j, ...report } : j)),
+        })),
+      });
+  }
   function openPast(id: string | undefined) {
     setOpenReview(id);
     setStage("review");
@@ -458,7 +478,7 @@ export function ResearchStudio({
     setStep("review");
   }
   async function send() {
-    if (lock.current || !valid || preview !== fingerprint || !paying.ready) return;
+    if (lock.current || !valid || preview !== fingerprint || !ready) return;
     lock.current = true;
     setBusy(true);
     if (!(await paying.confirm())) {
@@ -609,7 +629,8 @@ export function ResearchStudio({
     "Draft manuscript": gt`Draft manuscript from my notes`,
     "Audit my study": gt`Audit my study design`,
     "Verify all citations": gt`Verify all citations`,
-    "Reproduce my analysis": gt`Reproduce my analysis`,
+    "Reproduce my analysis": gt`Check my analysis without running it`,
+    "Re-run my analysis": gt`Re-run my analysis with my scripts`,
     "Prepare for submission": gt`Prepare for submission`,
     "Respond to reviewers": gt`Respond to reviewers`,
   };
@@ -911,6 +932,7 @@ export function ResearchStudio({
                 disabled={!valid}
                 onClick={() => {
                   setPreview(fingerprint);
+                  setTrusted(false);
                   paying.ask();
                 }}
               >
@@ -963,13 +985,14 @@ export function ResearchStudio({
                     <pre className="max-h-52 overflow-auto whitespace-pre-wrap">{j.prompt}</pre>
                   </details>
                 ))}
+                {runsCode && <RunConsent agreed={trusted} change={setTrusted} />}
                 <PaidSending
                   sending={paying}
                   names={Object.fromEntries(
                     jobs.map((j, i) => [team[i]!.provider.driver, j.label.split(" · ")[0]!]),
                   )}
                 />
-                <Button disabled={!paying.ready} onClick={() => void send()}>
+                <Button disabled={!ready} onClick={() => void send()}>
                   <T>Send to reviewers</T>
                 </Button>
               </div>
@@ -999,6 +1022,7 @@ export function ResearchStudio({
                     study={study}
                     locked={approved}
                     update={update}
+                    record={(report) => recordReport(j.id, report)}
                   />
                 )),
               )}
