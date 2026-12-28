@@ -1,6 +1,8 @@
 import { findingRequest, reportedFindings, trackedFindings, withoutFindings } from "./findings";
 import { checkedFor, evidenceRecord, type Assessment } from "./evidenceRecord";
 import {
+  analysis,
+  archiveChecksum,
   auditCitations,
   roomPrompt,
   sourceId,
@@ -151,44 +153,7 @@ const roles = [
   "Reproducibility",
   "Adversarial criticism",
 ];
-export function analysis(text: string) {
-  const lines = text.trim().split(/\r?\n/u);
-  if (lines.length < 2 || /["']/u.test(text)) return null;
-  const split = (line: string) => line.split(",").map((x) => x.trim());
-  const headers = split(lines[0]!);
-  const rows = lines.slice(1).map(split);
-  if (
-    headers.some((h) => !h) ||
-    new Set(headers).size !== headers.length ||
-    rows.some((r) => r.length !== headers.length)
-  )
-    return null;
-  const columns = headers.flatMap((name, i) => {
-    const raw = rows.map((r) => r[i]!).filter((x) => x !== "");
-    if (
-      !raw.length ||
-      raw.some(
-        (x) =>
-          !/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu.test(x) || !Number.isFinite(Number(x)),
-      )
-    )
-      return [];
-    const values = raw.map(Number);
-    const mean = values.reduce((sum, n) => sum + n / values.length, 0);
-    if (!Number.isFinite(mean)) return [];
-    return [
-      {
-        name,
-        n: values.length,
-        missing: rows.length - values.length,
-        mean,
-        min: values.reduce((a, b) => Math.min(a, b)),
-        max: values.reduce((a, b) => Math.max(a, b)),
-      },
-    ];
-  });
-  return columns.length ? { rows: rows.length, columns } : null;
-}
+export { analysis };
 export function plan(
   task: Task,
   draft: Draft,
@@ -398,12 +363,7 @@ export async function makeArchive(draft: Draft, history: Study[]) {
   const encode = new TextEncoder();
   const hashes: string[] = [];
   async function put(name: string, data: string) {
-    const hash = await crypto.subtle.digest("SHA-256", encode.encode(data));
-    hashes.push(
-      Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("") +
-        "  " +
-        name,
-    );
+    hashes.push((await archiveChecksum(encode.encode(data))) + "  " + name);
     zip.file(name, data);
   }
   const json = (data: unknown) => JSON.stringify(data, null, 2) + "\n";
