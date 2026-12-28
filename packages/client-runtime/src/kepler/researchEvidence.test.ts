@@ -118,3 +118,46 @@ it("lists statements that need a citation and leaves out the author's own result
   ]);
   for (const { text, offset } of found) expect(body.slice(offset, offset + text.length)).toBe(text);
 });
+
+it.each([
+  ["25% of treated patients", undefined],
+  ["30% of controls", undefined],
+  ["30% of treated patients", "arm"],
+  ["25% of controls", "arm"],
+  ["12 of 40 treated patients", "arm"],
+  ["12/40 controls and 12/48 treated patients", undefined],
+  ["30% of controls and 25% of treated patients", undefined],
+  ["30% of treated patients and 25% of controls", "arm"],
+  ["12 of 42 treated patients", "number"],
+])("checks rates against the group that supplied the counts: %s", (result, expected) => {
+  const text = "Relapse occurred in 12 of 48 treated patients and 12 of 40 controls.";
+  const row = auditCitations("Relapse occurred in " + result + " [S1]", [
+    { title: "Trial", text },
+  ])[0];
+  expect(row?.issues).toEqual(expected ? [expected] : []);
+});
+
+it.each([
+  ["12 of 48 treated patients and 10 of 40 controls", "25% of controls", undefined],
+  ["12 of 48 treated patients and 30% of controls", "25% of controls", "arm"],
+  ["12 of 48 treated patients and 30% of controls", "30% of treated patients", "arm"],
+  ["29 out of 2000 controls", "1.5% of controls", undefined],
+  ["1/2/2024", "50% of controls", "number"],
+  ["10 of 0 controls", "0% of controls", "number"],
+  ["20 of 10 controls", "200% of controls", "number"],
+  ["1 of 8 controls", "13% of controls", undefined],
+  ["1 of 3 controls", "33.3% of controls", undefined],
+  ["1.5 of 10 controls", "50% of controls", "number"],
+  ["1 of 10.5 controls", "10% of controls", "number"],
+  ["1 of 3 controls", "33." + "3".repeat(110) + "% of controls", "number"],
+  [
+    "treated patients and controls (12/48 and 12/40, respectively)",
+    "30% of treated patients",
+    undefined,
+  ],
+])("handles rounding and ambiguous groups conservatively: %s / %s", (counts, result, expected) => {
+  const row = auditCitations("Relapse occurred in " + result + " [S1]", [
+    { title: "Trial", text: "Relapse occurred in " + counts + "." },
+  ])[0];
+  expect(row?.issues).toEqual(expected ? [expected] : []);
+});
