@@ -52,6 +52,84 @@ export function registerResearchWorkspaceTests() {
   // A file read left unanswered by an earlier test in this file would stay pending for these.
   beforeAll(() => void installStudyFolder());
   beforeEach(() => localStorage.clear());
+  it("keeps off-page sources explicit and shares only checked excerpts after filtering", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+    });
+    const items = Array.from({ length: 42 }, (_, i) => ({
+      id: "id" + i,
+      ref: i + 1,
+      title: "Study " + (i + 1),
+      text: i === 0 ? "" : i === 41 ? "An exact quotation." : "Private excerpt " + (i + 1) + ".",
+    }));
+    const saved = JSON.stringify({ next: 43, items });
+    using folder = installStudyFolder({ "Kepler/data/sources.json": saved });
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(1280, 850);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: "Plan a study" }).click();
+    await page.getByRole("button", { name: "Select both models" }).click();
+    await page.getByRole("button", { name: /^Sources/ }).click();
+    const search = page.getByLabelText("Search saved sources");
+    const quote = page.getByLabelText("Find exact quote");
+    await expect.element(page.getByRole("checkbox", { name: /^S1 / })).toBeDisabled();
+    await expect.element(page.getByRole("checkbox", { name: /^S21 / })).not.toBeInTheDocument();
+    await page.getByRole("checkbox", { name: /^S2 / }).click();
+    await page.getByRole("button", { name: "Next sources" }).click();
+    await expect.element(page.getByRole("checkbox", { name: /^S21 / })).toBeVisible();
+    await expect.element(page.getByText(/Still selected for chat outside this view/)).toBeVisible();
+    await page.getByRole("button", { name: "Last page" }).click();
+    await expect.element(page.getByRole("checkbox", { name: /^S42 / })).toBeVisible();
+    await page.getByRole("button", { name: "First page" }).click();
+    await expect.element(page.getByRole("checkbox", { name: /^S2 / })).toBeChecked();
+    await quote.fill("an exact quotation.");
+    await expect.element(page.getByText("No exact match")).toBeVisible();
+    await quote.fill("An exact quotation.");
+    await expect.element(page.getByText("An exact quotation.", { exact: true })).toBeVisible();
+    await page.getByRole("checkbox", { name: /^S42 / }).click();
+    await page.getByRole("button", { name: /Review selected/ }).click();
+    await expect.element(quote).toHaveValue("");
+    await expect.element(page.getByRole("checkbox", { name: /^S2 / })).toBeChecked();
+    await page.getByRole("checkbox", { name: /^S2 / }).click();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await search.fill("[S1]");
+    await expect.element(page.getByRole("checkbox", { name: /^S1 / })).toBeDisabled();
+    await expect.element(page.getByRole("checkbox", { name: /^S10 / })).not.toBeInTheDocument();
+    await page.getByRole("button", { name: /Back to chat/ }).click();
+    await page.getByRole("button", { name: "Review message" }).click();
+    await expect.element(page.getByText(/An exact quotation/).last()).toBeVisible();
+    await expect.element(page.getByText(/Private excerpt/)).not.toBeInTheDocument();
+    expect(folder.files.get("Kepler/data/sources.json")).toBe(saved);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("attaches a source from a large collection by its permanent number without renumbering", async () => {
+    using _environment = installFakeEnvironment([]);
+    const items = Array.from({ length: 1000 }, (_, i) => ({
+      id: "s" + i,
+      ref: i + 2,
+      title: "Survey " + i,
+      text: "Excerpt " + i,
+    }));
+    using folder = installStudyFolder({
+      "Kepler/data/sources.json": JSON.stringify({ next: 1002, items }),
+    });
+    await page.viewport(390, 844);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    const picker = page.getByText("Attach library source", { exact: true });
+    await picker.click();
+    const query = page.getByPlaceholder("Title, author, DOI, text or [S1]").last();
+    await query.fill("[S999]");
+    await page.getByRole("option", { name: /S999 · Survey 997/ }).click();
+    await expect.poll(() => folder.json("draft.json")?.sources).toEqual([items[997]]);
+    await picker.click();
+    await expect.element(query).toHaveValue("");
+    await query.fill("[S999]");
+    await expect.element(page.getByText("No matching sources")).toBeVisible();
+  });
+
   it("imports references only after preview and keeps duplicate and metadata-only sources out of prompts", async () => {
     using _environment = installFakeEnvironment([]);
     using folder = installStudyFolder({

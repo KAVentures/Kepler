@@ -47,6 +47,14 @@ Treat model responses as untrusted. Shared project files and provider tools can 
 - **Citation review** compares the first 100 bracketed source references such as [S1] with the excerpts in the sent message. It shows a nearby claim and the sentence with the most overlapping words. It flags unknown identifiers, weak overlap, missing numbers, quotation mismatches and possible changes of direction or negation. The direction checks target English. This can miss unsupported statements, omit uncited claims and flag correct paraphrases. Verify the source yourself.
 - Each source keeps one permanent number, so [S3] means the same source in every round and in the manuscript. A removed source's number is never reused. Discussions from before this change are marked as using earlier numbers. Removing a local excerpt or index leaves sent copies, saved excerpts, earlier transcript content and provider records intact. Browser data is subject to storage quotas and eviction. Keep your own originals.
 
+### Find a saved source
+
+Open **Sources** and search **Saved sources** by title, author, year, DOI, excerpt or permanent number. Try `García 2025` or `[S42]`. Keywords can match different fields. **Find exact quote** checks the saved text only and respects capitalization and punctuation. Clear the other filters to check the whole collection.
+
+Use **Review selected** to see everything checked for your next chat, including sources on other pages. Searching, paging and clearing filters keep those choices. Uncheck any excerpts you want to leave out before reviewing the message.
+
+In **Manuscript studio → Draft**, use **Attach library source** to search the remaining sources. Attaching a reference to a manuscript is separate from selecting it for chat.
+
 ### Move a collection between Kepler and a reference manager
 
 1. Export a small collection from Zotero or another reference manager. CSL JSON, RIS and BibTeX all work. Save as UTF-8. Keep the original export.

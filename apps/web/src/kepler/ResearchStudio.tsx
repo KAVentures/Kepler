@@ -28,6 +28,7 @@ import { newThreadId } from "../lib/utils";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
+import { LibraryPicker } from "./LibraryPicker";
 import { readPaper } from "./researchPapers";
 import {
   analysis,
@@ -745,22 +746,11 @@ export function ResearchStudio({
                   </div>
                 ))}
                 {attachable.length > 0 && (
-                  <select
-                    className={field}
-                    aria-label={gt`Attach library source`}
-                    value=""
-                    onChange={(e) => {
-                      const s = sources.find((item) => item.id === e.target.value);
-                      if (s) edit({ sources: [...draft.sources, s] });
-                    }}
-                  >
-                    <option value="">{gt`Attach library source`}</option>
-                    {attachable.map((s, i) => (
-                      <option value={s.id} key={s.id}>
-                        {sourceId(s, i)} · {s.title}
-                      </option>
-                    ))}
-                  </select>
+                  <LibraryPicker
+                    key={scope}
+                    sources={attachable}
+                    attach={(source) => edit({ sources: [...draft.sources, source] })}
+                  />
                 )}
                 <Button variant="outline" onClick={openSources}>
                   <T>Find or import sources</T>

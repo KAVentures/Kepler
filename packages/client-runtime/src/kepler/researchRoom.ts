@@ -1,6 +1,7 @@
 import type { ServerProvider } from "@t3tools/contracts/server";
 
 import { sourceId } from "./researchEvidence.ts";
+export { indexSources, searchSources } from "./sourceSearch.ts";
 
 export { auditCitations, citationMarkers, evidenceAtSend, sourceId } from "./researchEvidence.ts";
 

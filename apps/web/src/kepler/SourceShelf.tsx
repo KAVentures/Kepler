@@ -1,3 +1,4 @@
+import { LibraryBrowser } from "./LibraryBrowser";
 import { ReferenceExchangePanel } from "./ReferenceExchangePanel";
 import { useState } from "react";
 import { T, useGT } from "gt-react";
@@ -33,7 +34,6 @@ export function SourceShelf({
   const gt = useGT();
   const [title, setTitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
-  const [quote, setQuote] = useState("");
   const sources = shelf.items;
   function add(source: Omit<Source, "id" | "ref">) {
     change({
@@ -53,6 +53,16 @@ export function SourceShelf({
             always means the same one.
           </T>
         </p>
+        {sources.length > 0 && (
+          <LibraryBrowser
+            key={"browser:" + shelfKey}
+            visible={visible}
+            shelf={shelf}
+            change={change}
+            included={included}
+            setIncluded={setIncluded}
+          />
+        )}
         <ResearchLibrary
           scope={shelfKey}
           save={(s) => {
@@ -75,76 +85,6 @@ export function SourceShelf({
             setNotice(gt`Record saved. Add it to the manuscript in the studio.`);
           }}
         />
-        <div className="max-h-96 space-y-2 overflow-auto">
-          {sources.map((s) => {
-            const match = quote ? s.text.indexOf(quote) : -1;
-            return (
-              <div key={s.id} className="border-t pt-2">
-                <label className="flex items-center gap-2 break-all">
-                  <input
-                    type="checkbox"
-                    disabled={!s.text}
-                    checked={included.includes(s.id)}
-                    onChange={(e) =>
-                      setIncluded(
-                        e.target.checked
-                          ? [...included, s.id]
-                          : included.filter((id) => id !== s.id),
-                      )
-                    }
-                  />
-                  <span>
-                    <span className="mr-1 text-muted-foreground">S{s.ref}</span> {s.title}
-                  </span>
-                </label>
-                {quote && (
-                  <div className={subtle}>
-                    {match === -1 ? gt`No exact match` : gt`Exact match`}
-                  </div>
-                )}
-                <details open={match >= 0}>
-                  <summary className="cursor-pointer text-xs">
-                    {s.text ? gt`Inspect excerpt` : gt`Reference only`}
-                  </summary>
-                  <p className="whitespace-pre-wrap break-words">
-                    {match < 0 ? (
-                      s.text
-                    ) : (
-                      <>
-                        {s.text.slice(0, match)}
-                        <mark>{quote}</mark>
-                        {s.text.slice(match + quote.length)}
-                      </>
-                    )}
-                  </p>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          gt`Remove this source? Sent chats and your manuscript keep their copies.`,
-                        )
-                      ) {
-                        change({ ...shelf, items: sources.filter((x) => x.id !== s.id) });
-                        setIncluded(included.filter((id) => id !== s.id));
-                      }
-                    }}
-                  >
-                    <T>Remove</T>
-                  </Button>
-                </details>
-              </div>
-            );
-          })}
-        </div>
-        {sources.length > 0 && (
-          <Input
-            aria-label={gt`Find exact quote`}
-            placeholder={gt`Find exact quote`}
-            value={quote}
-            onChange={(e) => setQuote(e.target.value)}
-          />
-        )}
         <details>
           <summary className="cursor-pointer font-medium">
             <T>Add excerpt</T>
