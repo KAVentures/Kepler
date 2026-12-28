@@ -1,3 +1,4 @@
+import { RevisionComparison } from "./RevisionComparison";
 import { useEffect, useState } from "react";
 import { T, useGT } from "gt-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -22,9 +23,11 @@ export function VersionsPanel({
   project,
   draft,
   replace,
+  reviewed,
 }: {
   project: EnvironmentProject;
   draft: Draft;
+  reviewed: Draft | undefined;
   replace: (draft: Draft) => void;
 }) {
   const gt = useGT();
@@ -65,6 +68,13 @@ export function VersionsPanel({
         <T>Versions</T>
       </strong>
       <StudyStatus file={file} problem={problem} />
+      <RevisionComparison
+        project={project}
+        draft={draft}
+        reviewed={reviewed}
+        versions={value.items}
+        word={state === "edited"}
+      />
       {state === "edited" && (
         <div className="space-y-2 rounded-lg bg-muted p-3">
           <p>

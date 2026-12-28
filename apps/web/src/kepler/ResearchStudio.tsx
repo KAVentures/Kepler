@@ -820,7 +820,12 @@ export function ResearchStudio({
             </div>
             <div className="min-w-0 space-y-4">
               <div className={box}>
-                <VersionsPanel project={project} draft={draft} replace={(next) => edit(next)} />
+                <VersionsPanel
+                  reviewed={study?.draft}
+                  project={project}
+                  draft={draft}
+                  replace={(next) => edit(next)}
+                />
               </div>
               <div className={box}>
                 <strong>
