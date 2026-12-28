@@ -357,7 +357,11 @@ export function reviewProgress(
     remaining: reviewChecks(study, draft, rows).filter((check) => !checked.includes(check)).length,
   };
 }
-export async function makeArchive(draft: Draft, history: Study[]) {
+export async function makeArchive(
+  draft: Draft,
+  history: Study[],
+  screening: Record<string, string> = {},
+) {
   const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   const encode = new TextEncoder();
@@ -417,6 +421,7 @@ export async function makeArchive(draft: Draft, history: Study[]) {
     await put("analysis/input.txt", draft.artifact);
     await put("analysis/summary.json", json(analysis(draft.artifact)));
   }
+  for (const [name, data] of Object.entries(screening)) await put(name, data);
   const deposit = draft.sources
     .filter((s) => s.record?.platform === "Zenodo")
     .map((s) => ({

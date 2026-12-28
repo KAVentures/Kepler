@@ -63,6 +63,9 @@ const allowed = new Set([
   "findings.json",
   "zenodo-version-plan.json",
 ]);
+const screeningFiles =
+  /^screening(?:\.json|\/(?:(?:records|votes)-\d+\.json|data-R\d+\.json|(?:flow|decisions|extracted-data)\.csv))$/u;
+const isAllowed = (name: string) => allowed.has(name) || screeningFiles.test(name);
 const manifest = "SHA256SUMS";
 
 export type ArchiveCheck =
@@ -82,12 +85,15 @@ export type ArchiveCheck =
 // The manifest travels with the files, so it cannot establish authorship.
 export async function checkReviewArchive(file: Blob): Promise<ArchiveCheck> {
   try {
-    const { boundedZip, ARCHIVE_MAX_BYTES, ARCHIVE_ENTRY_MAX_BYTES } =
-      await import("../zip/boundedZip.ts");
+    const {
+      boundedZip,
+      ARCHIVE_MAX_BYTES,
+      ARCHIVE_ENTRY_MAX_BYTES,
+      ARCHIVE_MAX_ENTRIES: maxEntries,
+    } = await import("../zip/boundedZip.ts");
     if (file.size > ARCHIVE_MAX_BYTES) return { ok: false, problem: "unreadable" };
     const { checkZipDirectory } = await import("../zip/zipDirectory.ts");
     const buffer = await file.arrayBuffer();
-    const maxEntries = allowed.size + 2;
     const directory = checkZipDirectory(buffer, maxEntries);
     if (!directory.entries) return { ok: false, problem: "unreadable" };
     const entries = await boundedZip(buffer, ARCHIVE_ENTRY_MAX_BYTES, { maxEntries });
@@ -96,19 +102,19 @@ export async function checkReviewArchive(file: Blob): Promise<ArchiveCheck> {
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const text = (name: string) => decoder.decode(entries.get(name)!.bytes);
     const list = entries.get(manifest);
-    if (!list || list.directory || list.bytes.length > 4096)
+    if (!list || list.directory || list.bytes.length > 256 * 1024)
       return { ok: false, problem: "manifest" };
     const expected = new Map<string, string>();
     for (const line of text(manifest).replace(/\n$/u, "").split("\n")) {
       const match = /^([a-f0-9]{64})  (.+)$/u.exec(line);
-      if (!match || !allowed.has(match[2]!) || expected.has(match[2]!))
+      if (!match || !isAllowed(match[2]!) || expected.has(match[2]!))
         return { ok: false, problem: "manifest" };
       expected.set(match[2]!, match[1]!);
     }
     for (const [name, entry] of entries) {
       if (
         entry.directory
-          ? name !== "analysis/" || entry.bytes.length !== 0
+          ? (name !== "analysis/" && name !== "screening/") || entry.bytes.length !== 0
           : name !== manifest && !expected.has(name)
       )
         return { ok: false, problem: "manifest" };

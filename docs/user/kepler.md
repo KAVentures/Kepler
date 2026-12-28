@@ -8,7 +8,7 @@ Use **Start with papers and notes** to work before connecting AI. Then say what 
 
 ## Switch workspaces
 
-Choose **T3 Code** in the sidebar for the standard chat composer, Git controls, terminal and developer settings where available. From an open chat this keeps the current conversation. From the research room it opens T3’s normal draft or project landing page. Choose **Research room** to return. Your choice is remembered on this device. Both views use the same Kepler projects, accounts and permissions. This does not open or sync a separate T3 installation.
+Choose **Chat** in the sidebar for T3 Code’s standard chat composer, Git controls, terminal and developer settings where available. From an open chat this keeps the current conversation. From the research room it opens T3’s normal draft or project landing page. Choose **Research room** to return. Your choice is remembered on this device. Both views use the same Kepler projects, accounts and permissions. This does not open or sync a separate T3 installation.
 
 ## Connect existing accounts
 
@@ -102,11 +102,11 @@ In **Draft → Citation check**, compare each marked statement with the original
 
 Only the first 100 recognized citation occurrences receive wording checks. Grouped markers count individually. The manuscript also checks for missing source passages beyond that limit. Besides numbers, wording and causal claims, the check compares group sizes, which group a number belongs to, and the age group or sex studied. **Statements without a citation** lists sentences outside Methods and Results that state a number or an effect but name no source. An unflagged match, a recorded assessment or local sign-off cannot establish scientific validity.
 
-The private ZIP contains `evidence-record.json` with citation positions, source keys, matched passages, input revisions and current assessments. `findings.json` lists every criticism with its reviewer, severity and your response. `review-progress.json` summarizes the latest review when present. `history.json` retains reported decisions, earlier assessments and review snapshots. Preserve your originals separately. These files contain private research material.
+The private ZIP contains `evidence-record.json` with citation positions, source keys, matched passages, input revisions and current assessments. `findings.json` lists every criticism with its reviewer, severity and your response. `review-progress.json` summarizes the latest review when present. `history.json` retains reported decisions, earlier assessments and review snapshots. Preserve your originals separately. If you screened papers, `screening.json` and the `screening` folder hold the searches, every decision and the collected data, with reviewers’ names, plus tables that open in a spreadsheet. These files contain private research material.
 
 ### Check a saved review ZIP
 
-In **Manuscript studio → Export**, choose **Choose review ZIP**. Kepler reads the archive locally without restoring files or sending them to a model. It compares files with the enclosed checksums, compares the archived draft and review IDs with this study, and compares the latest review contents when the IDs match. Earlier review contents are not compared with the study folder.
+In **Manuscript studio → Export**, choose **Choose review ZIP**. Kepler reads the archive locally without restoring files or sending them to a model. It compares files with the enclosed checksums, compares the archived draft and review IDs with this study, and compares the latest review contents when the IDs match. Earlier review contents and screening files are checked against the checksums, not compared with the study folder.
 
 Kepler recalculates its simple CSV summary from the archived input. This does not run Python or R, reproduce the full analysis or validate scientific conclusions. To check a transfer, compare the ZIP fingerprint with a copy received separately from a trusted source. The enclosed checksums alone cannot establish authorship.
 

@@ -14,6 +14,7 @@ import { StudyDashboard } from "./StudyDashboard";
 import { TeamPicker } from "./TeamPicker";
 import { ArchiveCheckPanel } from "./ArchiveCheckPanel";
 import { exportHistory } from "./exportHistory";
+import { exportScreening } from "./exportScreening";
 import { Link } from "@tanstack/react-router";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useState, useRef } from "react";
@@ -520,13 +521,20 @@ export function ResearchStudio({
     try {
       setBusy(true);
       setNotice("");
-      const history = await exportHistory(project, reviews.value.items);
-      if (!history) {
+      const [history, screening] = await Promise.all([
+        exportHistory(project, reviews.value.items),
+        exportScreening(project),
+      ]);
+      if (!screening) {
+        setNotice(
+          gt`Export stopped. The systematic review files are missing, have changed or could not be read. Check the study folder and try again.`,
+        );
+      } else if (!history) {
         setNotice(
           gt`Export stopped. A review is missing, has changed or could not be read. Check the study folder and try again.`,
         );
       } else {
-        const blob = await makeArchive(draft, history);
+        const blob = await makeArchive(draft, history, screening);
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
         link.download = "Kepler-private-review.zip";

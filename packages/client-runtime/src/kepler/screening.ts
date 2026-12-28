@@ -194,3 +194,8 @@ export function castVote(
   const { [id]: _, ...others } = ballot[stage];
   return { ...ballot, [stage]: vote ? { ...others, [id]: vote } : others };
 }
+
+export const includedRecords = <R extends ScreenRecord>(flow: ScreeningFlow<R>): R[] =>
+  flow.rows.flatMap(({ item, full }) =>
+    full?.state === "decided" && full.choice === "include" ? [item] : [],
+  );

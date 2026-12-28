@@ -1,17 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { OrbitIcon, CodeXmlIcon } from "lucide-react";
+import { MessageCircleIcon, OrbitIcon } from "lucide-react";
 import { useT3Workspace } from "./useResearchTools";
 
 export function WorkspaceSwitch({ onSelect }: { onSelect: () => void }) {
   const [t3, setT3] = useT3Workspace();
   const style =
-    "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap hover:bg-muted aria-pressed:bg-muted";
+    "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary";
   return (
     <div className="flex items-center gap-1 rounded-lg border p-1">
       <Link
         to="/"
-        className={style + " flex-1 data-[mode=research]:bg-muted"}
+        className={
+          style + " flex-1 data-[mode=research]:bg-primary/10 data-[mode=research]:text-primary"
+        }
         onClick={() => {
           setT3(false);
           onSelect();
@@ -30,8 +32,8 @@ export function WorkspaceSwitch({ onSelect }: { onSelect: () => void }) {
           onSelect();
         }}
       >
-        <CodeXmlIcon size={16} />
-        <T>T3 Code</T>
+        <MessageCircleIcon size={16} />
+        <T>Chat</T>
       </button>
     </div>
   );

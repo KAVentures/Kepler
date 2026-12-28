@@ -39,6 +39,17 @@ export type Screening = {
   fields?: string[];
   tool?: BiasTool;
 };
+export const defaultFields = [
+  "Country and setting",
+  "Study design",
+  "Participants",
+  "Sample size per group",
+  "Intervention",
+  "Comparison",
+  "Outcome and time point",
+  "Result with uncertainty",
+  "Funding and conflicts",
+];
 type Loose = Record<string, unknown>;
 const isObject = (value: unknown): value is Loose =>
   typeof value === "object" && value !== null && !Array.isArray(value);

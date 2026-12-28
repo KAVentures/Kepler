@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { T, useGT } from "gt-react";
-import type { Ballot, ScreeningFlow } from "@t3tools/client-runtime/research-room";
+import {
+  includedRecords,
+  type Ballot,
+  type ScreeningFlow,
+} from "@t3tools/client-runtime/research-room";
 import { Button } from "../components/ui/button";
 import { newMessageId } from "../lib/utils";
 import { appendReferences, asRis, downloadText, possibleDuplicates } from "./referenceExchange";
@@ -26,9 +30,7 @@ export function ScreeningFlowPanel({
   const gt = useGT();
   const [message, setMessage] = useState("");
   const { counts } = flow;
-  const included = flow.rows.flatMap(({ item, full }) =>
-    full?.state === "decided" && full.choice === "include" ? [item.record] : [],
-  );
+  const included = includedRecords(flow).map(({ record }) => record);
   const known = possibleDuplicates(shelf, included);
   const fresh = included.filter((_, i) => !known[i]);
   const boxes = [

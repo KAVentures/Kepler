@@ -14,22 +14,17 @@ import { Textarea } from "../components/ui/textarea";
 import { downloadText } from "./referenceExchange";
 import { PaperDetails } from "./ScreeningCard";
 import { StudyStatus } from "./StudyStatus";
-import { extractionCsv, extractionFile, type Paper, type Screening } from "./screeningData";
+import {
+  defaultFields,
+  extractionCsv,
+  extractionFile,
+  type Paper,
+  type Screening,
+} from "./screeningData";
 import { useStudyFiles } from "./studyFiles";
 
 const note = "text-xs leading-relaxed text-muted-foreground";
 const now = () => new Date().toISOString();
-const defaultFields = [
-  "Country and setting",
-  "Study design",
-  "Participants",
-  "Sample size per group",
-  "Intervention",
-  "Comparison",
-  "Outcome and time point",
-  "Result with uncertainty",
-  "Funding and conflicts",
-];
 
 function useLevelNames(): Record<string, string> {
   const gt = useGT();

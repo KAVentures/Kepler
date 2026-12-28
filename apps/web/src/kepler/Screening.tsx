@@ -3,6 +3,7 @@ import { useState } from "react";
 import { T, useGT } from "gt-react";
 import {
   castVote,
+  includedRecords,
   screeningFlow,
   screeningQueue,
   votesKey,
@@ -271,9 +272,7 @@ export function ScreeningRoom({
         <ScreeningData
           project={project}
           plan={plan}
-          included={flow.rows.flatMap(({ item, full }) =>
-            full?.state === "decided" && full.choice === "include" ? [item] : [],
-          )}
+          included={includedRecords(flow)}
           me={plan.reviewers[reviewer]!}
           save={(next) => void save(next)}
         />

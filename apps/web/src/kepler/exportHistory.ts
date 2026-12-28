@@ -5,7 +5,7 @@ import type { Study } from "./manuscriptWorkflow";
 
 // A normal background refresh may keep showing cached data when disconnected.
 // A new export must not silently fall back to that cache or omit a listed review.
-async function fresh<T>(project: EnvironmentProject, kind: StudyFileKind<T>) {
+export async function fresh<T>(project: EnvironmentProject, kind: StudyFileKind<T>) {
   const store = studyFile(project, kind);
   if (!(await store.flush()) || store.getSnapshot().problem) return null;
   const data = await readStudyFile(project, store.path);

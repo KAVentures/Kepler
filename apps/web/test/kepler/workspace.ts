@@ -483,6 +483,27 @@ export function registerResearchWorkspaceTests() {
     );
     await page.getByLabelText("Sample size", { exact: true }).fill("85");
     await vi.waitFor(() => expect(folder.json("screening/data-R1.json").checked).toBeUndefined());
+
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByRole("button", { name: /3 · Export/ }).click();
+    using download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    using urls = vi.spyOn(URL, "createObjectURL");
+    const exportZip = button("Export private review ZIP");
+    await exportZip.click();
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+    const zip = urls.mock.calls.at(-1)?.[0] as Blob;
+    const { default: JSZip } = await import("jszip");
+    const saved = await JSZip.loadAsync(await zip.arrayBuffer());
+    expect(await saved.file("screening/extracted-data.csv")!.async("string")).toContain("85");
+    expect(JSON.parse(await saved.file("screening/data-R1.json")!.async("string"))).toEqual(
+      folder.json("screening/data-R1.json"),
+    );
+    await page.getByLabelText("Choose review ZIP").upload([new File([zip], "study.zip")]);
+    await expect.element(page.getByText(/File checksums match/)).toBeVisible();
+    folder.files.delete("Kepler/data/screening/records-1.json");
+    await exportZip.click();
+    await expect.element(page.getByText(/systematic review files are missing/)).toBeVisible();
+    expect(download).toHaveBeenCalledTimes(1);
   });
   it("resumes saved findings without contacting a reviewer", async () => {
     using _environment = installFakeEnvironment([]);
@@ -610,7 +631,7 @@ export function registerResearchWorkspaceTests() {
     await page.viewport(1280, 850);
     await using _app = await openApp("/");
     await page.getByLabelText("Research question").fill("Compare outcomes");
-    const toggle = page.getByRole("button", { name: "T3 Code", exact: true });
+    const toggle = page.getByRole("button", { name: "Chat", exact: true });
     await toggle.click();
     await expect.element(page.getByTestId("composer-editor")).toBeVisible();
     await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
