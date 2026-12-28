@@ -455,6 +455,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
       <StudyStatus file={talk.file} problem={talk.problem} />
       <StudyStatus file={shelf.file} problem={shelf.problem} />
       <SourceShelf
+        study={project}
         visible={area === "sources" && shelf.status === "ready"}
         shelfKey={shelfKey}
         shelf={shelf.value}

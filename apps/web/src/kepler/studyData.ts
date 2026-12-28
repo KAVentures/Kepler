@@ -269,4 +269,41 @@ export const runsFile: StudyFileKind<{ items: ScriptRun[] }> = {
       : null,
 };
 
+/** Page text of one PDF. The text is in files named after `id`, so a new reading never mixes in. */
+export type SavedPaper = {
+  id: string;
+  title: string;
+  at: string;
+  pages: number;
+  blank: number;
+  parts: number;
+  bytes: number;
+  /** Pages read from a picture, by page number, with how sure the reader was in percent. */
+  scanned?: Record<string, number>;
+};
+export const papersFile: StudyFileKind<{ items: SavedPaper[] }> = {
+  name: "papers.json",
+  empty: { items: [] },
+  parse: (data) =>
+    isObject(data) &&
+    Array.isArray(data.items) &&
+    data.items.every(
+      (item) =>
+        isObject(item) &&
+        typeof item.id === "string" &&
+        /^[\w-]+$/u.test(item.id) &&
+        typeof item.title === "string" &&
+        typeof item.at === "string" &&
+        [item.pages, item.blank, item.parts, item.bytes].every(
+          (count) => Number.isSafeInteger(count) && Number(count) >= 0,
+        ) &&
+        Number(item.parts) <= 100 &&
+        (item.scanned === undefined ||
+          (isObject(item.scanned) &&
+            Object.values(item.scanned).every((sure) => typeof sure === "number"))),
+    )
+      ? { items: data.items as SavedPaper[] }
+      : null,
+};
+
 export const wordCount = (text: string) => readableText(text).match(/\S+/gu)?.length ?? 0;

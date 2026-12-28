@@ -3,7 +3,7 @@ import {
   scriptPackages,
   type ScriptLanguage,
 } from "@t3tools/client-runtime/research-room";
-import * as Schema from "effect/Schema";
+import { bytesOf, download, inLockedFrame, LockedRunProblem } from "./lockedFrame";
 import template from "./lockedRun.html?raw";
 
 // One published file per language. The browser refuses a download that differs from its fingerprint.
@@ -32,29 +32,6 @@ export type LockedResult = {
   made: NamedBytes[];
   versions: [string, string][];
 };
-export class LockedRunProblem extends Schema.TaggedError<LockedRunProblem>()("LockedRunProblem", {
-  kind: Schema.Literals(["download", "start"]),
-}) {}
-
-async function download(url: string, signal: AbortSignal, integrity?: string) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const response = await fetch(url, {
-        signal,
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        ...(integrity && { integrity }),
-      });
-      if (!response.ok) throw new Error(String(response.status));
-      return response;
-    } catch {
-      signal.throwIfAborted();
-      if (attempt === 3) throw new LockedRunProblem({ kind: "download" });
-    }
-  }
-}
-const bytesOf = async (response: Response) => new Uint8Array(await response.arrayBuffer());
-
 /** Reads the regular files of a .tgz, without the folders npm puts around them. */
 async function unpack(response: Response) {
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -153,10 +130,7 @@ function readResult(data: Record<string, unknown>): LockedResult {
   };
 }
 
-/**
- * Runs a script in a page that sees only the files handed to it. The frame has its own empty
- * origin and a policy without network access, so everything it needs is downloaded out here first.
- */
+/** Runs a script in a page that sees only the files handed to it. */
 export async function lockedRun(
   language: ScriptLanguage,
   main: string,
@@ -175,33 +149,11 @@ export async function lockedRun(
     language === "R" ? rAddOns(scripts, signal) : [],
   ]);
   const packages = language === "Python" ? await addPythonPackages(runtime, scripts, signal) : [];
-  const frame = document.createElement("iframe");
-  frame.sandbox.add("allow-scripts");
-  frame.hidden = true;
-  frame.srcdoc = template;
-  const { promise, resolve, reject } = Promise.withResolvers<LockedResult>();
-  const stop = () => reject(signal.reason);
-  const listen = ({ source, data }: MessageEvent) => {
-    if (source !== frame.contentWindow || typeof data !== "object" || !data) return;
+  return inLockedFrame<LockedResult>(template, signal, (data, { post, resolve, reject }) => {
     if (data.type === "ready")
-      frame.contentWindow!.postMessage(
-        { language, main, script, files, packages, addOns, runtime: [...runtime] },
-        "*",
-      );
+      post({ language, main, script, files, packages, addOns, runtime: [...runtime] });
     else if (data.type === "running") running();
     else if (data.type === "done") resolve(readResult(data));
     else if (data.type === "failed") reject(new LockedRunProblem({ kind: "start" }));
-  };
-  window.addEventListener("message", listen);
-  signal.addEventListener("abort", stop);
-  try {
-    signal.throwIfAborted();
-    document.body.append(frame);
-    return await promise;
-  } finally {
-    window.removeEventListener("message", listen);
-    signal.removeEventListener("abort", stop);
-    // Ends the script too, even one that never finishes.
-    frame.remove();
-  }
+  });
 }

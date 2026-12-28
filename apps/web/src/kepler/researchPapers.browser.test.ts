@@ -1,23 +1,9 @@
 import { samplePdf } from "../../test/kepler/samplePdf";
 import { it, expect } from "vite-plus/test";
-import { matchingPages, paperStore, readPaper, publications } from "./researchPapers";
+import { publications, readPaper } from "./researchPapers";
 
-it("indexes all PDF pages, persists per project and removes only the chosen paper", async () => {
-  const paper = await readPaper("project-a", samplePdf());
-  expect(paper.pages).toEqual(["First result", "Second result 42"]);
-  await paperStore(paper.scope, paper);
-  try {
-    const stored = (await paperStore(paper.scope)).find((p) => p.id === paper.id)!;
-    expect(matchingPages(stored, "RESULT")).toEqual([0, 1]);
-    expect(matchingPages(stored, "second result 42")).toEqual([1]);
-    expect(matchingPages(stored, "first second")).toEqual([]);
-    expect(await paperStore("project-b")).toEqual([]);
-    await paperStore("project-b", paper.id);
-    expect((await paperStore(paper.scope)).length).toBe(1);
-  } finally {
-    await paperStore(paper.scope, paper.id);
-  }
-  expect(await paperStore(paper.scope)).toEqual([]);
+it("reads the text of every PDF page", async () => {
+  expect(await readPaper(samplePdf())).toEqual(["First result", "Second result 42"]);
 });
 it("handles both catalog formats and keeps markup out of quoted evidence", () => {
   const [a] = publications({

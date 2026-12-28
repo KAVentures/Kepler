@@ -1,80 +1,20 @@
 import type { RoomExcerpt } from "@t3tools/client-runtime/research-room";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
-import {
-  matchingPages,
-  paperStore,
-  readPaper,
-  searchPapers,
-  type Paper,
-  type Publication,
-} from "./researchPapers";
-import { FileButton } from "./StudyStatus";
+import { LocalPapers } from "./LocalPapers";
+import { searchPapers, type Publication } from "./researchPapers";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 
 const hint = "text-xs leading-relaxed text-muted-foreground";
 const list = "max-h-80 overflow-y-auto space-y-3 break-words";
-function PaperPages({
-  paper,
-  query,
-  save,
-  remove,
-}: {
-  paper: Paper;
-  query: string;
-  save: (s: RoomExcerpt) => void;
-  remove: () => void;
-}) {
-  const gt = useGT();
-  const matches = matchingPages(paper, query);
-  const blank = paper.pages.filter((page) => !page).length;
-  const [offset, setOffset] = useState(0);
-  return (
-    <details className="border-t py-2">
-      <summary className="cursor-pointer break-all">
-        {paper.title} · {matches.length}/{paper.pages.length} <T>pages</T>
-      </summary>
-      {blank > 0 && (
-        <p className={hint}>
-          {blank} <T>pages have no extracted text. Scans may need OCR.</T>
-        </p>
-      )}
-      <Button variant="ghost" onClick={remove}>
-        <T>Remove PDF index</T>
-      </Button>
-      {matches.slice(offset, offset + 5).map((n) => {
-        const text = paper.pages[n] ?? "";
-        const title = paper.title + " · p. " + (n + 1);
-        return (
-          <div key={n} className="space-y-1 border-t py-2">
-            <strong className="text-xs">
-              {gt`Page`} {n + 1}
-            </strong>
-            <p className="max-h-44 overflow-y-auto text-xs whitespace-pre-wrap">{text}</p>
-            <Button variant="outline" disabled={!text} onClick={() => save({ title, text })}>
-              <T>Save page as excerpt</T>
-            </Button>
-          </div>
-        );
-      })}
-      {offset > 0 && (
-        <Button variant="ghost" onClick={() => setOffset(offset - 5)}>
-          <T>Previous pages</T>
-        </Button>
-      )}
-      {offset + 5 < matches.length && (
-        <Button variant="ghost" onClick={() => setOffset(offset + 5)}>
-          <T>Next pages</T>
-        </Button>
-      )}
-    </details>
-  );
-}
 export function ResearchLibrary({
+  study,
   scope,
   save,
 }: {
+  study: EnvironmentProject;
   scope: string;
   save: (s: RoomExcerpt) => void;
 }) {
@@ -84,46 +24,8 @@ export function ResearchLibrary({
   const [status, setStatus] = useState("");
   const [searching, setSearching] = useState(false);
   const controller = useRef<AbortController | null>(null);
-  const [papers, setPapers] = useState<Paper[]>([]);
-  const [filter, setFilter] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [problem, setProblem] = useState(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Open the local project index on mount and abort outgoing search on navigation.
-  useEffect(() => {
-    let active = true;
-    void paperStore(scope)
-      .then(
-        (data) => {
-          if (active) setPapers(data);
-        },
-        () => {
-          if (active) setProblem(true);
-        },
-      )
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-      controller.current?.abort();
-    };
-  }, [scope]);
-  async function change(file: File | string) {
-    if (loading) return;
-    setLoading(true);
-    setProblem(false);
-    try {
-      const data = await paperStore(
-        scope,
-        typeof file === "string" ? file : await readPaper(scope, file),
-      );
-      setPapers(data);
-      setFilter("");
-    } catch {
-      setProblem(true);
-    }
-    setLoading(false);
-  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- An outgoing search would keep running after its page is gone.
+  useEffect(() => () => controller.current?.abort(), []);
   async function search(service: "crossref" | "pmc") {
     const request = new AbortController();
     controller.current = request;
@@ -237,60 +139,7 @@ export function ResearchLibrary({
           </div>
         </div>
       </details>
-      <details className="border-b pb-2">
-        <summary className="cursor-pointer font-medium">
-          <T>Search local PDFs</T> · {papers.length}
-        </summary>
-        <p className={hint}>
-          <T>
-            Index all text pages in this browser. Up to 64 MB, 2,000 pages and 12 million characters
-            per file.
-          </T>
-        </p>
-        <div className="my-2">
-          <FileButton
-            accept=".pdf,application/pdf"
-            label={gt`Index PDF`}
-            choose={([file]) => file && void change(file)}
-          >
-            <T>Add a PDF</T>
-          </FileButton>
-        </div>
-        {loading && (
-          <p role="status" className={hint}>
-            <T>Opening index…</T>
-          </p>
-        )}
-        {problem && (
-          <p role="alert">
-            <T>
-              Could not update the index. Check browser storage, file limits and PDF encryption.
-            </T>
-          </p>
-        )}
-        {papers.length > 0 && (
-          <Input
-            aria-label={gt`Search pages`}
-            placeholder={gt`Match all words on a page`}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        )}
-        <div className={list}>
-          {papers.map((paper) => (
-            <PaperPages
-              key={paper.id + ":" + filter}
-              paper={paper}
-              query={filter}
-              save={save}
-              remove={() => {
-                if (window.confirm(gt`Remove indexed text? Saved excerpts and chats will remain.`))
-                  void change(paper.id);
-              }}
-            />
-          ))}
-        </div>
-      </details>
+      <LocalPapers key={scope} study={study} scope={scope} save={save} />
     </>
   );
 }

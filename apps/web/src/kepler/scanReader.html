@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <!-- No connect-src: a page of a private PDF has no way out of here. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; base-uri 'none'; form-action 'none'"
+    />
+  </head>
+  <body>
+    <script type="text/plain" id="reader">
+      let api, engine;
+      onmessage = async ({ data }) => {
+        try {
+          if (data.software) {
+            (0, eval)(new TextDecoder().decode(data.software));
+            engine = await TesseractCore({ print() {}, printErr() {} });
+            engine.FS.writeFile("words.traineddata", data.words);
+            api = new engine.TessBaseAPI();
+            // 1 is the neural reader, the only one in this build.
+            if (api.Init(null, "words", 1) === -1) throw new Error("Reader did not start");
+            postMessage({ type: "idle" });
+            return;
+          }
+          engine.FS.writeFile("/input", data.image);
+          // Upright (1, as in a photo's orientation tag) and not turned (0 radians).
+          if (api.SetImageFile(1, 0) === 1) throw new Error("Unreadable picture");
+          api.Recognize(null);
+          postMessage({
+            type: "page",
+            page: data.page,
+            text: api.GetUTF8Text(),
+            sure: api.MeanTextConf(),
+          });
+        } catch (cause) {
+          postMessage({ type: "failed", reason: String(cause?.message ?? cause) });
+        }
+      };
+    </script>
+    <script type="module">
+      const tell = (message) => parent.postMessage(message, "*");
+      const code = URL.createObjectURL(new Blob([document.getElementById("reader").textContent]));
+      const readers = [];
+      addEventListener("message", ({ data }) => {
+        if (data.image) return readers[data.reader].postMessage(data, [data.image.buffer]);
+        for (let reader = 0; reader < data.readers; reader++) {
+          const worker = new Worker(code);
+          worker.onmessage = (event) => tell({ ...event.data, reader });
+          worker.onerror = (event) => tell({ type: "failed", reason: event.message });
+          worker.postMessage({ software: data.software, words: data.words });
+          readers.push(worker);
+        }
+      });
+      tell({ type: "ready" });
+    </script>
+  </body>
+</html>

@@ -1,6 +1,7 @@
 import { LibraryBrowser } from "./LibraryBrowser";
 import { ReferenceExchangePanel } from "./ReferenceExchangePanel";
 import { useState } from "react";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
 import { newMessageId } from "../lib/utils";
 import { Button } from "../components/ui/button";
@@ -14,6 +15,7 @@ import type { Area } from "./ResearchNavigation";
 const subtle = "text-xs leading-relaxed text-muted-foreground";
 export function SourceShelf({
   visible,
+  study,
   shelfKey,
   shelf,
   change,
@@ -23,6 +25,7 @@ export function SourceShelf({
   go,
 }: {
   visible: boolean;
+  study: EnvironmentProject;
   shelfKey: string;
   shelf: Shelf;
   change: (next: Shelf) => void;
@@ -64,6 +67,7 @@ export function SourceShelf({
           />
         )}
         <ResearchLibrary
+          study={study}
           scope={shelfKey}
           save={(s) => {
             if (sources.some((item) => item.title === s.title && item.text === s.text)) {

@@ -23,7 +23,6 @@ import { inspectWordImport } from "./wordFile";
 
 type Props = {
   project: EnvironmentProject;
-  scope: string;
   draft: Draft;
   apply: (patch: Partial<Draft>) => void;
 };
@@ -37,7 +36,7 @@ export async function readPlainText(file: File) {
 
 const latexFile = /\.(?:tex|bib|zip)$/iu;
 
-async function read(scope: string, project: EnvironmentProject, files: File[]) {
+async function read(project: EnvironmentProject, files: File[]) {
   if (files.some((item) => latexFile.test(item.name)))
     return { kind: "latex", ...(await readLatex(project, files)) } as const;
   const file = files[0]!;
@@ -45,7 +44,7 @@ async function read(scope: string, project: EnvironmentProject, files: File[]) {
   if (/\.docx$/iu.test(file.name))
     return { kind: "word", ...(await inspectWordImport(file)) } as const;
   if (/\.pdf$/iu.test(file.name)) {
-    const { pages } = await readPaper(scope, file);
+    const pages = await readPaper(file);
     return {
       kind: "pdf",
       text: pages.join("\n\n"),
@@ -330,7 +329,7 @@ function Review({
   );
 }
 
-export function ManuscriptImport({ scope, project, draft, apply }: Props) {
+export function ManuscriptImport({ project, draft, apply }: Props) {
   const gt = useGT();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [saving, setSaving] = useState(false);
@@ -345,7 +344,7 @@ export function ManuscriptImport({ scope, project, draft, apply }: Props) {
           setPreview({
             name: files.map((file) => file.name).join(", "),
             draft,
-            result: read(scope, project, files).catch(() => null),
+            result: read(project, files).catch(() => null),
           })
         }
       >

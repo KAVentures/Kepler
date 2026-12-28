@@ -1,43 +1,57 @@
 import type { RoomExcerpt } from "@t3tools/client-runtime/research-room";
-import { newMessageId } from "../lib/utils";
+import { readScans, type ScanLanguage, type ScannedPage } from "./scanReader";
 
-export type Paper = {
-  id: string;
-  scope: string;
-  title: string;
-  pages: string[];
-  index: Map<string, number[]>;
-};
 export type Publication = RoomExcerpt & { url: string };
 
-function tokens(text: string) {
-  return new Set(
-    text
-      .normalize("NFKC")
-      .toLowerCase()
-      .match(/[\p{L}\p{N}\p{M}]+/gu) ?? [],
-  );
+// Letter-size pages come out near 250 dots per inch, enough for footnotes.
+const pictureSide = 2800;
+
+/** A plain gray picture (PGM). canvas.toBlob would wait seconds for a busy page to become idle. */
+function grayPicture({ width, height, data }: ImageData) {
+  const head = new TextEncoder().encode(`P5\n${width} ${height}\n255\n`);
+  const picture = new Uint8Array(head.length + width * height);
+  picture.set(head);
+  for (let from = 0, to = head.length; to < picture.length; from += 4, to++)
+    picture[to] = (data[from]! * 77 + data[from + 1]! * 150 + data[from + 2]! * 29) >> 8;
+  return picture;
 }
-function indexPaper(scope: string, title: string, pages: string[]): Paper {
-  const index = new Map<string, number[]>();
-  pages.forEach((text, n) => {
-    for (const word of tokens(text)) {
-      const posting = index.get(word);
-      if (posting) posting.push(n);
-      else index.set(word, [n]);
-    }
-  });
-  return { id: newMessageId(), scope, title, pages, index };
+
+/** Reads the words on scanned pages, given by index. A different PDF is refused by its page count. */
+export async function readScannedPages(
+  file: File,
+  count: number,
+  scans: readonly number[],
+  language: ScanLanguage,
+  signal: AbortSignal,
+  read: (page: number, result: ScannedPage) => void,
+) {
+  const { openPdf } = await import("../components/files/pdfDocument");
+  const task = openPdf(await file.arrayBuffer());
+  try {
+    const pdf = await task.promise;
+    if (pdf.numPages !== count) throw new Error("Different PDF");
+    const picture = async (n: number) => {
+      const page = await pdf.getPage(n + 1);
+      const { width, height } = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: pictureSide / Math.max(width, height) });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      // The "print" intent keeps going while this tab is in the background.
+      await page.render({ canvas, viewport, background: "white", intent: "print" }).promise;
+      page.cleanup();
+      const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      // Browsers keep a canvas's memory until it is made small.
+      canvas.width = canvas.height = 0;
+      return grayPicture(pixels);
+    };
+    await readScans(language, scans, picture, signal, read);
+  } finally {
+    await task.destroy();
+  }
 }
-export function matchingPages(paper: Paper, query: string) {
-  if (!query.trim()) return paper.pages.map((_, n) => n);
-  const postings = Array.from(tokens(query), (word) => paper.index.get(word) ?? []).sort(
-    (a, b) => a.length - b.length,
-  );
-  const rest = postings.slice(1).map((list) => new Set(list));
-  return (postings[0] ?? []).filter((n) => rest.every((set) => set.has(n)));
-}
-export async function readPaper(scope: string, file: File) {
+
+export async function readPaper(file: File): Promise<string[]> {
   if (file.size > 64 * 1024 * 1024) throw new Error("PDF size limit");
   const { openPdf } = await import("../components/files/pdfDocument");
   const task = openPdf(await file.arrayBuffer());
@@ -59,35 +73,9 @@ export async function readPaper(scope: string, file: File) {
       if (size > 12000000) throw new Error("PDF text limit");
       pages.push(text);
     }
-    return indexPaper(scope, file.name, pages);
+    return pages;
   } finally {
     await task.destroy();
-  }
-}
-
-// Mutate one paper and read back this project's index in the same transaction.
-export async function paperStore(scope: string, change?: Paper | string): Promise<Paper[]> {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open("kepler-papers", 1);
-    req.onupgradeneeded = () =>
-      req.result
-        .createObjectStore("papers", { keyPath: ["scope", "id"] })
-        .createIndex("scope", "scope");
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-  try {
-    return await new Promise<Paper[]>((resolve, reject) => {
-      const tx = db.transaction("papers", change ? "readwrite" : "readonly");
-      const store = tx.objectStore("papers");
-      if (typeof change === "string") store.delete([scope, change]);
-      else if (change) store.put({ ...change, scope });
-      const result = store.index("scope").getAll(scope);
-      tx.oncomplete = () => resolve(result.result);
-      tx.onabort = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
   }
 }
 

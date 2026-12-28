@@ -703,6 +703,108 @@ export function registerResearchWorkspaceTests() {
     }
   });
 
+  it("keeps PDF text in the study folder and reads scanned pages on this computer", async () => {
+    using _environment = installFakeEnvironment([]);
+    const lost = {
+      title: "lost.pdf",
+      at: "2026-12-20T12:00:00.000Z",
+      blank: 0,
+      parts: 1,
+      bytes: 9,
+    };
+    using folder = installStudyFolder({
+      "Kepler/data/papers.json": JSON.stringify({ items: [{ ...lost, id: "lost", pages: 2 }] }),
+    });
+    // Text an earlier version kept in this browser only.
+    const scope = "kepler:sources:v1:" + ENVIRONMENT_ID + ":" + PROJECT_ID;
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("kepler-papers", 1);
+      request.onupgradeneeded = () =>
+        request.result
+          .createObjectStore("papers", { keyPath: ["scope", "id"] })
+          .createIndex("scope", "scope");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.transaction("papers", "readwrite")
+      .objectStore("papers")
+      .put({ scope, id: "old", title: "old.pdf", pages: ["Earlier words"] });
+    // Stands in for the reader. It checks that it was given an upright picture.
+    const engine = `var TesseractCore = async () => {
+      const files = new Map();
+      return {
+        FS: { writeFile: (name, bytes) => files.set(name, bytes) },
+        TessBaseAPI: class {
+          Init() { return 0; }
+          SetImageFile(orientation, angle) { return orientation === 1 && angle === 0 ? 0 : 1; }
+          Recognize() {}
+          GetUTF8Text() { return "Words from a " + (String.fromCharCode(...files.get("/input").slice(0, 2)) === "P5" ? "picture" : "?"); }
+          MeanTextConf() { return 87; }
+        },
+      };
+    };`;
+    const real = window.fetch;
+    const fetching = vi.spyOn(window, "fetch").mockImplementation((input, init) => {
+      if (typeof input !== "string" || !input.startsWith("https://cdn.jsdelivr.net/"))
+        return real(input, init);
+      expect(init?.integrity).toMatch(/^sha256-/u);
+      return Promise.resolve(
+        input.endsWith(".gz")
+          ? new Response(new Blob(["x"]).stream().pipeThrough(new CompressionStream("gzip")))
+          : new Response(engine),
+      );
+    });
+    using _confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      await page.viewport(1280, 900);
+      await using _app = await openApp("/");
+      await page.getByRole("button", { name: /^Sources/ }).click();
+      await expect.poll(() => folder.json("papers.json").items.length).toBe(2);
+      await page.getByText(/^Search local PDFs/u).click();
+      await page.getByLabelText("Search pages").fill("earlier");
+      await expect.element(page.getByText(/^old\.pdf · 1\/1/u)).toBeVisible();
+      await expect.element(page.getByText(/^lost\.pdf/u)).not.toBeInTheDocument();
+      await page.getByLabelText("Search pages").fill("");
+      await page.getByText(/^lost\.pdf/u).click();
+      await expect.element(page.getByText(/missing or damaged/)).toBeVisible();
+      await page.getByLabelText("Read lost.pdf again").upload([samplePdf("")]);
+      await expect.element(page.getByText(/^lost\.pdf · 2\/2/u)).toBeVisible();
+      await page.getByText(/^lost\.pdf/u).click();
+      await expect.element(page.getByText(/Pages without text: 1\./)).toBeVisible();
+      page.getByRole("button", { name: "Read the scans" }).element().focus();
+      await userEvent.keyboard("{Enter}");
+      await expect
+        .poll(() => folder.json("papers.json").items[1])
+        .toMatchObject({ title: "lost.pdf", pages: 2, blank: 0, scanned: { 2: 87 } });
+      const { id } = folder.json("papers.json").items[1];
+      expect(folder.json("papers/" + id + "-1.json")).toEqual([
+        "First result",
+        "Words from a picture",
+      ]);
+      await page.getByLabelText("Search pages").fill("words picture");
+      await page.getByText(/^lost\.pdf · 1\/2/u).click();
+      await expect.element(page.getByText(/about 87% sure/)).toBeVisible();
+      page.getByRole("button", { name: "Save page as excerpt" }).element().focus();
+      await userEvent.keyboard("{Enter}");
+      await expect
+        .poll(() => folder.json("sources.json")?.items[0])
+        .toMatchObject({
+          title: "lost.pdf · p. 2 · read from a scan",
+          text: "Words from a picture",
+        });
+      page.getByRole("button", { name: "Remove PDF index" }).element().focus();
+      await userEvent.keyboard("{Enter}");
+      await expect.poll(() => folder.json("papers/" + id + "-1.json")).toEqual([]);
+      expect(folder.json("papers.json").items).toHaveLength(1);
+      expect(document.querySelector("iframe")).toBeNull();
+      const left = db.transaction("papers").objectStore("papers").count();
+      await expect.poll(() => left.readyState === "done" && left.result).toBe(0);
+    } finally {
+      fetching.mockRestore();
+      db.close();
+    }
+  });
+
   it("lets a coauthor suggest text that only the owner can bring into the study", async () => {
     using _environment = installFakeEnvironment([]);
     const at = "2026-12-20T12:00:00.000Z";

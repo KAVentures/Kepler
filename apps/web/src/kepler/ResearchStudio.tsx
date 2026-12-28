@@ -703,13 +703,7 @@ export function ResearchStudio({
                 <Button onClick={() => setStep("review")}>
                   <T>Continue to review</T>
                 </Button>
-                <ManuscriptImport
-                  key={scope}
-                  scope={scope}
-                  project={project}
-                  draft={draft}
-                  apply={edit}
-                />
+                <ManuscriptImport key={scope} project={project} draft={draft} apply={edit} />
               </div>
               {isLatex(draft.body) ? (
                 <LatexEquations key={scope} body={draft.body} />
