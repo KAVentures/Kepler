@@ -1,3 +1,4 @@
+import type { DocxExportBlock, DocxExportInline } from "@betteroffice/docx";
 import { base64Bytes } from "../lib/base64";
 
 const escapeXml = (text: string) =>
@@ -206,6 +207,113 @@ async function wordView(bytes: Uint8Array, revisionView: "original" | "accepted"
   };
 }
 
+const inlinesOf = (blocks: readonly DocxExportBlock[]): readonly DocxExportInline[] =>
+  blocks.flatMap((block) => {
+    if ("paragraph" in block) return block.paragraph.inlines;
+    if ("blocks" in block) return inlinesOf(block.blocks);
+    if (block.kind !== "table") return [];
+    return block.table.rows.flatMap((row) => row.cells.flatMap((cell) => inlinesOf(cell.blocks)));
+  });
+
+export type WordComment = { quote: string; notes: { author: string; text: string }[] };
+
+/**
+ * Word keeps which comments are replies or resolved in a part that T3 checks and then leaves out,
+ * because its preview does not need it. This puts that part back for reading the comments.
+ */
+async function withThreads(file: File, bytes: Uint8Array) {
+  const { default: JSZip } = await import("jszip");
+  const path = "word/commentsExtended.xml";
+  const part = await (await JSZip.loadAsync(await file.arrayBuffer())).file(path)?.async("string");
+  if (!part) return bytes;
+  const zip = await JSZip.loadAsync(bytes);
+  const add = async (name: string, end: string, entry: string) => {
+    const xml = (await zip.file(name)?.async("string")) ?? "";
+    if (!xml.includes(entry)) zip.file(name, xml.replace(end, `${entry}${end}`));
+  };
+  zip.file(path, part);
+  await add(
+    "[Content_Types].xml",
+    "</Types>",
+    `<Override PartName="/${path}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/>`,
+  );
+  await add(
+    "word/_rels/document.xml.rels",
+    "</Relationships>",
+    `<Relationship Id="keplerThreads" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/>`,
+  );
+  return zip.generateAsync({ type: "uint8array" });
+}
+
+/** Unresolved comments with their replies, each with the text it was placed on. */
+async function wordComments(bytes: Uint8Array): Promise<WordComment[]> {
+  const { exportDocxStructured } = await import("@betteroffice/docx");
+  const { stories } = await exportDocxStructured(bytes, {
+    revisionView: "accepted",
+    stories: ["body", "footnotes", "endnotes", "comments"],
+    includeFormatting: false,
+  });
+  const text = stories.flatMap((story) =>
+    story.kind === "comment" ? [] : inlinesOf(story.blocks),
+  );
+  const threads = new Map<string, WordComment>();
+  const comments = stories.flatMap(({ comment, blocks }) => (comment ? [{ comment, blocks }] : []));
+  const note = ({ comment, blocks }: (typeof comments)[number]) => ({
+    author: comment.author?.trim() ?? "",
+    text: blocks
+      .map((block) =>
+        inlinesOf([block])
+          .map((inline) => (inline.kind === "text" ? inline.text : " "))
+          .join(""),
+      )
+      .join(" ")
+      .replaceAll(/\s+/gu, " ")
+      .trim(),
+  });
+  for (const item of comments) {
+    if (item.comment.parentId !== null || item.comment.resolved) continue;
+    const parts = item.comment.anchors.flatMap((anchor) => {
+      if (anchor.kind !== "range") return [];
+      let inside = false;
+      let quote = "";
+      for (const inline of text) {
+        const at = inline.anchor;
+        if (at.kind !== "range" || at.story !== anchor.story || inline.kind !== "text") continue;
+        const { paraId } = at.start;
+        if (paraId === anchor.start.paraId) inside = true;
+        else if (inside && anchor.start.paraId === anchor.end.paraId) break;
+        if (!inside) continue;
+        const from = paraId === anchor.start.paraId ? anchor.start.offset - at.start.offset : 0;
+        const to =
+          paraId === anchor.end.paraId ? anchor.end.offset - at.start.offset : inline.text.length;
+        quote += inline.text.slice(Math.max(0, from), Math.max(0, to));
+        if (paraId === anchor.end.paraId && at.end.offset >= anchor.end.offset) break;
+      }
+      return quote.trim() ? [quote.trim()] : [];
+    });
+    threads.set(item.comment.id, { quote: parts.join(" … "), notes: [note(item)] });
+  }
+  for (const item of comments)
+    if (item.comment.parentId !== null) threads.get(item.comment.parentId)?.notes.push(note(item));
+  return [...threads.values()].flatMap(({ quote, notes }) => {
+    const written = notes.filter((entry) => entry.text);
+    return written.length ? [{ quote, notes: written }] : [];
+  });
+}
+
+/** The notes with the comments that are not in them yet. */
+export function notesWithComments(notes: string, comments: readonly WordComment[]) {
+  const added = comments
+    .map(({ quote, notes: written }) =>
+      [
+        ...(quote ? [`“${quote.length > 300 ? `${quote.slice(0, 300)}…` : quote}”`] : []),
+        ...written.map(({ author, text }) => (author ? `${author}: ${text}` : text)),
+      ].join("\n"),
+    )
+    .filter((entry) => !notes.includes(entry));
+  return [notes.trimEnd(), ...added].filter(Boolean).join("\n\n");
+}
+
 /** T3 bounds and normalizes the archive before the Word engine reads either view. */
 export async function inspectWordImport(file: File) {
   const { prepareOffice } = await import("../components/files/officeArchive");
@@ -216,6 +324,10 @@ export async function inspectWordImport(file: File) {
   const original = await wordView(bytes, "original");
   return {
     text: accepted.text,
+    // Null, not empty, when they could not be read, so nobody assumes there were none.
+    comments: await withThreads(file, bytes)
+      .then(wordComments)
+      .catch(() => null),
     original: original.text === accepted.text ? null : original.text,
     unsupported: accepted.unsupported || original.unsupported,
   };

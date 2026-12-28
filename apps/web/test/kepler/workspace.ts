@@ -1876,7 +1876,7 @@ export function registerResearchWorkspaceTests() {
     await expect.element(oneEdit).toHaveAttribute("aria-pressed", "false");
     await expect.element(replace).toBeEnabled();
     await page.getByRole("button", { name: "With edits accepted" }).click();
-    await expect.element(page.getByText(/10% after sleep/)).toBeVisible();
+    await expect.element(page.getByText(/^## Results\s+Recall improved by 10%/)).toBeVisible();
     await page.getByRole("button", { name: "Compare with current draft" }).click();
     await expect.element(page.getByText(/Changed citation counts/)).toBeVisible();
     expect(folder.files).toEqual(original);
@@ -1890,6 +1890,20 @@ export function registerResearchWorkspaceTests() {
       notes: current.notes,
       sources: current.sources,
     });
+    // The same text again: only the comments are new, so no version is added.
+    await choose.upload([file]);
+    await page.getByRole("button", { name: "With edits accepted" }).click();
+    await expect.element(replace).toBeDisabled();
+    page
+      .getByRole("checkbox", { name: /Add these comments to my notes/ })
+      .element()
+      .focus();
+    await userEvent.keyboard(" ");
+    page.getByRole("button", { name: "Add comments to notes" }).element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => folder.json("draft.json")?.notes).toContain("Coauthor: I will look");
+    expect(folder.json("draft.json")?.notes).toMatch(/^Private notes\n\n/u);
+    expect(folder.files.has("Kepler/data/versions/2.json")).toBe(false);
     expect(folder.files.has("Kepler/Main.docx")).toBe(false);
     expect(launch).not.toHaveBeenCalled();
   });
