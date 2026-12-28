@@ -193,6 +193,55 @@ export function registerResearchWorkspaceTests() {
       expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe("The mean was 4"),
     );
   });
+  it("reopens an earlier review, records a response there and returns to the latest", async () => {
+    using _environment = installFakeEnvironment([]);
+    const draft = { ...emptyDraft, body: "The mean was 4." };
+    const review = (id: string, task: string, at: string) => ({
+      entry: { id, at, task },
+      study: {
+        id,
+        at,
+        task,
+        draft,
+        checked: [],
+        decisions: [],
+        rounds: [
+          {
+            at,
+            stage: "review",
+            jobs: [
+              { id: id + "-a", label: "Reviewer", key: "k", role: task, answer: "Look again" },
+            ],
+          },
+        ],
+      },
+    });
+    const old = review("old", "Audit my study", "2026-01-01T00:00:00Z");
+    const recent = review("new", "Prepare for submission", "2026-01-02T00:00:00Z");
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(draft),
+      "Kepler/data/reviews.json": JSON.stringify({ items: [recent.entry, old.entry] }),
+      "Kepler/data/reviews/old.json": JSON.stringify(old.study),
+      "Kepler/data/reviews/new.json": JSON.stringify(recent.study),
+    });
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByRole("button", { name: /2 · Review/ }).click();
+    await expect.element(page.getByText("Human sign-off")).toBeVisible();
+    await page.getByText("Review history · 2").click();
+    await expect.element(page.getByText("1 open findings").first()).toBeVisible();
+    await page.getByRole("button", { name: "Open review" }).click();
+    await expect.element(page.getByText("Earlier review", { exact: true })).toBeVisible();
+    await expect.element(page.getByText("Human sign-off")).not.toBeInTheDocument();
+    await page.getByText("Respond to this report").click();
+    await page.getByLabelText("Your response").fill("Checked again.");
+    await page.getByRole("button", { name: "Fixed", exact: true }).click();
+    await vi.waitFor(() => expect(folder.json("reviews/old.json").decisions).toHaveLength(1));
+    expect(folder.json("reviews/new.json").decisions).toHaveLength(0);
+    await page.getByRole("button", { name: "Back to latest review" }).click();
+    await expect.element(page.getByText("Latest review", { exact: true })).toBeVisible();
+    await expect.element(page.getByText("Human sign-off")).toBeVisible();
+  });
   it("resumes saved findings without contacting a reviewer", async () => {
     using _environment = installFakeEnvironment([]);
     const draft = { ...emptyDraft, body: "Results [S1]." };
@@ -352,6 +401,9 @@ export function registerResearchWorkspaceTests() {
     await models.selectOptions(models.getByRole("option", { name: /gpt-5\.4/i }));
     await models.selectOptions(models.getByRole("option", { name: /Claude Opus 4\.6/ }));
     await page.getByRole("button", { name: "Check before sending" }).click();
+    const recipients = page.getByRole("list", { name: "Who receives this" });
+    await expect.element(recipients.getByRole("listitem").nth(1)).toBeVisible();
+    await expect.element(page.getByText(/manuscript \(words: 3\)/)).toBeVisible();
     expect(calls).toHaveLength(0);
     await page.getByRole("button", { name: "Send to reviewers" }).click();
     await vi.waitFor(() => expect(calls).toHaveLength(2));

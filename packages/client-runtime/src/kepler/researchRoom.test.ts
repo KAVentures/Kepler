@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import { firstGroupAnswer, roomChoices, roomPrompt } from "./researchRoom.ts";
+import {
+  firstGroupAnswer,
+  roomBilling,
+  roomChoices,
+  roomPrompt,
+  tightestWindow,
+} from "./researchRoom.ts";
 
 const reader: ServerProvider = {
   instanceId: ProviderInstanceId.make("reader"),
@@ -77,4 +83,29 @@ it("never includes later private chats even if the group run is missing", () => 
       [{ title: "Model", text: "Claim" }],
     ),
   ).toContain("insufficient evidence");
+});
+
+it("claims a plan only where the account reports one and shows the limit nearest its end", () => {
+  const account = (driver: string, auth: Partial<ServerProvider["auth"]>) =>
+    roomBilling({
+      driver: ProviderDriverKind.make(driver),
+      auth: { status: "authenticated", ...auth },
+    } as ServerProvider);
+  expect(account("codex", { type: "chatgpt" })).toBe("plan");
+  expect(account("codex", { type: "apiKey" })).toBe("perUse");
+  expect(account("claudeAgent", { type: "max" })).toBe("plan");
+  expect(account("claudeAgent", {})).toBe("unknown");
+  expect(account("claudeAgent", { type: "max", endpoint: "https://proxy.invalid" })).toBe(
+    "endpoint",
+  );
+  expect(account("antigravity", { type: "oauth-personal", status: "unknown" })).toBe("unknown");
+  expect(account("cursor", { type: "pro" })).toBe("unknown");
+  const windows = [
+    { id: "five_hour", kind: "session", label: "5-hour", usedPercent: 20 },
+    { id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: 70 },
+    { id: "seven_day_opus", kind: "weekly", label: "Opus", usedPercent: 95 },
+  ];
+  const limits = { driver: "claudeAgent", usageLimits: { windows } } as unknown as ServerProvider;
+  expect(tightestWindow(limits, "claude-sonnet")).toEqual({ label: "Weekly", remaining: 30 });
+  expect(tightestWindow(limits, "claude-opus")).toEqual({ label: "Opus", remaining: 5 });
 });

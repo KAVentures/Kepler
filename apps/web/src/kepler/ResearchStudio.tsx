@@ -8,6 +8,8 @@ import {
   trackedFindings,
   withoutFindings,
 } from "./findings";
+import { Recipients } from "./Recipients";
+import { ReviewHistory } from "./ReviewHistory";
 import { StudyDashboard } from "./StudyDashboard";
 import { TeamPicker } from "./TeamPicker";
 import { Link } from "@tanstack/react-router";
@@ -379,7 +381,12 @@ export function ResearchStudio({
   const root = project.workspaceRoot;
   const book = useStudyFile(project, draftFile);
   const reviews = useStudyFile(project, reviewsFile);
-  const latest = useStudyFile(project, reviewFile(reviews.value.items[0]?.id ?? "none"));
+  const [openReview, setOpenReview] = useState<string>();
+  const newest = reviews.value.items[0]?.id;
+  const opened = reviews.value.items.find((item) => item.id === openReview)?.id ?? newest;
+  const earlier = opened !== newest;
+  // Named for the usual case: it holds an earlier review only while one is open.
+  const latest = useStudyFile(project, reviewFile(opened ?? "none"));
   const [notice, setNotice] = useState("");
   const [outline, setOutline] = useState("");
   const [step, setStep] = useState<"draft" | "review" | "export">("draft");
@@ -413,10 +420,11 @@ export function ResearchStudio({
   const approved = Boolean(study && isApproved(study, draft));
   const edited = Boolean(study && editedSinceReview(study, draft));
   const team = selected.flatMap((k) => choices.filter((c) => c.key === k));
+  // Later stages judge the reports against the text their reviewers read.
+  const sent = stage === "review" ? draft : (study?.draft ?? draft);
   const jobs = plan(
     stage === "review" ? task : (study?.task ?? task),
-    // Later stages judge the reports against the text their reviewers read.
-    stage === "review" ? draft : (study?.draft ?? draft),
+    sent,
     team,
     stage,
     study && stage !== "review" ? study.rounds : [],
@@ -435,6 +443,12 @@ export function ResearchStudio({
   }
   function update(next: Study) {
     void latest.file.save(next, true);
+  }
+  function openPast(id: string | undefined) {
+    setOpenReview(id);
+    setStage("review");
+    setPreview("");
+    setStep("review");
   }
   async function send() {
     if (lock.current || !valid || preview !== fingerprint) return;
@@ -465,6 +479,7 @@ export function ResearchStudio({
       return;
     }
     setPreview("");
+    if (stage === "review") setOpenReview(undefined);
     const results = await Promise.allSettled(
       jobs.map(async (j, i) =>
         launch(
@@ -592,7 +607,11 @@ export function ResearchStudio({
               key={id}
               aria-pressed={step === id}
               variant={step === id ? "default" : "ghost"}
-              onClick={() => setStep(id)}
+              onClick={() => {
+                // The export describes the latest review, so its status line must too.
+                if (id === "export") setOpenReview(undefined);
+                setStep(id);
+              }}
             >
               {i + 1} · {[gt`Draft`, gt`Review`, gt`Export`][i]}
             </Button>
@@ -615,6 +634,7 @@ export function ResearchStudio({
       {study && (
         <StudyDashboard
           progress={reviewProgress(study, draft, rows, record)}
+          backToLatest={earlier ? () => openPast(undefined) : undefined}
           resume={(target) => {
             setStep("review");
             if (target === "synthesis" || target === "verification") {
@@ -872,12 +892,6 @@ export function ResearchStudio({
               </select>
             </label>
             <TeamPicker review choices={choices} picks={selected} change={setSelected} />
-            <p className={note}>
-              <T>
-                Each reviewer gets its own chat with access to this study folder. Usage charges may
-                apply.
-              </T>
-            </p>
             <div className="flex flex-wrap gap-2">
               <Button disabled={!valid} onClick={() => setPreview(fingerprint)}>
                 <T>Check before sending</T>
@@ -907,14 +921,27 @@ export function ResearchStudio({
               </p>
             )}
             {valid && preview === fingerprint && (
-              <div>
+              <div className="space-y-3">
+                <Recipients team={jobs.map((j, i) => ({ ...team[i]!, role: j.role }))} />
+                <p className="text-sm">
+                  <T>Included</T> ·{" "}
+                  {[
+                    gt`manuscript (words: ${{ count: wordCount(sent.body) }})`,
+                    sent.notes.trim() && gt`your notes`,
+                    sent.sources.length > 0 && gt`sources (${{ count: sent.sources.length }})`,
+                    sent.artifact && gt`analysis input ${{ name: sent.filename }}`,
+                    stage !== "review" && gt`the recorded reports`,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
                 {jobs.map((j) => (
-                  <div key={j.key}>
-                    <strong>
-                      {j.label} · {j.role}
-                    </strong>
+                  <details key={j.key}>
+                    <summary className="cursor-pointer text-xs">
+                      <T>Exact message</T> · {j.label}
+                    </summary>
                     <pre className="max-h-52 overflow-auto whitespace-pre-wrap">{j.prompt}</pre>
-                  </div>
+                  </details>
                 ))}
                 <Button onClick={() => void send()}>
                   <T>Send to reviewers</T>
@@ -949,7 +976,7 @@ export function ResearchStudio({
                   />
                 )),
               )}
-              {!approved && (
+              {!approved && !earlier && (
                 <details id="kepler-report-signoff" tabIndex={-1} className="space-y-2">
                   <summary className="cursor-pointer">
                     <T>Human sign-off</T>
@@ -1002,7 +1029,22 @@ export function ResearchStudio({
               )}
             </div>
           )}
-          <Button variant="outline" onClick={() => setStep("export")}>
+          {reviews.value.items.length > 1 && (
+            <ReviewHistory
+              project={project}
+              items={reviews.value.items}
+              names={taskNames}
+              current={opened}
+              open={openPast}
+            />
+          )}
+          <Button
+            variant="outline"
+            onClick={() => {
+              setOpenReview(undefined);
+              setStep("export");
+            }}
+          >
             <T>Continue to export</T>
           </Button>
         </>
@@ -1015,16 +1057,13 @@ export function ResearchStudio({
               : gt`This draft has no sign-off yet.`}
           </p>
           {reviews.value.items.length > 0 && (
-            <div className={box}>
-              <strong>
-                <T>Review history</T>
-              </strong>
-              {reviews.value.items.map((item) => (
-                <p key={item.id} className="text-sm">
-                  {taskNames[item.task]} · {time(item.at)}
-                </p>
-              ))}
-            </div>
+            <ReviewHistory
+              project={project}
+              items={reviews.value.items}
+              names={taskNames}
+              current={undefined}
+              open={openPast}
+            />
           )}
           <Button onClick={() => void download()}>
             <T>Export private review ZIP</T>

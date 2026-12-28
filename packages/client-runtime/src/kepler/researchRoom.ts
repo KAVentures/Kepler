@@ -2,6 +2,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 
 import { sourceId } from "./researchEvidence.ts";
 
+export { roomBilling, tightestWindow, type Billing } from "./roomBilling.ts";
 export {
   auditCitations,
   citationMarkers,

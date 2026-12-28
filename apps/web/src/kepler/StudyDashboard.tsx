@@ -6,10 +6,13 @@ export function StudyDashboard({
   progress,
   resume,
   inspect,
+  backToLatest,
 }: {
   progress: ReturnType<typeof reviewProgress>;
   resume: (target: string) => void;
   inspect: () => void;
+  /** Set while an earlier review is open. */
+  backToLatest?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const { reports, remaining, approved, edited, missingSources, flags, nextStage } = progress;
@@ -19,14 +22,22 @@ export function StudyDashboard({
   return (
     <section aria-label={gt`Study progress`} className="space-y-3 rounded-xl border p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <strong>
-          <T>Latest review</T>
-        </strong>
+        <strong>{backToLatest ? <T>Earlier review</T> : <T>Latest review</T>}</strong>
         <span className="text-xs text-muted-foreground">
           {reports.length - pending.length}/{reports.length} <T>reports recorded</T> · {open.length}{" "}
           <T>open findings</T>
         </span>
       </div>
+      {backToLatest && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted p-2">
+          <span>
+            <T>You can still answer this review. Sign-off uses the latest one.</T>
+          </span>
+          <Button size="sm" variant="outline" onClick={backToLatest}>
+            <T>Back to latest review</T>
+          </Button>
+        </div>
+      )}
       {approved ? (
         <p>
           <T>Signed off for this revision</T>
@@ -79,11 +90,15 @@ export function StudyDashboard({
                 {nextStage === "synthesis" ? gt`Resume synthesis` : gt`Resume verification`}
               </Button>
             )}
-            {!pending.length && !unanswered.length && !open.length && !nextStage && (
-              <Button variant="outline" onClick={() => resume("signoff")}>
-                <T>Human sign-off</T> · {remaining} <T>checks left</T>
-              </Button>
-            )}
+            {!pending.length &&
+              !unanswered.length &&
+              !open.length &&
+              !nextStage &&
+              !backToLatest && (
+                <Button variant="outline" onClick={() => resume("signoff")}>
+                  <T>Human sign-off</T> · {remaining} <T>checks left</T>
+                </Button>
+              )}
           </div>
         </>
       )}

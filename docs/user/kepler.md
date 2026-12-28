@@ -70,6 +70,10 @@ Open a dedicated project folder, then **Research room → Manuscript studio**. T
 
 ### Resume a review and inspect evidence
 
+Before anything is sent, **Check before sending** lists each recipient, how that account is charged, the plan limit closest to running out when the provider reports one, and what the message includes. Kepler says so when it cannot tell how an account is charged. It does not estimate a price.
+
+Starting a new review keeps the earlier ones. Open **Review history** in Review or Export to see what is unanswered in each and continue where you stopped. Sign-off always uses the latest review.
+
 **Latest review** shows pending reports and named criticisms for the current study. Select a finding to jump to its report. Resolving one finding leaves the others open.
 
 New review reports list their criticisms separately. Each one keeps a fixed number such as R2.1 (second report, first criticism), with the severity the reviewer gave it and the manuscript text it concerns. **Show in draft** selects that text. Kepler warns you when a quoted passage was never in the manuscript, when you changed it after the review, and when a later reviewer disagrees. Every criticism needs your own response before sign-off. Reviewers agreeing with each other is not evidence. In older reports, or when a list cannot be read, name each criticism yourself.

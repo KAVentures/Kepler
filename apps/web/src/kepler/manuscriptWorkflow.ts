@@ -304,7 +304,8 @@ export function reviewChecks(study: Study, draft: Draft, rows = scan(draft)) {
       : []),
   ].filter((check, i, all) => all.indexOf(check) === i);
 }
-const settled = (action: string | undefined) => action === "Resolved" || action === "Declined";
+export const settled = (action: string | undefined) =>
+  action === "Resolved" || action === "Declined";
 export function approvable(study: Study, draft: Draft) {
   const rows = scan(draft);
   const evidence = evidenceRecord(draft, rows, study);

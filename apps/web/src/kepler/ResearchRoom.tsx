@@ -1,5 +1,6 @@
 import { openCommandPalette } from "../commandPaletteBus";
 import { ResearchNavigation, type Area } from "./ResearchNavigation";
+import { Recipients } from "./Recipients";
 import { TeamPicker } from "./TeamPicker";
 import { ResearchStudio } from "./ResearchStudio";
 import { SourceShelf } from "./SourceShelf";
@@ -432,18 +433,11 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
             </strong>
             <p className={subtle}>
               <T>
-                Each selected model gets this message in a new chat with access to the project.
-                Provider limits, tool permissions and charges apply. Check your account in Providers
-                before sending.
+                Nothing has been sent yet. Check who receives this message and what it contains.
               </T>
             </p>
             <p className="break-all">{project.workspaceRoot}</p>
-            {team.map((c) => (
-              <div key={c.key} className="break-all font-medium">
-                {c.label}
-                {c.provider.auth.endpoint ? " · " + c.provider.auth.endpoint : null}
-              </div>
-            ))}
+            <Recipients team={team} />
             {!valid && (
               <p role="alert">
                 <T>A selection changed. Go back and check your models.</T>
