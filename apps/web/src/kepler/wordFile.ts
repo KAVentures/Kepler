@@ -176,17 +176,47 @@ export async function wordFromMarkdown(markdown: string): Promise<string> {
 
 /** The text of a Word file with tracked changes accepted. Pictures and comments stay in the file. */
 export async function markdownFromWord(file: Uint8Array | string): Promise<string> {
+  return (await wordView(typeof file === "string" ? base64Bytes(file) : file, "accepted")).text;
+}
+
+async function wordView(bytes: Uint8Array, revisionView: "original" | "accepted") {
   const { exportDocxMarkdown } = await import("@betteroffice/docx");
-  const { markdown, truncated } = await exportDocxMarkdown(
-    typeof file === "string" ? base64Bytes(file) : file,
-    { revisionView: "accepted", stories: ["body", "footnotes", "endnotes"], maxBytes: 1024 * 1024 },
-  );
+  const { markdown, truncated, diagnostics } = await exportDocxMarkdown(bytes, {
+    revisionView,
+    stories: ["body", "footnotes", "endnotes"],
+    maxBytes: 1024 * 1024,
+  });
   if (truncated) throw new Error("Word file too long");
-  return markdown
+  const text = markdown
     .replaceAll(/<!-- docx-[^>]*-->\n?/gu, "")
     .replaceAll(/^(#{1,6} )\*\*(.+)\*\*$/gmu, "$1$2")
     .replaceAll(/\\\[((?:\^|S\d)[^\]\\]*)\\\]/gu, "[$1]")
     .replaceAll("\\_", "_")
     .replaceAll(/\n{3,}/gu, "\n\n")
     .trim();
+
+  return {
+    text,
+    unsupported: diagnostics.some(
+      (d) =>
+        d.code === "unsupported-revision" ||
+        d.code === "unsupported-content" ||
+        d.code === "parse-warning",
+    ),
+  };
+}
+
+/** T3 bounds and normalizes the archive before the Word engine reads either view. */
+export async function inspectWordImport(file: File) {
+  const { prepareOffice } = await import("../components/files/officeArchive");
+  const prepared = await prepareOffice(await file.arrayBuffer(), "docx");
+  if (prepared.truncated) throw new Error("Word preview incomplete");
+  const bytes = new Uint8Array(prepared.bytes);
+  const accepted = await wordView(bytes, "accepted");
+  const original = await wordView(bytes, "original");
+  return {
+    text: accepted.text,
+    original: original.text === accepted.text ? null : original.text,
+    unsupported: accepted.unsupported || original.unsupported,
+  };
 }

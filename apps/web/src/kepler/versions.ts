@@ -37,8 +37,8 @@ export async function saveVersion(
 ): Promise<Version | null> {
   const index = studyFile(study, versionsFile);
   await index.load();
-  const { value, status } = index.getSnapshot();
-  if (status !== "ready") return null;
+  const { value, status, problem } = index.getSnapshot();
+  if (status !== "ready" || problem) return null;
   let number = Math.max(0, ...value.items.map((item) => item.number)) + 1;
   const path = () =>
     `${studyFolderName}/Versions/${["v" + String(number).padStart(3, "0"), fileName(name)].filter(Boolean).join(" ")}.docx`;
@@ -75,6 +75,7 @@ export async function saveVersion(
 export async function keepDraft(study: EnvironmentProject, draft: Draft, name: string) {
   const index = studyFile(study, versionsFile);
   await index.load();
+  if (index.getSnapshot().problem) return null;
   const latest = index.getSnapshot().value.items[0];
   const saved = latest && (await readVersion(study, latest.number));
   if (latest && saved && JSON.stringify(saved) === JSON.stringify(draft)) return latest;

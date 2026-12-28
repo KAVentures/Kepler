@@ -14,6 +14,8 @@ import {
   answerRpc,
   installFakeEnvironment,
 } from "../fakeEnvironment";
+import { samplePdf } from "./samplePdf";
+import { revisedPaper } from "./revisedPaper";
 import { openApp } from "../openApp";
 import { installStudyFolder } from "./studyFolder";
 import { markdownFromWord, wordFromMarkdown } from "../../src/kepler/wordFile";
@@ -1152,6 +1154,92 @@ export function registerResearchWorkspaceTests() {
     await page.getByText(/Changed citation counts/).click();
     await expect.element(page.getByText("[S1] 1 → 0")).toBeVisible();
     expect(folder.files.has("Kepler/Main.docx")).toBe(false);
+  });
+
+  it("reviews a coauthor's Word edits before importing and keeps the previous draft recoverable", async () => {
+    using _environment = installFakeEnvironment([]);
+    const current = {
+      ...emptyDraft,
+      title: "Sleep and delayed recall",
+      body: "My own text [S1].",
+      notes: "Private notes",
+      sources: [{ id: "s", ref: 1, title: "Trial", text: "Average recall improved." }],
+    };
+    using folder = installStudyFolder({ "Kepler/data/draft.json": JSON.stringify(current) });
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(1320, 880);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    const text = page.getByLabelText("Manuscript text");
+    await expect.element(text).toHaveValue(current.body);
+    const original = new Map(folder.files);
+    const file = await revisedPaper();
+    const choose = page.getByLabelText("Import manuscript");
+    await choose.upload([file]);
+    await expect.element(page.getByText("Choose how to handle tracked changes")).toBeVisible();
+    const replace = page.getByRole("button", { name: "Replace draft text" });
+    await expect.element(replace).toBeDisabled();
+    await expect.element(page.getByLabelText("Manuscript changes")).toBeVisible();
+    await page.getByRole("button", { name: "Original text" }).click();
+    await expect.element(page.getByText(/20% after sleep/)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(text).toHaveValue(current.body);
+    expect(folder.files).toEqual(original);
+    await choose.upload([file]);
+    await page.getByRole("button", { name: "With edits accepted" }).click();
+    await expect.element(page.getByText(/10% after sleep/)).toBeVisible();
+    await page.getByRole("button", { name: "Compare with current draft" }).click();
+    await expect.element(page.getByText(/Changed citation counts/)).toBeVisible();
+    expect(folder.files).toEqual(original);
+    await expect.element(replace).toBeEnabled();
+    replace.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => folder.json("draft.json")?.body).toContain("10% after sleep [S2]");
+    expect(folder.json("versions/1.json")).toEqual(current);
+    expect(folder.json("draft.json")).toMatchObject({
+      title: current.title,
+      notes: current.notes,
+      sources: current.sources,
+    });
+    expect(folder.files.has("Kepler/Main.docx")).toBe(false);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("blocks manuscript replacement if the study cannot store a recovery version", async () => {
+    using _environment = installFakeEnvironment([]);
+    const current = { ...emptyDraft, body: "Only copy" };
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(current),
+      "Kepler/data/versions.json": "invalid",
+    });
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await expect.element(page.getByLabelText("Manuscript text")).toHaveValue(current.body);
+    const original = new Map(folder.files);
+    await page.getByLabelText("Import manuscript").upload([new File(["New copy"], "new.md")]);
+    await expect.element(page.getByRole("button", { name: "Replace draft text" })).toBeEnabled();
+    page.getByRole("button", { name: "Replace draft text" }).element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByText(/Could not keep the previous version/)).toBeVisible();
+    expect(folder.files).toEqual(original);
+  });
+
+  it("reviews extracted PDF text and identifies pages with no text before creating a draft", async () => {
+    using _environment = installFakeEnvironment([]);
+    using folder = installStudyFolder();
+    await page.viewport(390, 844);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByLabelText("Import manuscript").upload([samplePdf("")]);
+    await expect.element(page.getByText(/Pages without extracted text · 2/)).toBeVisible();
+    expect(folder.files.has("Kepler/data/draft.json")).toBe(false);
+    await expect.element(page.getByRole("button", { name: "Import text" })).toBeEnabled();
+    page.getByRole("button", { name: "Import text" }).element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByLabelText("Manuscript text")).toHaveValue("First result\n\n");
+    await expect.element(page.getByLabelText("Study title")).toHaveValue("example");
+    expect(folder.files.has("Kepler/data/versions.json")).toBe(false);
   });
 
   it("compares saved versions without overwriting a draft or contacting a model", async () => {
