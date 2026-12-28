@@ -27,6 +27,7 @@ import {
   maxRoomCharacters,
   modelName,
   questionAtSend,
+  roomBilling,
   roomChoices,
   roomPrompt,
   secondOpinion,
@@ -299,6 +300,20 @@ function Reply({
   );
 }
 
+function KeptReply({ reply }: { reply: Source }) {
+  return (
+    <article className={card}>
+      <strong className="text-xs">{reply.title}</strong>
+      <p className={subtle}>
+        <T>Saved in your study folder. Its chat is not listed on this computer.</T>
+      </p>
+      <div className="max-h-96 overflow-auto pr-1">
+        <ChatMarkdown text={reply.text} cwd={undefined} className="text-sm" />
+      </div>
+    </article>
+  );
+}
+
 function ProjectRoom({ project }: { project: EnvironmentProject }) {
   const gt = useGT();
   const providers = useAtomValue(primaryServerProvidersAtom);
@@ -340,18 +355,23 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
     useParticipant(participants[2]),
     useParticipant(participants[3]),
   ];
+  const combinedThread = threads.find((t) => t.id === discussion?.combined?.id);
+  const combinedLive = useParticipant(combinedThread);
+  const combined = combinedLive.answer ?? (discussion?.combined?.text ? discussion.combined : null);
   const kept = new Map(discussion?.answers?.map((answer) => [answer.id, answer]));
   const answers = (discussion?.ids ?? []).flatMap((id, i) => live[i]?.answer ?? kept.get(id) ?? []);
+  const ended = (discussion?.ids ?? []).every((id, i) => kept.has(id) || live[i]?.ended);
   // Saved once, when every reply has ended, so two open windows write the same text.
   const unkept =
-    talk.status === "ready" &&
-    !talk.problem &&
-    answers.some(({ id }) => !kept.has(id)) &&
-    (discussion?.ids ?? []).every((id, i) => kept.has(id) || live[i]?.ended);
+    talk.status === "ready" && !talk.problem && answers.some(({ id }) => !kept.has(id)) && ended;
+  const unkeptCombined =
+    talk.status === "ready" && !talk.problem && !!combined && !discussion?.combined?.text;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Replies finish on the server, and the study folder has to hold them before it is copied elsewhere.
   useEffect(() => {
     if (unkept && discussion) void talk.file.save({ current: { ...discussion, answers } }, true);
-  }, [unkept, discussion, answers, talk.file]);
+    else if (unkeptCombined && discussion && combined)
+      void talk.file.save({ current: { ...discussion, combined } }, true);
+  }, [unkept, unkeptCombined, discussion, answers, combined, talk.file]);
   const [trimHistory, setTrimHistory] = useState(false);
   const history = discussion
     ? [
@@ -362,8 +382,16 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
             ? { title: title + " (earlier source numbers)", text }
             : { title, text },
         ),
+        ...(combined
+          ? [{ title: gt`Combined answer` + " · " + combined.title, text: combined.text }]
+          : []),
       ]
     : [];
+  // The replies above are not listed a second time.
+  const others =
+    phase === "group" && discussion
+      ? threads.filter((t) => !discussion.ids.includes(t.id) && t.id !== discussion.combined?.id)
+      : threads;
   const [partial, setPartial] = useState(false);
   const pending = phase === "group" && participants.length > answers.length;
   const [reviewed, setReviewed] = useState("");
@@ -418,7 +446,15 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
     phase === "group" ? [...history, ...replies] : replies,
   );
   const team = choices.filter((c) => picks.includes(c.key));
-  const paying = usePaidSending(project.environmentId)(team);
+  const payingFor = usePaidSending(project.environmentId);
+  const paying = payingFor(team);
+  // The whole round, given to one model, belongs to the discussion instead of standing alone.
+  const combining =
+    phase === "synthesis" &&
+    team.length === 1 &&
+    answers.length > 1 &&
+    replies.length === answers.length &&
+    answers.every(({ id }) => replies.some((reply) => reply.id === id));
   const valid =
     talk.status === "ready" &&
     talk.problem !== "changed" &&
@@ -431,6 +467,31 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
     (!preview || reviewed === prompt) &&
     (!pending || partial) &&
     (phase === "ask" || phase === "group" || replies.length > 0);
+  const lastTeam = choices.filter((c) => discussion?.team.includes(c.key));
+  const writer = lastTeam.find((c) => roomBilling(c.provider) === "plan") ?? lastTeam[0];
+  /** One model writes one answer from every finished reply. Asks first, like any other message. */
+  function combine() {
+    if (!writer || !discussion) return;
+    if (question.trim() && !window.confirm(gt`Replace the question you are writing?`)) return;
+    const request =
+      gt`Combine these answers into one. Start with the short answer. Then list what the answers agree on, where they differ and who said what, and what none of them could answer.` +
+      "\n\n" +
+      gt`The question was:` +
+      " " +
+      discussion.question;
+    patch({ phase: "synthesis", question: request, picks: [writer.key] });
+    setReplies(answers);
+    setReviewed(roomPrompt("synthesis", request, active, answers));
+    payingFor([writer]).ask();
+    setNotice("");
+    setPreview(true);
+  }
+  /** Only chats still in use stay in the sidebar's main list. The others move to Settled. */
+  function settleRound() {
+    for (const thread of [...participants, combinedThread])
+      if (thread && thread.latestRun?.status === "completed")
+        void settle({ environmentId: thread.environmentId, input: { threadId: thread.id } });
+  }
   async function send() {
     if (!valid || !preview || !paying.ready || lock.current) return;
     const ids = team.map(() => newThreadId());
@@ -458,7 +519,11 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
           { modelSelection },
           ids[index]!,
           prompt,
-          model + ": " + question.trim(),
+          model +
+            ": " +
+            (combining && discussion
+              ? gt`Combined answer` + " · " + discussion.question
+              : question.trim()),
           attachments,
         );
       }),
@@ -492,13 +557,16 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
       setTrimHistory(false);
       setQuestion("");
       setPartial(false);
-      // Only the current round stays in the sidebar's main list. Older ones move to Settled.
-      for (const thread of participants)
-        if (thread && thread.latestRun?.status === "completed")
-          void settle({
-            environmentId: thread.environmentId,
-            input: { threadId: thread.id },
-          });
+      settleRound();
+    } else if (combining && discussion && !failed.length) {
+      const saved = await talk.file.save(
+        { current: { ...discussion, combined: { id: ids[0]!, title: team[0]!.label, text: "" } } },
+        true,
+      );
+      if (!saved)
+        setNotice(gt`Sent, but the discussion is not saved in the study folder yet. See above.`);
+      patch({ phase: "group", question: "", picks: discussion.team });
+      settleRound();
     } else if (phase !== "group") setPicks([]);
     setReplies([]);
     setOffset(0);
@@ -608,7 +676,8 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                       setReplies([]);
                       setIncluded([]);
                       attached.remove(files);
-                      setQuestion("");
+                      // A new discussion starts without the models of the last one.
+                      patch({ question: "", picks: null });
                       setNotice("");
                     }}
                   >
@@ -634,38 +703,63 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                 <p className="rounded-xl bg-muted p-3 whitespace-pre-wrap break-words">
                   {discussion.question}
                 </p>
-                <div className="grid gap-2 md:grid-cols-2">
-                  {participants.map((thread, i) =>
-                    thread ? (
+                {discussion.combined && (
+                  <div className="space-y-2">
+                    <strong>
+                      <T>Combined answer</T>
+                    </strong>
+                    {combinedThread ? (
                       <Reply
-                        key={thread.id}
-                        thread={thread}
+                        thread={combinedThread}
                         group
-                        selected={replies.some((r) => r.id === thread.id)}
+                        selected={replies.some((r) => r.id === combinedThread.id)}
                         toggle={toggleReply}
                         askAnother={askAnother}
                       />
-                    ) : kept.has(discussion.ids[i]!) ? (
-                      <article className={card} key={discussion.ids[i]}>
-                        <strong className="text-xs">{kept.get(discussion.ids[i]!)!.title}</strong>
-                        <p className={subtle}>
-                          <T>Saved in your study folder. Its chat is not on this computer.</T>
-                        </p>
-                        <div className="max-h-96 overflow-auto pr-1">
-                          <ChatMarkdown
-                            text={kept.get(discussion.ids[i]!)!.text}
-                            cwd={undefined}
-                            className="text-sm"
-                          />
-                        </div>
-                      </article>
+                    ) : combined ? (
+                      <KeptReply reply={combined} />
                     ) : (
-                      <p className={subtle} key={discussion.ids[i]}>
+                      <p className={subtle}>
                         <T>Waiting for chat or chat unavailable.</T>
                       </p>
-                    ),
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
+                {answers.length > 1 && ended && writer && !combinedThread && !combined && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button onClick={combine}>
+                      <T>Combine into one answer</T>
+                    </Button>
+                    <span className={subtle}>
+                      {gt`${{ model: writer.label }} writes it from the ${{ count: answers.length }} answers below. You see the message first.`}
+                    </span>
+                  </div>
+                )}
+                <details open={!combined}>
+                  <summary className="cursor-pointer font-medium">
+                    <T>Answers from each AI</T> · {participants.length}
+                  </summary>
+                  <div className="mt-2 grid gap-2 md:grid-cols-2">
+                    {participants.map((thread, i) =>
+                      thread ? (
+                        <Reply
+                          key={thread.id}
+                          thread={thread}
+                          group
+                          selected={replies.some((r) => r.id === thread.id)}
+                          toggle={toggleReply}
+                          askAnother={askAnother}
+                        />
+                      ) : kept.has(discussion.ids[i]!) ? (
+                        <KeptReply key={discussion.ids[i]} reply={kept.get(discussion.ids[i]!)!} />
+                      ) : (
+                        <p className={subtle} key={discussion.ids[i]}>
+                          <T>Waiting for chat or chat unavailable.</T>
+                        </p>
+                      ),
+                    )}
+                  </div>
+                </details>
                 {pending && (
                   <label className="flex gap-2 text-xs">
                     <input
@@ -901,7 +995,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                 </span>
               </div>
             </div>
-            {threads.length > 0 && (
+            {others.length > 0 && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                   <strong>
@@ -917,7 +1011,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                     </Button>
                     <Button
                       variant="ghost"
-                      disabled={threads.length <= offset + 6}
+                      disabled={others.length <= offset + 6}
                       onClick={() => setOffset(offset + 6)}
                     >
                       <T>Older</T>
@@ -925,7 +1019,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                   </div>
                 </div>
                 <div className="grid gap-2 md:grid-cols-2">
-                  {threads.slice(offset, offset + 6).map((t) => (
+                  {others.slice(offset, offset + 6).map((t) => (
                     <Reply
                       key={t.id}
                       thread={t}

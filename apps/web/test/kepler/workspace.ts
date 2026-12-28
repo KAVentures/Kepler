@@ -3,7 +3,7 @@ import { MessageId, ProjectId, TurnItemId } from "@t3tools/contracts/baseSchemas
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { STUDY_INVITE_HEADER, STUDY_INVITE_ROUTE } from "@t3tools/contracts/studyInvite";
-import { roomPrompt } from "@t3tools/client-runtime/research-room";
+import { roomChoices, roomPrompt } from "@t3tools/client-runtime/research-room";
 import * as Effect from "effect/Effect";
 import { beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -1370,7 +1370,7 @@ export function registerResearchWorkspaceTests() {
     using _folder = installStudyFolder({ "Kepler/data/discussion.json": moved });
     await using _app = await openApp("/");
     await expect.element(page.getByText("Naps help a little.")).toBeVisible();
-    await expect.element(page.getByText(/chat is not on this computer/)).toBeVisible();
+    await expect.element(page.getByText(/chat is not listed on this computer/)).toBeVisible();
     await page.getByLabelText("Research question").fill("Why?");
     await page
       .getByRole("combobox", { name: "Add a model" })
@@ -1378,6 +1378,69 @@ export function registerResearchWorkspaceTests() {
     await page.getByRole("button", { name: "Review message" }).click();
     await expect.element(page.getByText("Review the exact message")).toBeVisible();
     expect(document.querySelector("pre")?.textContent).toContain("Naps help a little.");
+  });
+  it("combines a round into one answer above the separate ones", async () => {
+    const providers = [
+      CODEX_PROVIDER,
+      { ...CLAUDE_PROVIDER, auth: { status: "authenticated" as const, type: "max" } },
+    ];
+    const threads = (["nap-yes", "nap-no"] as const).map((id) => {
+      const thread = threadWithHistory(id, 1);
+      const run = thread.runs[0]!;
+      const reply = {
+        id: MessageId.make(id + "-reply"),
+        threadId: thread.id,
+        runId: run.id,
+        nodeId: null,
+        role: "assistant" as const,
+        text: `Answer from ${id}.`,
+        attachments: [],
+        streaming: false,
+        createdBy: "agent" as const,
+        creationSource: "provider" as const,
+        createdAt: run.requestedAt,
+        updatedAt: run.requestedAt,
+      };
+      return { ...thread, messages: [reply] };
+    });
+    using _environment = installFakeEnvironment(threads, { providers });
+    using folder = installStudyFolder({
+      "Kepler/data/discussion.json": JSON.stringify({
+        current: {
+          history: [],
+          question: "Do naps help?",
+          ids: ["nap-yes", "nap-no"],
+          team: roomChoices(providers as unknown as Parameters<typeof roomChoices>[0]).map(
+            (choice) => choice.key,
+          ),
+        },
+      }),
+    });
+    const calls: { message: { text: string } }[] = [];
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, (input) => {
+      calls.push(input as (typeof calls)[number]);
+      return Effect.succeed({ threadId: (input as { threadId: string }).threadId, sequence: 1 });
+    });
+    await page.viewport(1280, 850);
+    await using _app = await openApp("/");
+    // The round is shown once, not again under the project's conversations.
+    await expect.element(page.getByText("Answer from nap-no.")).toBeVisible();
+    await page.getByRole("button", { name: "Combine into one answer" }).click();
+    await expect.element(page.getByText("Review the exact message")).toBeVisible();
+    await expect.element(page.getByText("This message may cost money")).not.toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+    const message = document.querySelector("pre")!.textContent;
+    expect(message).toContain("The question was: Do naps help?");
+    expect(message).toContain("Answer from nap-yes.");
+    expect(message).toContain("Answer from nap-no.");
+    await page.getByRole("button", { name: "Send to selected models" }).click();
+    await expect.element(page.getByText("Combined answer")).toBeVisible();
+    await expect.element(page.getByText(/^Answers from each AI/)).toBeVisible();
+    expect(calls).toHaveLength(1);
+    expect(folder.json("discussion.json").current).toMatchObject({
+      ids: ["nap-yes", "nap-no"],
+      combined: { title: expect.stringContaining("Claude"), text: "" },
+    });
   });
   it("asks before a re-run and saves what the app recorded, not what the reviewer claims", async () => {
     const thread = threadWithHistory("rerun", 2);
