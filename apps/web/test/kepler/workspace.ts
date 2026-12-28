@@ -609,6 +609,114 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText(/^Not included/)).not.toBeInTheDocument();
     expect(folder.json("screening/data-R1.json").effect.estimate).toBe("0.50");
   });
+  it("makes a coauthor copy without private parts that opens as its own study", async () => {
+    using _environment = installFakeEnvironment([]);
+    const record = {
+      platform: "PubMed",
+      identifier: "1",
+      url: "",
+      title: "Paper",
+      authors: ["Ada"],
+      date: "2021",
+      doi: "10.1/a",
+      version: "",
+      files: [],
+      abstract: "SECRET abstract",
+      imported: "",
+      via: "",
+    };
+    const sources = [
+      { id: "a", ref: 1, title: "Paper", text: "SECRET passage", record, extra: "SECRET field" },
+    ];
+    const draft = {
+      ...emptyDraft,
+      title: "Sleep: a trial",
+      body: "Naps helped [S1].",
+      notes: "SECRET notes",
+      artifact: "SECRET,data",
+      filename: "SECRET.csv",
+      sources,
+      later: "SECRET field",
+    };
+    const review = {
+      id: "audit",
+      at: "2026-01-01T00:00:00Z",
+      task: "Audit my study",
+      draft,
+      rounds: [
+        {
+          stage: "review",
+          at: "t",
+          jobs: [
+            { id: "job", label: "Reviewer", key: "k", role: "Methods", answer: "SECRET view" },
+          ],
+        },
+      ],
+      decisions: [],
+      checked: [],
+    };
+    const { id, at, task } = review;
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(draft),
+      "Kepler/data/sources.json": JSON.stringify({
+        next: 3,
+        items: [...sources, { id: "b", ref: 2, title: "SECRET thought", text: "SECRET" }],
+      }),
+      "Kepler/data/reviews.json": JSON.stringify({ items: [{ id, at, task }] }),
+      "Kepler/data/reviews/audit.json": JSON.stringify(review),
+      "Kepler/data/discussion.json": JSON.stringify({ current: null, note: "SECRET talk" }),
+    });
+    const { default: JSZip } = await import("jszip");
+    using click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    using urls = vi.spyOn(URL, "createObjectURL");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const copy = async () => {
+      const before = click.mock.calls.length;
+      await button("Download the copy").click();
+      await expect.poll(() => click.mock.calls.length).toBe(before + 1);
+      const blob = urls.mock.calls.at(-1)?.[0] as Blob;
+      const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+      const names = Object.values(zip.files).filter((file) => !file.dir);
+      return new Map(
+        await Promise.all(
+          names.map(async (file) => [file.name, await file.async("string")] as const),
+        ),
+      );
+    };
+    let shared: Map<string, string>;
+    {
+      await using _app = await openApp("/");
+      await button("Share").click();
+      shared = await copy();
+      expect([...shared.keys()].toSorted()).toEqual([
+        "Kepler/data/draft.json",
+        "Kepler/data/sources.json",
+        "READ ME.txt",
+        "Sleep a trial.docx",
+      ]);
+      expect([...shared.values()].join("\n")).not.toContain("SECRET");
+      await page.getByLabelText("Reviews and your responses").click();
+      await expect.element(page.getByLabelText("Notes", { exact: true })).toBeDisabled();
+      await expect.element(page.getByLabelText("Notes", { exact: true })).toBeChecked();
+      const full = await copy();
+      expect(JSON.parse(full.get("Kepler/data/reviews/audit.json")!)).toEqual(review);
+      expect(full.get("Kepler/data/draft.json")).toContain("SECRET notes");
+      expect([...full.values()].join("\n")).not.toContain("SECRET talk");
+      folder.files.delete("Kepler/data/reviews/audit.json");
+      await button("Download the copy").click();
+      await expect.element(page.getByText(/No copy was made/)).toBeVisible();
+      expect(click).toHaveBeenCalledTimes(2);
+      await page.getByRole("link", { name: "Open Sharing & access" }).click();
+      await expect.element(page.getByText("Network access", { exact: true })).toBeVisible();
+    }
+    folder.files.clear();
+    for (const [name, text] of shared) folder.files.set(name, text);
+    await using _coauthor = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await expect
+      .element(page.getByRole("textbox", { name: "Manuscript text" }))
+      .toHaveValue("Naps helped [S1].");
+  });
   it("resumes saved findings without contacting a reviewer", async () => {
     using _environment = installFakeEnvironment([]);
     const draft = { ...emptyDraft, body: "Results [S1]." };

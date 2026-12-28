@@ -6,6 +6,7 @@ import { ScreeningRoom } from "./Screening";
 import { TeamPicker } from "./TeamPicker";
 import { ResearchStudio } from "./ResearchStudio";
 import { SourceShelf } from "./SourceShelf";
+import { ShareStudy } from "./ShareStudy";
 import { FileButton, StudyStatus } from "./StudyStatus";
 import { useRoomFiles } from "./roomFiles";
 import { discussionFile, shelfFile } from "./studyData";
@@ -884,7 +885,7 @@ export function ResearchRoom() {
             <T>Research room</T>
           </h1>
         </div>
-        <div className="flex w-full items-center gap-2 sm:w-80">
+        <div className="flex w-full items-center gap-2 sm:w-96">
           <span className="text-sm text-muted-foreground">
             <T>Study</T>
           </span>
@@ -901,6 +902,7 @@ export function ResearchRoom() {
               </option>
             ))}
           </select>
+          {project && <ShareStudy key={project.id} project={project} />}
           <Button variant="outline" onClick={() => openCommandPalette({ open: "add-project" })}>
             <T>Add folder</T>
           </Button>

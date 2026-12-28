@@ -6,7 +6,7 @@ import { markdownFromWord, wordFromMarkdown } from "./wordFile";
 
 export const mainPath = studyFolderName + "/Main.docx";
 const versionData = (number: number) => `${studyFolderName}/data/versions/${number}.json`;
-const fileName = (name: string) =>
+export const fileName = (name: string) =>
   name
     // Windows refuses control characters in file names.
     .replaceAll(/[<>:"/\\|?*\u0000-\u001f]/gu, " ")

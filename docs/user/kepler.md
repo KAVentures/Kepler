@@ -45,6 +45,15 @@ Everything you write lives in a `Kepler` folder inside the study folder, so your
 
 **Bring in Word edits** reads the text, headings, lists, tables and footnotes of Main.docx, with tracked changes accepted. Pictures, comments and page layout stay in the Word file, which is kept as a version. Unsent questions and the PDF index stay in the browser. A study saved by an earlier version moves into the folder the first time you open it. The old browser copy is left in place.
 
+## Share a study
+
+Choose **Share** next to the study name.
+
+- **Send a copy** downloads a ZIP with your manuscript, also as a Word file, and your source list. Notes, saved passages, the analysis file, the systematic review and your reviews stay out unless you tick them. Source titles are always included. Reviews hold what each reviewer saw, so ticking them also includes the notes, passages and analysis file. Open the ZIP and check it before you send it. A coauthor without Kepler can edit the Word file and send it back. To see their changes before accepting them, import that file in **Draft**. A coauthor with Kepler can unpack the ZIP into a new, empty folder and open it as a study. The two studies then stay separate, and Kepler does not merge changes from one into the other.
+- **Work together live** opens **Sharing & access**. Turn on **Network access** there, then create a [pairing link](./remote-access.md). You can remove access later. The other person must be on the same network or a private network such as Tailscale. The link is for your whole computer, not one study. With the standard permissions the other person can open your files, run commands and use your AI accounts. Even read-only access can include files outside the study.
+
+Kepler cannot yet invite someone to one study only. A shared cloud folder or Git repository that contains the study folder also contains your private reviews and notes, so use a copy instead.
+
 ## Connectors
 
 Open **Settings → Tools** to add an MCP server for a service such as a reference manager or cloud drive. Every assistant in Kepler can then use it. See [tools](tools.md). Assistants can also read and edit files in the study folder, with your approval.
