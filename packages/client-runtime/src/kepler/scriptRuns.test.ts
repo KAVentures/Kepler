@@ -1,5 +1,11 @@
 import { expect, it } from "vite-plus/test";
-import { compareNumbers, resultState, rPackages, scriptPackages } from "./scriptRuns.ts";
+import {
+  abstractNumbers,
+  compareNumbers,
+  resultState,
+  rPackages,
+  scriptPackages,
+} from "./scriptRuns.ts";
 
 it("finds the packages a script loads", () => {
   expect(
@@ -74,4 +80,25 @@ it("reopens a checked result when its sentence, its numbers or its data change",
   expect(state(text.replace("0.31", "0.32"), first)).toEqual({ kind: "edited" });
   expect(state(text, run("0.4", "3"), first)).toEqual({ kind: "different", numbers: ["0.31"] });
   expect(state(text, run("0.31", "3"), first)).toEqual({ kind: "data", files: ["d.csv"] });
+});
+
+it("finds abstract numbers that the paper itself does not state", () => {
+  const rest =
+    "# Introduction\nText.\n# Results\nThe ratio was 0.487 in 1,204 people (24.70%).\n# References\nA 2020;0.77.";
+  const texts = (body: string) => abstractNumbers(body)?.map(({ text }) => text);
+  const abstract = "The ratio was 0.49 (n = 1204), 24.7%, or 0.77.";
+  expect(texts(`# Abstract\n${abstract}\n${rest}`)).toEqual(["0.77"]);
+  expect(texts(`## Abstract\n### Results\n${abstract}\n${rest}`)).toEqual(["0.77"]);
+  expect(texts(`**Abstract**\n${abstract}\n\n**Introduction**\nIt was 0.487.`)).toEqual([
+    "1204",
+    "24.7%",
+    "0.77",
+  ]);
+  expect(
+    texts(
+      `\\documentclass{article}\\begin{document}\\begin{abstract}It was 0.51.\\end{abstract}\\section{Results}It was 0.49.\\end{document}`,
+    ),
+  ).toEqual(["0.51"]);
+  expect(abstractNumbers(rest)).toBeNull();
+  expect(abstractNumbers(`# Abstract\n${abstract}`)).toBeNull();
 });

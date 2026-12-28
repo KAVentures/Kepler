@@ -1,3 +1,4 @@
+import { AbstractCheck } from "./AbstractCheck";
 import { EvidencePanel, RevisionNotice } from "./EvidencePanel";
 import { checkItem, checkedFor, evidenceRecord } from "./evidenceRecord";
 import { FindingRow } from "./FindingRow";
@@ -849,6 +850,7 @@ export function ResearchStudio({
                   </table>
                 )}
               </details>
+              <AbstractCheck body={draft.body} show={show} />
               <EvidencePanel
                 record={record}
                 study={study}

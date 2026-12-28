@@ -169,6 +169,8 @@ In **Draft → Citation check**, compare each marked statement with the original
 
 Only the first 100 recognized citation occurrences receive wording checks. Grouped markers count individually. The manuscript also checks for missing source passages beyond that limit. Besides numbers, wording and causal claims, the check compares group sizes, which group a number belongs to, and the age group or sex studied. **Statements without a citation** lists sentences outside Methods and Results that state a number or an effect but name no source. An unflagged match, a recorded assessment or local sign-off cannot establish scientific validity.
 
+**Numbers only in your abstract** appears when your abstract states a decimal, percentage or group size that the rest of the manuscript does not, allowing for rounding. It needs a heading such as Abstract or Summary, and leaves out the reference list.
+
 The private ZIP contains `evidence-record.json` with citation positions, source keys, matched passages, input revisions and current assessments. `findings.json` lists every criticism with its reviewer, severity and your response. `review-progress.json` summarizes the latest review when present. `history.json` retains reported decisions, earlier assessments and review snapshots. Preserve your originals separately. If you screened papers, `screening.json` and the `screening` folder hold the searches, every decision and the collected data, with reviewers’ names, plus tables that open in a spreadsheet. These files contain private research material.
 
 ### Check a saved review ZIP

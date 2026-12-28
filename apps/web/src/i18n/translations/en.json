@@ -3757,6 +3757,8 @@
   "f61766fb193b1c87": "Failed to undo unpin",
   "94a54b6af4ff09a7": "Failed to undo settle",
   "d87195520fdeccd9": "Delete thread \"this thread\"?",
+  "82c84e5fca7b6020": "Numbers only in your abstract",
+  "35f17c0d1a67b4d4": "The rest of your manuscript does not state these numbers, also not after rounding. Check whether one of them is out of date. A number can also appear only in a figure.",
   "bbe996eba736dbf0": "I use ChatGPT",
   "5c767c16c856a67f": "I have a paid Claude plan",
   "b7a7187affebfb4e": "I have a Google account",

@@ -4282,6 +4282,8 @@
   "f61766fb193b1c87": "Échec de l’annulation du désépinglage",
   "94a54b6af4ff09a7": "Échec de l’annulation de la clôture",
   "d87195520fdeccd9": "Supprimer le fil « ce fil » ?",
+  "82c84e5fca7b6020": "Nombres présents seulement dans votre résumé",
+  "35f17c0d1a67b4d4": "Le reste de votre manuscrit ne mentionne pas ces nombres, même arrondis. Vérifiez si l’un d’eux est périmé. Un nombre peut aussi n’apparaître que dans une figure.",
   "bbe996eba736dbf0": "J’utilise ChatGPT",
   "5c767c16c856a67f": "J’ai un forfait Claude payant",
   "b7a7187affebfb4e": "J’ai un compte Google",

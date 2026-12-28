@@ -4009,6 +4009,8 @@
   "f61766fb193b1c87": "Det gick inte att ångra lossningen",
   "94a54b6af4ff09a7": "Det gick inte att ångra markeringen som klar",
   "d87195520fdeccd9": "Ta bort tråden ”den här tråden”?",
+  "82c84e5fca7b6020": "Tal som bara finns i sammanfattningen",
+  "35f17c0d1a67b4d4": "Resten av manuskriptet anger inte dessa tal, inte ens avrundade. Kontrollera om något av dem är inaktuellt. Ett tal kan också finnas bara i en figur.",
   "bbe996eba736dbf0": "Jag använder ChatGPT",
   "5c767c16c856a67f": "Jag har ett betalt Claude-abonnemang",
   "b7a7187affebfb4e": "Jag har ett Google-konto",

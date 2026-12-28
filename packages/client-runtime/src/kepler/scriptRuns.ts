@@ -134,6 +134,44 @@ export function compareNumbers(manuscript: string, output: string) {
   };
 }
 
+const heading = (names: string) =>
+  new RegExp(
+    String.raw`^[ \t]*(#{0,6})[ \t]*(?:\*\*)?(?:\d+\.?[ \t]+)?(?:${names})(?:\*\*)?:?[ \t]*$`,
+    "imu",
+  );
+const abstractHeading = heading("(?:structured |executive )?(?:abstract|summary)");
+const afterAbstract = heading("introduction|background|key ?words|main text");
+const references = heading("references|bibliography|literature cited|works cited");
+
+/** Where the abstract is. Blanked LaTeX keeps every offset, so both texts share these. */
+function abstractRange(source: string, text: string) {
+  const latex = /\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}/u.exec(source);
+  if (latex) return { from: latex.index, to: latex.index + latex[0].length };
+  const start = abstractHeading.exec(text);
+  if (!start) return null;
+  const from = start.index + start[0].length;
+  const rest = text.slice(from);
+  const level = start[1]!.length;
+  const next = level ? new RegExp(`^[ \\t]*#{1,${level}}(?!#)`, "mu").exec(rest) : null;
+  const ends = [next?.index, level ? undefined : afterAbstract.exec(rest)?.index].filter(
+    (index) => index !== undefined,
+  );
+  return ends.length ? { from, to: from + Math.min(...ends) } : null;
+}
+
+/** Numbers the abstract states and the rest of the manuscript does not, or null without an abstract. */
+export function abstractNumbers(manuscript: string) {
+  const text = readableText(manuscript);
+  const range = abstractRange(manuscript, text);
+  if (!range) return null;
+  const body = text.slice(0, range.from) + "\n" + text.slice(range.to);
+  const cut = references.exec(body)?.index ?? body.length;
+  return compareNumbers(
+    text.slice(range.from, range.to),
+    body.slice(0, cut).replaceAll(/(?<=\d),(?=\d{3}(?!\d))/gu, ""),
+  ).missing;
+}
+
 type Run = {
   readonly main: string;
   readonly output: string;
