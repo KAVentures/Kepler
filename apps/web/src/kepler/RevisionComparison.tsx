@@ -45,7 +45,15 @@ async function read(props: Props, key: string): Promise<Revision | null> {
   return snapshot ? { body: snapshot.body, snapshot } : null;
 }
 
-function Differences({ before, after }: { before: Revision; after: Revision }) {
+export function Differences({
+  before,
+  after,
+  wordNotice = true,
+}: {
+  before: Revision;
+  after: Revision;
+  wordNotice?: boolean;
+}) {
   const theme = useDiffThemeName(useRenderedAppearance());
   const gt = useGT();
   const { beforeWords, afterWords, inputs, citations, text } = compareDrafts(before, after);
@@ -91,14 +99,14 @@ function Differences({ before, after }: { before: Revision; after: Revision }) {
             </p>
           )}
         </div>
-      ) : (
+      ) : wordNotice ? (
         <p className="rounded-lg bg-muted p-3">
           <T>
             Word preview uses extracted text with tracked changes accepted. Comments, images and
             layout stay in Word. Source files and analysis inputs cannot be compared from Word.
           </T>
         </p>
-      )}
+      ) : null}
       {citations.length > 0 && (
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer font-medium">

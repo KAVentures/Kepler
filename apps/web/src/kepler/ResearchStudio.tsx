@@ -34,14 +34,13 @@ import { FileButton, StudyStatus, useTime } from "./StudyStatus";
 import { draftFile, reviewFile, reviewsFile, wordCount } from "./studyData";
 import { studyFile, useStudyFile } from "./studyFiles";
 import { VersionsPanel } from "./VersionsPanel";
-import { markdownFromWord } from "./wordFile";
+import { ManuscriptImport, readPlainText } from "./ManuscriptImport";
 import { useThreadProjection } from "../state/entities";
 import { newThreadId } from "../lib/utils";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import { LibraryPicker } from "./LibraryPicker";
-import { readPaper } from "./researchPapers";
 import {
   analysis,
   approvable,
@@ -356,19 +355,6 @@ function Report({
     </article>
   );
 }
-async function readStudyText(scope: string, f: File, artifact: boolean) {
-  if (f.size > 64000000) throw new Error();
-  const text = artifact
-    ? await f.text()
-    : /\.docx$/iu.test(f.name)
-      ? await markdownFromWord(new Uint8Array(await f.arrayBuffer()))
-      : /\.pdf$/iu.test(f.name)
-        ? (await readPaper(scope, f)).pages.join("\n\n")
-        : await f.text();
-  if (!text.trim() || text.length > 500000) throw new Error();
-  return text;
-}
-
 export function ResearchStudio({
   active,
   openSources,
@@ -504,13 +490,11 @@ export function ResearchStudio({
     if (results.some((r) => r.status === "rejected" || !r.value))
       setNotice(gt`One or more launches were not confirmed. Inspect chats before retrying.`);
   }
-  async function file(f: File, artifact: boolean) {
+  async function analysisFile(f: File) {
     setBusy(true);
     try {
-      const text = await readStudyText(scope, f, artifact);
-      if (artifact) edit({ filename: f.name, artifact: text });
-      else if (!draft.body || window.confirm(gt`Replace the current draft?`))
-        edit({ body: text, title: draft.title || f.name.replace(/\.\w+$/u, "") });
+      const text = await readPlainText(f);
+      edit({ filename: f.name, artifact: text });
     } catch {
       setNotice(gt`Cannot read file. Use Word, a searchable PDF or text up to 500,000 characters.`);
     }
@@ -675,13 +659,13 @@ export function ResearchStudio({
                 <Button onClick={() => setStep("review")}>
                   <T>Continue to review</T>
                 </Button>
-                <FileButton
-                  accept=".docx,.pdf,.md,.txt"
-                  label={gt`Import manuscript`}
-                  choose={([f]) => f && void file(f, false)}
-                >
-                  <T>Import Word, PDF or text</T>
-                </FileButton>
+                <ManuscriptImport
+                  key={scope}
+                  scope={scope}
+                  project={project}
+                  draft={draft}
+                  apply={edit}
+                />
               </div>
               <details className={box}>
                 <summary className="cursor-pointer font-medium">
@@ -764,7 +748,7 @@ export function ResearchStudio({
                   <FileButton
                     accept=".csv,.txt,.py,.R"
                     label={gt`Analysis file`}
-                    choose={([f]) => f && void file(f, true)}
+                    choose={([f]) => f && void analysisFile(f)}
                   >
                     <T>Add a CSV or script</T>
                   </FileButton>
