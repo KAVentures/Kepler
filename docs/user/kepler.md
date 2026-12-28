@@ -50,9 +50,14 @@ Everything you write lives in a `Kepler` folder inside the study folder, so your
 Choose **Share** next to the study name.
 
 - **Send a copy** downloads a ZIP with your manuscript, also as a Word file, and your source list. Notes, saved passages, the analysis file, the systematic review and your reviews stay out unless you tick them. Source titles are always included. Reviews hold what each reviewer saw, so ticking them also includes the notes, passages and analysis file. Open the ZIP and check it before you send it. A coauthor without Kepler can edit the Word file and send it back. To see their changes before accepting them, import that file in **Draft**. A coauthor with Kepler can unpack the ZIP into a new, empty folder and open it as a study. The two studies then stay separate, and Kepler does not merge changes from one into the other.
-- **Work together live** opens **Sharing & access**. Turn on **Network access** there, then create a [pairing link](./remote-access.md). You can remove access later. The other person must be on the same network or a private network such as Tailscale. The link is for your whole computer, not one study. With the standard permissions the other person can open your files, run commands and use your AI accounts. Even read-only access can include files outside the study.
+- **Invite to this study only** makes a link for one person. They open it in a browser, without Kepler or an account, and see only the manuscript and its source list. Tick the boxes to let them suggest changes or to include saved passages. They cannot see your notes, analysis file, systematic review or reviews, open other files, run commands or use your AI accounts. Notes you typed into the manuscript text itself are visible.
+- **Share this whole computer** opens **Sharing & access**. Turn on **Network access** there, then create a [pairing link](./remote-access.md). You can remove access later. The other person must be on the same network or a private network such as Tailscale. The link is for your whole computer, not one study. With the standard permissions the other person can open your files, run commands and use your AI accounts. Even read-only access can include files outside the study.
 
-Kepler cannot yet invite someone to one study only. A shared cloud folder or Git repository that contains the study folder also contains your private reviews and notes, so use a copy instead.
+A suggestion never changes your manuscript by itself. It appears at the top of **Draft**. Choose **Compare** to see the differences, then **Use this text** or **Dismiss**. Using it replaces the whole title and text, so changes you made in the meantime are replaced too. Your text is kept as a version first. Citation numbers are plain text to the other person, who cannot add sources.
+
+A study link works for 30 days, only while Kepler runs on this computer, and only from a place that can reach it: the same network, or a private network such as Tailscale. Turn on **Network access** first. Anyone who has the link can use it until you choose **Remove access**. Without Tailscale HTTPS, the link and text travel unencrypted over your network, so do not use it on public Wi-Fi.
+
+A shared cloud folder or Git repository that contains the study folder also contains your private reviews and notes, so use a copy instead.
 
 ## Connectors
 

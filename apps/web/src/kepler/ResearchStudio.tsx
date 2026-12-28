@@ -13,6 +13,7 @@ import { CommandLogView, readCommandLog, RunConsent } from "./CommandLogView";
 import { Recipients } from "./Recipients";
 import { ReviewHistory } from "./ReviewHistory";
 import { StudyDashboard } from "./StudyDashboard";
+import { Suggestions } from "./StudyInvites";
 import { TeamPicker } from "./TeamPicker";
 import { ArchiveCheckPanel } from "./ArchiveCheckPanel";
 import { exportHistory } from "./exportHistory";
@@ -677,6 +678,7 @@ export function ResearchStudio({
       )}
       {step === "draft" && (
         <>
+          <Suggestions project={project} draft={draft} apply={edit} />
           <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)]">
             <div className="min-w-0 space-y-3">
               <Input

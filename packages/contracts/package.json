@@ -36,6 +36,7 @@
     "./filesystem": "./src/filesystem.ts",
     "./git": "./src/git.ts",
     "./guestShare": "./src/guestShare.ts",
+    "./studyInvite": "./src/studyInvite.ts",
     "./guestStream": "./src/guestStream.ts",
     "./homeWidget": "./src/homeWidget.ts",
     "./ipc": "./src/ipc.ts",

@@ -14,6 +14,7 @@ import {
 } from "../components/ui/dialog";
 import { coauthorCopy, type CopyPart } from "./coauthorCopy";
 import { downloadBlob } from "./referenceExchange";
+import { InviteToStudy } from "./StudyInvites";
 
 export function ShareStudy({ project }: { project: EnvironmentProject }) {
   const gt = useGT();
@@ -135,9 +136,10 @@ export function ShareStudy({ project }: { project: EnvironmentProject }) {
               </Button>
               {notice && <p role="status">{notice}</p>}
             </fieldset>
+            <InviteToStudy project={project} close={() => setOpen(false)} />
             <section className="space-y-3 rounded-lg border p-3">
               <strong className="font-medium">
-                <T>Work together live</T>
+                <T>Share this whole computer</T>
               </strong>
               <p>
                 <T>

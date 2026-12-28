@@ -2,6 +2,7 @@ import { emptyDraft } from "../../src/kepler/manuscriptWorkflow";
 import { MessageId, ProjectId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { STUDY_INVITE_HEADER, STUDY_INVITE_ROUTE } from "@t3tools/contracts/studyInvite";
 import * as Effect from "effect/Effect";
 import { beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -609,6 +610,122 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText(/^Not included/)).not.toBeInTheDocument();
     expect(folder.json("screening/data-R1.json").effect.estimate).toBe("0.50");
   });
+  it("lets a coauthor suggest text that only the owner can bring into the study", async () => {
+    using _environment = installFakeEnvironment([]);
+    const at = "2026-12-20T12:00:00.000Z";
+    const draft = { ...emptyDraft, title: "Naps", body: "Naps helped.", notes: "Mine" };
+    const file = "Kepler/data/suggestions/i1.json";
+    const suggested = { title: "Naps", body: "Naps may help.", base: "r", name: "Bo", at };
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(draft),
+      [file]: JSON.stringify(suggested),
+    });
+    const invite = {
+      id: "i1",
+      name: "Bo",
+      passages: false,
+      suggest: true,
+      createdAt: at,
+      expiresAt: "2999-01-01T00:00:00.000Z",
+      suggestedAt: at,
+    };
+    let invites = [invite];
+    const create = vi.fn((input: unknown) => {
+      const { cwd: _cwd, ...rest } = input as { cwd: string; name: string };
+      const next = { ...invite, ...rest, id: "i2", suggestedAt: null as unknown as string };
+      invites = [...invites, next];
+      return Effect.succeed({ invite: next, credential: "i2.secret" });
+    });
+    const revoke = vi.fn(() => {
+      invites = invites.filter(({ id }) => id !== "i2");
+      return Effect.void;
+    });
+    using _list = answerRpc(WS_METHODS.studyInviteList, () => Effect.succeed({ invites }));
+    using _create = answerRpc(WS_METHODS.studyInviteCreate, create);
+    using _revoke = answerRpc(WS_METHODS.studyInviteRevoke, revoke);
+    await page.viewport(1280, 900);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    const suggestion = page.getByLabelText("Suggestion from Bo");
+    await expect.element(suggestion).toBeVisible();
+    await expect.element(suggestion.getByRole("button", { name: "Use this text" })).toBeDisabled();
+    await suggestion.getByRole("button", { name: "Compare" }).click();
+    await suggestion.getByRole("button", { name: "Use this text" }).click();
+    await expect.element(page.getByLabelText("Manuscript text")).toHaveValue("Naps may help.");
+    await expect.element(suggestion).not.toBeInTheDocument();
+    await expect
+      .poll(() => folder.json("draft.json"))
+      .toMatchObject({
+        body: "Naps may help.",
+        notes: "Mine",
+      });
+    expect(folder.json("versions/1.json").body).toBe("Naps helped.");
+    expect(folder.json("suggestions/i1.json").handled).toBe(true);
+
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    // The test page is on localhost, which no other computer can open.
+    await expect.element(page.getByText(/Other computers cannot reach this one yet/)).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Make a link" })).not.toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+    await page.getByRole("button", { name: "Remove access for Bo" }).click();
+    expect(revoke).toHaveBeenCalledOnce();
+  });
+
+  it("shows an invited coauthor the manuscript and sends only their text", async () => {
+    using _environment = installFakeEnvironment([]);
+    const at = "2026-12-20T12:00:00.000Z";
+    let status = 200;
+    const sent: unknown[] = [];
+    const real = window.fetch;
+    const fetching = vi.spyOn(window, "fetch").mockImplementation((input, init) => {
+      if (input !== STUDY_INVITE_ROUTE) return real(input, init);
+      expect(new Headers(init?.headers).get(STUDY_INVITE_HEADER)).toBe("i1.secret");
+      if (status !== 200) return Promise.resolve(Response.json({}, { status }));
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as object;
+        sent.push(body);
+        return Promise.resolve(Response.json({ ...body, name: "Bo", at }));
+      }
+      return Promise.resolve(
+        Response.json({
+          name: "Bo",
+          suggest: true,
+          expiresAt: "2026-12-30T12:00:00.000Z",
+          revision: "r2",
+          draft: {
+            title: "Naps",
+            body: "Naps helped [S1].",
+            sources: [{ id: "a", ref: 1, title: "Paper", text: "" }],
+          },
+          suggestion: null,
+        }),
+      );
+    });
+    window.history.replaceState(null, "", window.location.pathname + "#i1.secret");
+    try {
+      await page.viewport(390, 844);
+      await using _app = await openApp("/study");
+      await expect.element(page.getByRole("heading", { name: "Naps" })).toBeVisible();
+      expect(window.location.hash).toBe("");
+      await expect.element(page.getByText("[S1] Paper")).toBeVisible();
+      const send = page.getByRole("button", { name: "Send suggestion" });
+      await expect.element(send).toBeDisabled();
+      const text = page.getByLabelText("Manuscript text");
+      await text.fill("Naps may help [S1].");
+      await send.click();
+      await expect.element(page.getByText(/^Sent\./)).toBeVisible();
+      expect(sent).toEqual([{ title: "Naps", body: "Naps may help [S1].", base: "r2" }]);
+      status = 403;
+      await text.fill("Unsent");
+      await send.click();
+      await expect.element(page.getByText(/this link has ended/)).toBeVisible();
+      await expect.element(text).toHaveValue("Unsent");
+    } finally {
+      fetching.mockRestore();
+      sessionStorage.removeItem("kepler:study-invite");
+    }
+  });
+
   it("makes a coauthor copy without private parts that opens as its own study", async () => {
     using _environment = installFakeEnvironment([]);
     const record = {

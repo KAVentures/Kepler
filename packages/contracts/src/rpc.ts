@@ -254,6 +254,14 @@ import {
   GuestShareCreateResult,
   GuestShareListResult,
 } from "./guestShare.ts";
+import {
+  StudyInviteCreateInput,
+  StudyInviteCreateResult,
+  StudyInviteError,
+  StudyInviteListInput,
+  StudyInviteListResult,
+  StudyInviteRevokeInput,
+} from "./studyInvite.ts";
 import { PullRequestReviewGuideResult } from "./pullRequestReviewGuide.ts";
 import {
   PullRequestActionInput,
@@ -737,6 +745,9 @@ export const WS_METHODS = {
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
   guestShareList: "guestShare.list",
+  studyInviteCreate: "kepler.studyInvite.create",
+  studyInviteList: "kepler.studyInvite.list",
+  studyInviteRevoke: "kepler.studyInvite.revoke",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
 
@@ -2758,6 +2769,21 @@ const WsGuestShareListRpc = Rpc.make(WS_METHODS.guestShareList, {
   error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
 });
 
+const WsStudyInviteCreateRpc = Rpc.make(WS_METHODS.studyInviteCreate, {
+  payload: StudyInviteCreateInput,
+  success: StudyInviteCreateResult,
+  error: Schema.Union([StudyInviteError, EnvironmentAuthorizationError]),
+});
+const WsStudyInviteListRpc = Rpc.make(WS_METHODS.studyInviteList, {
+  payload: StudyInviteListInput,
+  success: StudyInviteListResult,
+  error: Schema.Union([StudyInviteError, EnvironmentAuthorizationError]),
+});
+const WsStudyInviteRevokeRpc = Rpc.make(WS_METHODS.studyInviteRevoke, {
+  payload: StudyInviteRevokeInput,
+  error: Schema.Union([StudyInviteError, EnvironmentAuthorizationError]),
+});
+
 const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   payload: SecretRequestAnswerInput,
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
@@ -2829,6 +2855,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssueTrackersBindProjectRpc,
   WsGuestShareCreateRpc,
   WsGuestShareListRpc,
+  WsStudyInviteCreateRpc,
+  WsStudyInviteListRpc,
+  WsStudyInviteRevokeRpc,
   WsServerProbeRpc,
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,

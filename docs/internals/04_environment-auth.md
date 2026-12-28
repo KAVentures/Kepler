@@ -57,6 +57,10 @@ model.
   RPC, WebSocket, or MCP route can accept one. Closing, replacing, or archiving the share revokes
   every token. Guest routes also require T3 Connect to still serve the link's hostname (never rely
   on the request `Host` header alone).
+- **Kepler study links are not sessions either.** [StudyInvites](../../apps/server/src/kepler/StudyInvites.ts)
+  accepts its credential only in a custom header on its own route. It decodes the draft into the
+  fields an invited person may see, so a new draft field stays private until it is added there. What
+  they send lands in a separate file that the owner accepts, never in the manuscript.
 - **MCP clients (`mcp-client`) are a separate audience.** Outside agents authenticate on `/mcp` via
   PKCE OAuth ([McpOAuth](../../apps/server/src/auth/McpOAuth.ts)), with stateless client
   registration so unauthenticated callers cannot grow server state. Users grant read-only access or
