@@ -70,10 +70,14 @@ Open a dedicated project folder, then **Research room → Manuscript studio**. T
 
 ### Resume a review and inspect evidence
 
-**Latest review** shows pending reports and named criticisms for the current study. Select a finding to jump to its report. Use the same finding name to update its status. Resolving a different finding leaves the first one open. Reviewers receive a snapshot, so check the change notices before resuming synthesis or verification.
+**Latest review** shows pending reports and named criticisms for the current study. Select a finding to jump to its report. Resolving one finding leaves the others open.
+
+New review reports list their criticisms separately. Each one keeps a fixed number such as R2.1 (second report, first criticism), with the severity the reviewer gave it and the manuscript text it concerns. **Show in draft** selects that text. Kepler warns you when a quoted passage was never in the manuscript, when you changed it after the review, and when a later reviewer disagrees. Every criticism needs your own response before sign-off. Reviewers agreeing with each other is not evidence. In older reports, or when a list cannot be read, name each criticism yourself.
+
+Reviewers receive a snapshot, so check the change notices before resuming synthesis or verification.
 
 In **Draft → Citation check**, compare each marked statement with the original source. During a review you can choose **Assess this claim**, enter your reason and record a human judgment. An unclear or contradicted assessment blocks local sign-off until resolved for that revision. An assessment resets checklist progress. Changing the draft, attached sources or imported analysis input separates earlier assessments and checks from the current revision. Reimport a changed CSV or script to compare its contents. Kepler does not monitor the original file on disk.
 
-Only the first 100 recognized citation occurrences receive wording checks. Grouped markers count individually. The manuscript also checks for missing source passages beyond that limit. An unflagged match, a recorded assessment or local sign-off cannot establish scientific validity.
+Only the first 100 recognized citation occurrences receive wording checks. Grouped markers count individually. The manuscript also checks for missing source passages beyond that limit. Besides numbers, wording and causal claims, the check compares group sizes, which group a number belongs to, and the age group or sex studied. **Statements without a citation** lists sentences outside Methods and Results that state a number or an effect but name no source. An unflagged match, a recorded assessment or local sign-off cannot establish scientific validity.
 
-The private ZIP contains `evidence-record.json` with citation positions, source keys, matched passages, input revisions and current assessments. `review-progress.json` summarizes the latest review when present. `history.json` retains reported decisions, earlier assessments and review snapshots. Preserve your originals separately. These files contain private research material.
+The private ZIP contains `evidence-record.json` with citation positions, source keys, matched passages, input revisions and current assessments. `findings.json` lists every criticism with its reviewer, severity and your response. `review-progress.json` summarizes the latest review when present. `history.json` retains reported decisions, earlier assessments and review snapshots. Preserve your originals separately. These files contain private research material.

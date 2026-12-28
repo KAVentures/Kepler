@@ -4,6 +4,7 @@ import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
 import { assess, type evidenceRecord, type Verdict } from "./evidenceRecord";
 import type { Study } from "./manuscriptWorkflow";
+import { useIssueLabels } from "./useIssueLabels";
 import { useTime } from "./StudyStatus";
 
 type RecordView = ReturnType<typeof evidenceRecord>;
@@ -92,20 +93,11 @@ function ClaimAssessment({
   );
 }
 
-export function EvidencePanel(props: Props) {
-  const { record, study } = props;
+export function EvidencePanel(props: Props & { show: (quote: string) => void }) {
+  const { record, study, show } = props;
   const gt = useGT();
   const [filter, setFilter] = useState<"all" | "flagged" | "unassessed" | "unresolved">("all");
-  const labels = {
-    unknown: gt`Unknown source`,
-    number: gt`Check numbers`,
-    direction: gt`Check direction or negation`,
-    quote: gt`Quote mismatch`,
-    order: gt`Numbers appear in a different order. Check group assignments.`,
-    causal: gt`Check whether association supports causation.`,
-    population: gt`Check whether the source studied humans.`,
-    weak: gt`Little wording in common`,
-  };
+  const labels = useIssueLabels();
   const rows = record.entries;
   const visible = rows.filter(
     (row) =>
@@ -116,7 +108,7 @@ export function EvidencePanel(props: Props) {
           ? !row.assessment
           : row.assessment && row.assessment.verdict !== "supported"),
   );
-  if (!rows.length) return null;
+  if (!rows.length && !record.uncited.length) return null;
   return (
     <details
       className="min-w-0 space-y-3 rounded-xl border p-3"
@@ -130,9 +122,39 @@ export function EvidencePanel(props: Props) {
       <p className={note}>
         <T>
           Each cited statement is paired with a sentence based on shared words. Check the original
-          paper before deciding. Uncited claims are outside this scan.
+          paper before deciding.
         </T>
       </p>
+      <p className={note}>
+        {gt`Checked ${{ scanned: rows.length }} of ${{ total: record.markerCount }} citations.`}{" "}
+        {gt`You have assessed ${{ assessed: rows.filter((r) => r.assessment).length }}.`}
+      </p>
+      {record.uncited.length > 0 && (
+        <details className="space-y-2">
+          <summary className="cursor-pointer text-sm">
+            <T>Statements without a citation</T> · {record.uncited.length}
+          </summary>
+          <p className={note}>
+            <T>
+              These state a number or an effect but name no source. Methods and Results sections are
+              left out, since they describe your own work. Other uncited claims can remain.
+            </T>
+          </p>
+          <ul className="max-h-60 list-disc space-y-1 overflow-auto pl-5 text-sm">
+            {record.uncited.map((claim) => (
+              <li key={claim.offset}>
+                <button
+                  type="button"
+                  className="text-left hover:underline"
+                  onClick={() => show(claim.text)}
+                >
+                  {claim.text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {record.unscanned.length > 0 && (
         <p role="status">
           {record.unscanned.length} <T>references beyond the first 100 need manual review.</T>

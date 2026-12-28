@@ -1,5 +1,5 @@
 import { it, expect } from "vite-plus/test";
-import { roomPrompt, evidenceAtSend, auditCitations } from "./researchRoom.ts";
+import { roomPrompt, evidenceAtSend, auditCitations, uncitedClaims } from "./researchRoom.ts";
 
 const sources = [
   { title: "Survey p. 2", text: "The sky is clear. Average attendance increased by 13%." },
@@ -41,7 +41,7 @@ it("flags possible group swaps, causal overreach and population changes", () => 
     auditCitations(claim + " [S1]", [{ title: "Study", text }])[0]?.issues;
   const trial = "Mortality was 10% with treatment and 20% with placebo";
   expect(check(trial, trial)).toEqual([]);
-  expect(check(trial, "Mortality was 20% with treatment and 10% with placebo")).toContain("order");
+  expect(check(trial, "Mortality was 20% with treatment and 10% with placebo")).toContain("arm");
   expect(
     check("Exposure was associated with higher mortality", "Exposure caused higher mortality"),
   ).toContain("causal");
@@ -54,4 +54,67 @@ it("flags possible group swaps, causal overreach and population changes", () => 
       "Treatment reduced mortality in humans",
     ),
   ).toEqual([]);
+});
+
+it.each([
+  // The source, a claim about it, and the flag it should raise. Correct paraphrases raise none.
+  [
+    "Risk was 10% with treatment and 20% with placebo.",
+    "Risk was 20% with placebo and 10% with treatment",
+    undefined,
+  ],
+  [
+    "Risk was 10% with treatment and 20% with placebo.",
+    "Risk was lower with treatment than placebo (10% vs 20%)",
+    undefined,
+  ],
+  [
+    "The treatment and placebo groups had risk of 10% and 20%, respectively.",
+    "Risk was 10% with treatment and 20% with placebo",
+    undefined,
+  ],
+  [
+    "Relapse occurred in 12 of 48 treated patients and 9 of 40 controls.",
+    "Relapse occurred in 12 of 40 treated patients",
+    "denominator",
+  ],
+  [
+    "Relapse occurred in 12 of 48 treated patients.",
+    "Relapse occurred in 25% of treated patients",
+    undefined,
+  ],
+  [
+    "Relapse occurred in 12 of 48 treated patients.",
+    "Relapse occurred in 30% of treated patients",
+    "number",
+  ],
+  [
+    "The mean score was 4.2 points at 6 weeks.",
+    "At 6 weeks the mean score was 4.2 points",
+    undefined,
+  ],
+  [
+    "The drug improved sleep quality in 60 adults.",
+    "The drug improved sleep quality in children",
+    "subgroup",
+  ],
+  [
+    "The drug improved sleep quality in adults and children.",
+    "The drug improved sleep quality in children",
+    undefined,
+  ],
+])("compares groups, group sizes and people: %s / %s", (text, claim, expected) => {
+  const issues = auditCitations(claim + " [S1].", [{ title: "Study", text }])[0]?.issues;
+  expect(issues).toEqual(expected ? [expected] : []);
+});
+
+it("lists statements that need a citation and leaves out the author's own results", () => {
+  const body =
+    "## Introduction\nSleep loss raises risk of error. Poor sleep is common in 30% [S1]. Risk doubles after 24 hours. [S2]\n## Results\nThe mean score was 4 points.\n## Discussion\nThis reduced errors by 20%.";
+  const found = uncitedClaims(body);
+  expect(found.map((c) => c.text)).toEqual([
+    "Sleep loss raises risk of error.",
+    "This reduced errors by 20%.",
+  ]);
+  for (const { text, offset } of found) expect(body.slice(offset, offset + text.length)).toBe(text);
 });

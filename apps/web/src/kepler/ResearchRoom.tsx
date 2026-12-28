@@ -11,6 +11,7 @@ import ChatMarkdown from "../components/ChatMarkdown";
 import type { StudioSource } from "./manuscriptWorkflow";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { Composer, composerKey, emptyComposer } from "./roomComposer";
+import { useIssueLabels } from "./useIssueLabels";
 import { useCurrentStudy } from "./currentStudy";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -68,19 +69,10 @@ function useParticipant(thread: EnvironmentThreadShell | undefined) {
 }
 function CitationAudit({ prompt, answer }: { prompt: string; answer: string }) {
   const gt = useGT();
+  const labels = useIssueLabels();
   const sources = evidenceAtSend(prompt);
   if (!sources.length) return null;
   const rows = auditCitations(answer, sources);
-  const labels = {
-    unknown: gt`Unknown source`,
-    number: gt`Check numbers`,
-    direction: gt`Check direction or negation`,
-    quote: gt`Quote mismatch`,
-    order: gt`Numbers appear in a different order. Check group assignments.`,
-    causal: gt`Check whether association supports causation.`,
-    population: gt`Check whether the source studied humans.`,
-    weak: gt`Little wording in common`,
-  };
   return (
     <details className="rounded-lg border p-2 text-xs">
       <summary className="cursor-pointer font-medium">

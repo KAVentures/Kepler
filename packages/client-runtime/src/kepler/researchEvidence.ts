@@ -42,7 +42,70 @@ export type CitationIssue =
   | "weak"
   | "order"
   | "causal"
-  | "population";
+  | "population"
+  | "denominator"
+  | "arm"
+  | "subgroup";
+
+const arms = {
+  active: /\b(?:treatment|treated|intervention|active|experimental|vaccinated|exposed)\b/iu,
+  comparator:
+    /\b(?:placebo|controls?|comparator|usual care|standard care|untreated|sham|unvaccinated|unexposed)\b/iu,
+};
+const duration = /\b\d+(?:[.,]\d+)?[\s-]*(?:minutes?|hours?|days?|weeks?|months?|years?)\b/giu;
+/**
+ * Which group each number describes, or null unless every number sits next to exactly one group.
+ * "10% and 20%, respectively" and similar wording is left to the reader instead of guessed.
+ */
+function numbersByArm(text: string) {
+  const found = new Map<string, Set<string>>();
+  const plain = text.replace(duration, " ");
+  if (/\brespectively\b/iu.test(plain)) return null;
+  for (const part of plain.split(
+    /,\s|[;()]|\b(?:and|versus|vs|than|compared (?:with|to)|but|while|whereas)\b/iu,
+  )) {
+    const values = numbers(part);
+    const groups = Object.entries(arms).flatMap(([arm, words]) => (words.test(part) ? [arm] : []));
+    if (!values.length && !groups.length) continue;
+    if (values.length !== 1 || groups.length !== 1) return null;
+    found.set(values[0]!, (found.get(values[0]!) ?? new Set()).add(groups[0]!));
+  }
+  return found.size ? found : null;
+}
+const fractions = (text: string) =>
+  Array.from(text.matchAll(/\b(\d+)\s*(?:\/|(?:out )?of(?: the)?)\s*(\d+)\b/giu), (m) => ({
+    part: Number(m[1]),
+    whole: Number(m[2]),
+  }));
+/** Accepts a percentage the reader can work out from "12 of 40" in the source. */
+const isDerived = (value: string, source: ReturnType<typeof fractions>) => {
+  const percent = /^(\d+(?:\.(\d+))?)%$/u.exec(value);
+  return (
+    percent !== null &&
+    source.some(
+      ({ part, whole }) =>
+        whole > 0 && ((part / whole) * 100).toFixed(percent[2]?.length ?? 0) === percent[1],
+    )
+  );
+};
+const subgroups = [
+  [
+    /\b(?:child(?:ren)?|infants?|adolescents?|p(?:a)?ediatric)\b/iu,
+    /\b(?:adults?|elderly|older people)\b/iu,
+  ],
+  [/\b(?:women|woman|females?)\b/iu, /\b(?:men|man|males?)\b/iu],
+] as const;
+/** The claim names one age group or sex, and the whole source names only the other. */
+const otherSubgroup = (claim: string, source: string) =>
+  subgroups.some(([a, b]) =>
+    [
+      [a, b],
+      [b, a],
+    ].some(
+      ([own, other]) =>
+        own!.test(claim) && !other!.test(claim) && !own!.test(source) && other!.test(source),
+    ),
+  );
 /** Enumerate every recognized citation, including grouped markers outside the wording scan. */
 export function* citationMarkers(answer: string) {
   for (const match of answer.matchAll(/\[(S\d+(?:\s*[,;]\s*S\d+)*)\]/giu)) {
@@ -94,12 +157,31 @@ export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) 
       const values = numbers(passage);
       const reported = numbers(claim);
       const available = new Set(values);
-      if (reported.some((n) => !available.has(n))) issues.push("number");
-      else if (reported.length > 1) {
+      const counts = fractions(passage);
+      const claimedCounts = fractions(claim);
+      const claimedArms = numbersByArm(claim);
+      const sourceArms = numbersByArm(passage);
+      const comparable = claimedArms !== null && sourceArms !== null;
+      if (reported.some((n) => !available.has(n) && !isDerived(n, counts))) issues.push("number");
+      else if (
+        comparable &&
+        [...claimedArms].some(([n, groups]) =>
+          [...groups].some((arm) => sourceArms.has(n) && !sourceArms.get(n)!.has(arm)),
+        )
+      )
+        issues.push("arm");
+      else if (
+        counts.length > 0 &&
+        claimedCounts.some((c) => !counts.some((s) => s.part === c.part && s.whole === c.whole))
+      )
+        issues.push("denominator");
+      // Naming the groups in another order is fine once each number is matched to its group.
+      else if (!comparable && reported.length > 1 && reported.every((n) => available.has(n))) {
         // Ignore unrelated values such as a study duration in the source.
         let matched = 0;
-        for (const value of values) if (reported[matched] === value) matched++;
-        if (matched < reported.length) issues.push("order");
+        const results = numbers(claim.replace(duration, " "));
+        for (const value of values) if (results[matched] === value) matched++;
+        if (matched < results.length) issues.push("order");
       }
       if (
         /\b(?:caus(?:e|es|ed|ing)|led to|resulted in)\b/iu.test(claim) &&
@@ -113,6 +195,7 @@ export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) 
         /\b(?:mice|mouse|rats?|rodents?|zebrafish|rabbits?|in vitro)\b/iu.test(passage)
       )
         issues.push("population");
+      else if (otherSubgroup(claim, source.text)) issues.push("subgroup");
       if (
         negative.test(claim) !== negative.test(passage) ||
         (down.test(claim) && up.test(passage)) ||
@@ -131,4 +214,35 @@ export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) 
     if (rows.length >= 100) return rows;
   }
   return rows;
+}
+
+const states =
+  /\d|\b(?:associat\w*|caus(?:e|es|ed|ing)|correlat\w*|increas\w*|decreas\w*|reduc\w*|improv\w*|lower\w*|higher|risk|significan\w*|effective\w*|evidence|studies)\b/iu;
+/**
+ * Sentences that state a number or an effect without a source marker. Methods and results are the
+ * author's own, and a reference list is not a claim, so those sections are left out.
+ */
+export function uncitedClaims(body: string) {
+  const found: { text: string; offset: number }[] = [];
+  let own = false;
+  let start = 0;
+  for (const line of body.split("\n")) {
+    const heading = /^#{1,6}\s+(.*)$/u.exec(line);
+    if (heading)
+      own = /\b(?:methods?|materials|results?|references|bibliography|acknowledge?ments?)\b/iu.test(
+        heading[1]!,
+      );
+    else if (!own) {
+      let offset = start;
+      // A marker after the full stop still belongs to the sentence before it.
+      for (const part of line.split(/((?<=[.!?][)"”]?)\s+(?!\[S\d))/iu)) {
+        const text = part.trim();
+        if (text.split(/\s+/u).length > 3 && states.test(text) && !/\[S\d+/iu.test(text))
+          found.push({ text, offset: offset + part.indexOf(text) });
+        offset += part.length;
+      }
+    }
+    start += line.length + 1;
+  }
+  return found;
 }

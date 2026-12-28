@@ -1,5 +1,5 @@
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
-import { citationMarkers, sourceId } from "@t3tools/client-runtime/research-room";
+import { citationMarkers, sourceId, uncitedClaims } from "@t3tools/client-runtime/research-room";
 import type { Draft, Study, scan } from "./manuscriptWorkflow";
 
 export type Verdict = "supported" | "unclear" | "contradicted";
@@ -93,6 +93,7 @@ export function evidenceRecord(draft: Draft, rows: Rows, study?: Study | null) {
     missing,
     markerCount: markers.length,
     unscanned: markers.slice(rows.length),
+    uncited: uncitedClaims(draft.body),
     sources: draft.sources.map((s, i) => ({
       citation: sourceId(s, i),
       key: s.id,

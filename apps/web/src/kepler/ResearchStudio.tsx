@@ -1,5 +1,13 @@
 import { EvidencePanel, RevisionNotice } from "./EvidencePanel";
 import { checkItem, checkedFor, evidenceRecord } from "./evidenceRecord";
+import { FindingRow } from "./FindingRow";
+import {
+  locate,
+  parseFindings,
+  reportedFindings,
+  trackedFindings,
+  withoutFindings,
+} from "./findings";
 import { StudyDashboard } from "./StudyDashboard";
 import { TeamPicker } from "./TeamPicker";
 import { Link } from "@tanstack/react-router";
@@ -31,7 +39,6 @@ import { Textarea } from "../components/ui/textarea";
 import { readPaper } from "./researchPapers";
 import {
   analysis,
-  latestFindings,
   approvable,
   checks,
   decide,
@@ -78,10 +85,14 @@ function Report({
   job,
   thread,
   study,
+  current,
   locked,
   update,
+  show,
 }: {
   job: Job;
+  current: string;
+  show: (quote: string) => void;
   locked: boolean;
   thread?: EnvironmentThreadShell | undefined;
   study: Study;
@@ -105,10 +116,16 @@ function Report({
     Open: gt`Still open`,
   };
   const responsePanel = useRef<HTMLDetailsElement>(null);
+  const reasonBox = useRef<HTMLTextAreaElement>(null);
   const [finding, setFinding] = useState("");
-  const findings = latestFindings(study, job.id);
+  const [findingId, setFindingId] = useState<string>();
+  const findings = trackedFindings(study, job.id);
+  const reported = reportedFindings(study.rounds);
+  const jobs = study.rounds.flatMap((r) => r.jobs);
+  const listed = job.answer ? parseFindings(job.answer, job.id, 1) : null;
   const resolution = {
     ...(finding.trim() ? { finding: finding.trim() } : {}),
+    ...(findingId ? { findingId } : {}),
     review: job.id,
     source,
     quote,
@@ -142,7 +159,7 @@ function Report({
       )}
       <div className="max-h-96 overflow-auto pr-1">
         <ChatMarkdown
-          text={job.answer ?? reply?.text ?? ""}
+          text={withoutFindings(job.answer ?? reply?.text ?? "")}
           cwd={undefined}
           isStreaming={!job.answer && Boolean(reply?.streaming)}
           className="text-sm"
@@ -174,33 +191,50 @@ function Report({
           <T>Record completed report</T>
         </Button>
       )}
+      {listed && listed.length > 0 && (
+        <p className={note}>
+          <T>
+            The reviewer listed these criticisms and set their severity. Decide each one yourself.
+            Agreement between reviewers is not evidence.
+          </T>
+        </p>
+      )}
+      {job.answer && listed === null && job.answer.includes("kepler-findings") && (
+        <p role="status">
+          <T>
+            Kepler could not read this reviewer’s list of criticisms. Read the report and name them
+            below.
+          </T>
+        </p>
+      )}
       {findings.length > 0 && (
-        <div className="space-y-1">
-          {findings.map((d) => (
-            <div
-              key={d.finding ?? ""}
-              className="flex items-center justify-between gap-2 rounded-lg border p-2 text-sm"
-            >
-              <span className="min-w-0 break-words">
-                <strong>{d.finding || gt`Whole report`}</strong> · {labels[d.action] ?? d.action}
-              </span>
-              {!locked && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={Boolean(reason.trim() || quote.trim())}
-                  onClick={() => {
-                    if (responsePanel.current) responsePanel.current.open = true;
-                    setFinding(d.finding ?? "");
-                    setReason("");
-                    setQuote("");
-                    setSource("");
-                  }}
-                >
-                  <T>Update status</T>
-                </Button>
-              )}
-            </div>
+        <div className="space-y-2">
+          {findings.map((f) => (
+            <FindingRow
+              key={f.key}
+              finding={f}
+              all={reported}
+              jobs={jobs}
+              reviewed={study.draft.body}
+              current={current}
+              status={
+                f.decision ? (labels[f.decision.action] ?? f.decision.action) : gt`No response yet`
+              }
+              show={show}
+              respond={
+                locked || reason.trim() || quote.trim()
+                  ? undefined
+                  : () => {
+                      if (responsePanel.current) responsePanel.current.open = true;
+                      setFinding(f.title);
+                      setFindingId(f.id);
+                      setReason("");
+                      setQuote("");
+                      setSource("");
+                      requestAnimationFrame(() => reasonBox.current?.focus());
+                    }
+              }
+            />
           ))}
         </div>
       )}
@@ -213,7 +247,7 @@ function Report({
           .map((d) => (
             <p key={d.at} className="rounded-lg bg-muted p-2 text-sm break-words">
               <strong>
-                {d.finding} {labels[d.action] ?? d.action}
+                {d.findingId} {d.finding} {labels[d.action] ?? d.action}
               </strong>{" "}
               · {d.reason}
               {d.quote && <q className="block text-xs text-muted-foreground">{d.quote}</q>}
@@ -231,13 +265,32 @@ function Report({
               open item blocks sign-off.
             </T>
           </p>
-          <Input
-            aria-label={gt`Finding`}
-            placeholder={gt`Finding, e.g. Missing control group`}
-            value={finding}
-            onChange={(e) => setFinding(e.target.value)}
-          />
+          {findingId ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-2 text-sm">
+              <span className="min-w-0 break-words">
+                {findingId} · {finding}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setFindingId(undefined);
+                  setFinding("");
+                }}
+              >
+                <T>Respond to something else</T>
+              </Button>
+            </div>
+          ) : (
+            <Input
+              aria-label={gt`Finding`}
+              placeholder={gt`Finding, e.g. Missing control group`}
+              value={finding}
+              onChange={(e) => setFinding(e.target.value)}
+            />
+          )}
           <Textarea
+            ref={reasonBox}
             aria-label={gt`Your response`}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -284,6 +337,7 @@ function Report({
                   if (!next) return;
                   update(next);
                   setFinding("");
+                  setFindingId(undefined);
                   setReason("");
                   setQuote("");
                 }}
@@ -475,6 +529,20 @@ export function ResearchStudio({
       element?.scrollIntoView({ block: "start" });
     });
   }
+  function show(quote: string) {
+    const range = locate(draft.body, quote);
+    if (!range) return;
+    setStep("draft");
+    requestAnimationFrame(() => {
+      const editor = document.getElementById("kepler-manuscript");
+      if (!(editor instanceof HTMLTextAreaElement)) return;
+      // Browsers scroll a text box to its caret only while it takes focus.
+      editor.setSelectionRange(range[0], range[0]);
+      editor.blur();
+      editor.focus();
+      editor.setSelectionRange(...range);
+    });
+  }
   const summary = analysis(draft.artifact);
   const attachable = sources.filter((s) => !draft.sources.some((item) => item.id === s.id));
   const record = evidenceRecord(draft, rows, study);
@@ -574,6 +642,7 @@ export function ResearchStudio({
               />
               <Textarea
                 className="min-h-96"
+                id="kepler-manuscript"
                 aria-label={gt`Manuscript text`}
                 value={draft.body}
                 onChange={(e) => edit({ body: e.target.value })}
@@ -721,7 +790,13 @@ export function ResearchStudio({
                   </table>
                 )}
               </details>
-              <EvidencePanel record={record} study={study} locked={approved} update={update} />
+              <EvidencePanel
+                record={record}
+                study={study}
+                locked={approved}
+                update={update}
+                show={show}
+              />
             </div>
             <div className="min-w-0 space-y-4">
               <div className={box}>
@@ -863,6 +938,8 @@ export function ResearchStudio({
               {study.rounds.flatMap((r) =>
                 r.jobs.map((j) => (
                   <Report
+                    current={draft.body}
+                    show={show}
                     key={j.id}
                     job={j}
                     thread={threads.find((t) => t.id === j.id)}

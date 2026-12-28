@@ -2,6 +2,8 @@ import { expect, it } from "vite-plus/test";
 import { assess, checkedFor, checkItem, evidenceRecord, inputChanges } from "./evidenceRecord";
 import {
   approvable,
+  decide,
+  plan,
   emptyDraft,
   makeArchive,
   reviewChecks,
@@ -9,6 +11,7 @@ import {
   type Study,
   type Draft,
 } from "./manuscriptWorkflow";
+import { locate, parseFindings, reportedFindings, samePassage, trackedFindings } from "./findings";
 import { reviewFile } from "./studyData";
 
 const draft: Draft = {
@@ -112,4 +115,97 @@ it("keeps an assessment trail, blocks unresolved findings, and never carries ver
   });
   expect(await zip.file("SHA256SUMS")!.async("text")).toContain("evidence-record.json");
   expect(await zip.file("history.json")!.async("text")).toContain("Wrong column");
+});
+
+const report = (items: unknown) =>
+  "The design is weak.\n\n```kepler-findings\n" + JSON.stringify(items) + "\n```\n";
+const job = (id: string, role: string, answer: string) => ({
+  key: id,
+  label: id,
+  role,
+  id,
+  answer,
+});
+it("keeps each reported criticism under its own ID until a person settles it", () => {
+  const reviewed: Study = {
+    ...study,
+    decisions: [],
+    rounds: [
+      {
+        at: "t",
+        stage: "review",
+        jobs: [
+          job(
+            "a",
+            "Methods",
+            report([
+              { title: "No control group", severity: "critical", quote: "The mean was 4" },
+              { title: "Small sample" },
+            ]),
+          ),
+          job(
+            "b",
+            "Statistics",
+            report([
+              {
+                title: "No spread given",
+                severity: "minor",
+                quote: "mean was 4 [S8]",
+                disputes: ["R1.1"],
+              },
+            ]),
+          ),
+        ],
+      },
+    ],
+  };
+  const all = reportedFindings(reviewed.rounds);
+  expect(all.map((f) => [f.id, f.severity])).toEqual([
+    ["R1.1", "critical"],
+    ["R1.2", "major"],
+    ["R2.1", "minor"],
+  ]);
+  expect(samePassage(all[0]!, all, draft.body).map((f) => f.id)).toEqual(["R2.1"]);
+  const answer = (s: Study, id: string, review: string, action: string) =>
+    decide(s, {
+      review,
+      findingId: id,
+      finding: "Any wording",
+      action,
+      reason: "Checked",
+      at: "t",
+      quote: "",
+      source: "",
+    })!;
+  const partly = complete(
+    answer(answer(reviewed, "R1.1", "a", "Resolved"), "R2.1", "b", "Declined"),
+  );
+  expect(trackedFindings(partly, "a").map((f) => f.decision?.action)).toEqual([
+    "Resolved",
+    undefined,
+  ]);
+  expect(approvable(partly, draft)).toBe(false);
+  expect(approvable(complete(answer(partly, "R1.2", "a", "Resolved")), draft)).toBe(true);
+  const next = plan(
+    "Audit my study",
+    draft,
+    [{ key: "a", label: "A" } as never],
+    "synthesis",
+    reviewed.rounds,
+  )[0]!;
+  expect(next.prompt).toContain("R2.1");
+  expect(next.prompt).not.toContain("```kepler-findings");
+});
+it("refuses a list it cannot show in full and finds quotes that a model retyped", () => {
+  expect(parseFindings("No list", "a", 1)).toBeNull();
+  expect(parseFindings("```kepler-findings\n[{]\n```", "a", 1)).toBeNull();
+  expect(parseFindings(report([{ title: "Kept" }, { severity: "major" }]), "a", 1)).toBeNull();
+  expect(
+    parseFindings(report(Array.from({ length: 201 }, () => ({ title: "x" }))), "a", 1),
+  ).toBeNull();
+  expect(parseFindings(report([]), "a", 1)).toEqual([]);
+  expect(
+    locate("It\u2019s a \u201cbig\u201d\nrisk (p < .05).", 'It\'s a "big" risk (p < .05)'),
+  ).toEqual([0, 27]);
+  expect(locate("Nothing here", "missing text")).toBeNull();
 });

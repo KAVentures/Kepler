@@ -2,7 +2,14 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 
 import { sourceId } from "./researchEvidence.ts";
 
-export { auditCitations, citationMarkers, evidenceAtSend, sourceId } from "./researchEvidence.ts";
+export {
+  auditCitations,
+  citationMarkers,
+  evidenceAtSend,
+  sourceId,
+  uncitedClaims,
+  type CitationIssue,
+} from "./researchEvidence.ts";
 
 export type RoomExcerpt = {
   readonly title: string;

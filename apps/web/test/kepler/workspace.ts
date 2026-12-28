@@ -146,6 +146,53 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText(/assessments belong to other revisions/)).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Assess this claim" })).toBeVisible();
   });
+  it("lists a reviewer's criticisms, shows the passage and records a response to one of them", async () => {
+    using _environment = installFakeEnvironment([]);
+    const draft = { ...emptyDraft, body: "Opening text. The mean was 4 in both groups." };
+    const entry = { id: "audit", at: "2026-01-01T00:00:00Z", task: "Audit my study" };
+    const answer =
+      "Two problems.\n\n```kepler-findings\n" +
+      JSON.stringify([
+        { title: "No spread given", severity: "major", quote: "The mean was 4" },
+        { title: "Invented quote", severity: "minor", quote: "The median was 9" },
+      ]) +
+      "\n```";
+    const job = { id: "audit", label: "Reviewer", key: "test", role: "Methods", answer };
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(draft),
+      "Kepler/data/reviews.json": JSON.stringify({ items: [entry] }),
+      "Kepler/data/reviews/audit.json": JSON.stringify({
+        ...entry,
+        draft,
+        checked: [],
+        decisions: [],
+        rounds: [{ at: entry.at, stage: "review", jobs: [job] }],
+      }),
+    });
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByRole("button", { name: /Methods · R1\.1 No spread given/ }).click();
+    await expect
+      .element(page.getByText(/This quote is not in the reviewed manuscript/))
+      .toBeVisible();
+    await page.getByRole("button", { name: "Respond", exact: true }).first().click();
+    await page.getByLabelText("Your response").fill("Added the standard deviation.");
+    await page.getByRole("button", { name: "Fixed", exact: true }).click();
+    await vi.waitFor(() =>
+      expect(folder.json("reviews/audit.json").decisions[0]).toMatchObject({
+        findingId: "R1.1",
+        finding: "No spread given",
+        action: "Resolved",
+      }),
+    );
+    await page.getByRole("button", { name: "Show in draft" }).click();
+    const editor = page.getByLabelText("Manuscript text");
+    await expect.element(editor).toHaveFocus();
+    const box = editor.element() as HTMLTextAreaElement;
+    await vi.waitFor(() =>
+      expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe("The mean was 4"),
+    );
+  });
   it("resumes saved findings without contacting a reviewer", async () => {
     using _environment = installFakeEnvironment([]);
     const draft = { ...emptyDraft, body: "Results [S1]." };
@@ -354,7 +401,7 @@ export function registerResearchWorkspaceTests() {
     await page.getByRole("button", { name: /A · Readmission/ }).click();
     await expect.element(page.getByText(/A swaps the groups/)).toBeVisible();
     await page.getByText(/Citation review/).click();
-    await expect.element(page.getByText(/Numbers appear in a different order/)).toBeVisible();
+    await expect.element(page.getByText(/Check which group this number/)).toBeVisible();
     await page.getByRole("button", { name: /B · Readmission/ }).click();
     await expect.element(page.getByText(/Correct. B matches/)).toBeVisible();
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
