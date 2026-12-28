@@ -886,7 +886,7 @@ export function ResearchRoom() {
           </h1>
         </div>
         <div className="flex w-full items-center gap-2 sm:w-96">
-          <span className="text-sm text-muted-foreground">
+          <span className="shrink-0 text-sm text-muted-foreground">
             <T>Study</T>
           </span>
           <select

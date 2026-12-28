@@ -52,7 +52,7 @@ export function ReferenceExchangePanel({
       setPreview(await readFile(file, shelf));
     } catch {
       setMessage(
-        gt`Could not read the file. Use a complete RIS, literal BibTeX or CSL JSON export with 1–1,000 records, up to 5 MB.`,
+        gt`Could not read the file. Use a complete RIS, BibTeX or CSL JSON export with 1–1,000 records, up to 5 MB.`,
       );
     }
     setBusy(false);
@@ -79,8 +79,8 @@ export function ReferenceExchangePanel({
       <p className="text-xs leading-relaxed text-muted-foreground">
         <T>
           Export a collection from Zotero or another reference manager as CSL JSON, RIS or BibTeX.
-          Kepler reads basic metadata and abstracts locally. Attachments, annotations and BibTeX
-          macros are excluded.
+          Kepler reads basic metadata and abstracts locally. Attachments and annotations are
+          excluded.
         </T>
       </p>
       <fieldset disabled={busy}>

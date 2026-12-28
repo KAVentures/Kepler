@@ -605,7 +605,7 @@ export function ResearchStudio({
               !draft.sources.some((item) => item.text.trim())
             ? gt`Attach a passage or abstract in Draft. A citation alone has no text to check.`
             : task === "Reproduce my analysis" && !draft.artifact.trim()
-              ? gt`In Draft, open Analysis input and add a CSV or analysis file.`
+              ? gt`In Draft, open Analysis data and add a CSV or script.`
               : task === "Respond to reviewers" && !draft.notes.trim()
                 ? gt`Paste the reviewer comments into the notes field in Draft.`
                 : jobs.some((j) => j.prompt.length > maxRoomCharacters)
@@ -808,8 +808,8 @@ export function ResearchStudio({
                 </div>
                 <p className={note}>
                   <T>
-                    Kepler summarises simple CSV files. Scripts are shown to reviewers as text and
-                    never run here.
+                    Kepler summarizes simple CSV files. Reviewers read scripts as text. To run one,
+                    use the locked space in Review.
                   </T>
                 </p>
                 {summary && (

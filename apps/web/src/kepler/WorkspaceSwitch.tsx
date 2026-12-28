@@ -11,7 +11,7 @@ export function WorkspaceSwitch({ onSelect }: { onSelect: () => void }) {
   const gt = useGT();
   useStudyFollowsChat();
   const style =
-    "flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium whitespace-nowrap hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary";
+    "flex items-center min-w-0 justify-center gap-1 rounded-md px-1.5 py-1.5 text-xs font-medium whitespace-nowrap hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary";
   return (
     <div className="flex items-center gap-1 rounded-lg border p-1">
       <Link
@@ -25,15 +25,17 @@ export function WorkspaceSwitch({ onSelect }: { onSelect: () => void }) {
         }}
         data-mode={!t3 ? "research" : "code"}
       >
-        <OrbitIcon size={16} />
-        <T>Research room</T>
+        <OrbitIcon size={16} className="shrink-0" />
+        <span className="truncate">
+          <T>Research room</T>
+        </span>
       </Link>
       <Tooltip>
         <TooltipTrigger
           render={
             <button
               type="button"
-              className={style + " px-1.5"}
+              className={style + " shrink-0"}
               aria-label={gt`Keep Research room and Chat linked`}
               aria-pressed={linked}
               onClick={() => setLinked(!linked)}
@@ -50,14 +52,14 @@ export function WorkspaceSwitch({ onSelect }: { onSelect: () => void }) {
       </Tooltip>
       <button
         type="button"
-        className={style}
+        className={style + " shrink-0"}
         aria-pressed={t3}
         onClick={() => {
           setT3(true);
           onSelect();
         }}
       >
-        <MessageCircleIcon size={16} />
+        <MessageCircleIcon size={16} className="shrink-0" />
         <T>Chat</T>
       </button>
     </div>
