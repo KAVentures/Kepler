@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
+import { AccountSetup } from "./AccountSetup";
 import { Button } from "../components/ui/button";
 import type { Destination } from "./manuscriptWorkflow";
 
@@ -20,6 +21,12 @@ export function TeamPicker({
     (c, i) => choices.findIndex((x) => x.provider.driver === c.provider.driver) === i,
   );
   const firstPair = available.slice(0, 2);
+  const only =
+    available.length === 1
+      ? (choices.find((c) =>
+          c.provider.models.some((m) => m.isDefault && m.slug === c.modelSelection.model),
+        ) ?? available[0])
+      : undefined;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -28,7 +35,7 @@ export function TeamPicker({
         </span>
         <span className="flex gap-3 text-xs underline-offset-4">
           <Link to="/settings/providers" className="underline">
-            {choices.length ? gt`Manage accounts` : gt`Connect an AI account`}
+            <T>Manage accounts</T>
           </Link>
           <Link to="/settings/tools" className="underline">
             <T>Connectors</T>
@@ -36,13 +43,8 @@ export function TeamPicker({
         </span>
       </div>
       {!choices.length ? (
-        <div className="space-y-3 rounded-lg bg-muted/60 p-4">
-          <p className="text-sm">
-            <T>
-              In Providers, choose an assistant such as Codex or Claude Code and sign in with a
-              supported account. Return here to choose a model.
-            </T>
-          </p>
+        <div className="space-y-3">
+          <AccountSetup />
           <p className="text-xs text-muted-foreground">
             <T>You can still search papers, check quotes and write in the studio.</T>
           </p>
@@ -67,6 +69,15 @@ export function TeamPicker({
               </option>
             ))}
           </select>
+          {!picks.length && only && (
+            <Button
+              variant="outline"
+              className="h-auto max-w-full whitespace-normal text-left"
+              onClick={() => change([only.key])}
+            >
+              {gt`Use ${{ model: only.label }}`}
+            </Button>
+          )}
           {!picks.length && firstPair.length === 2 && (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" onClick={() => change(firstPair.map((c) => c.key))}>

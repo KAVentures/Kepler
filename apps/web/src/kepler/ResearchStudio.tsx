@@ -330,7 +330,11 @@ export function ResearchStudio({
   const [outline, setOutline] = useState("");
   const [step, setStep] = useState<"draft" | "review" | "export">("draft");
   const [selected, setSelected] = useState<string[]>([]);
-  const [task, setTask] = useState<Task>("Review swarm");
+  const [chosenTask, setTask] = useState<Task>();
+  // A swarm needs two providers, so one subscription starts on a review it can run.
+  const task =
+    chosenTask ??
+    (new Set(choices.map((c) => c.provider.driver)).size === 1 ? "Audit my study" : "Review swarm");
   const [stage, setStage] = useState<Stage>("review");
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);

@@ -4,14 +4,14 @@ import { TeamPicker } from "./TeamPicker";
 import { ResearchStudio } from "./ResearchStudio";
 import { SourceShelf } from "./SourceShelf";
 import { FileButton, StudyStatus } from "./StudyStatus";
-import { RoomFile, useRoomFiles } from "./roomFiles";
+import { useRoomFiles } from "./roomFiles";
 import { discussionFile, shelfFile } from "./studyData";
 import { useStudyFile } from "./studyFiles";
 import ChatMarkdown from "../components/ChatMarkdown";
 import type { StudioSource } from "./manuscriptWorkflow";
 import { useLocalStorage } from "../hooks/useLocalStorage";
+import { Composer, composerKey, emptyComposer } from "./roomComposer";
 import { useCurrentStudy } from "./currentStudy";
-import * as Schema from "effect/Schema";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -52,21 +52,6 @@ const card = "min-w-0 rounded-xl border bg-background p-3 space-y-2";
 const subtle = "text-xs leading-relaxed text-muted-foreground";
 
 type Source = StudioSource;
-const Composer = Schema.Struct({
-  area: Schema.Literals(["chat", "sources", "studio"]),
-  phase: Schema.Literals(["group", "ask", "verify", "critique", "synthesis"]),
-  question: Schema.String,
-  picks: Schema.NullOr(Schema.Array(Schema.String)),
-  included: Schema.Array(Schema.String),
-  files: Schema.optionalKey(Schema.Array(RoomFile)),
-});
-const emptyComposer: typeof Composer.Type = {
-  area: "chat",
-  phase: "group",
-  question: "",
-  picks: null,
-  included: [],
-};
 function useParticipant(thread: EnvironmentThreadShell | undefined) {
   const providers = useAtomValue(primaryServerProvidersAtom);
   const projection = useThreadProjection(
@@ -278,11 +263,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
     .sort((a, b) => (b.latestUserMessageAt ?? "").localeCompare(a.latestUserMessageAt ?? ""));
   const settle = useAtomCommand(threadEnvironment.settle, { reportFailure: false });
   // Kept on this device, so an unsent question survives opening a chat or reloading the page.
-  const [composer, setComposer] = useLocalStorage(
-    "kepler:composer:" + project.environmentId + ":" + project.id,
-    emptyComposer,
-    Composer,
-  );
+  const [composer, setComposer] = useLocalStorage(composerKey(project), emptyComposer, Composer);
   const { area, phase, question, included } = composer;
   const patch = (next: Partial<typeof Composer.Type>) =>
     setComposer((previous) => ({ ...previous, ...next }));

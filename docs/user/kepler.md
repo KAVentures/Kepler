@@ -4,7 +4,7 @@ How to use the Research room. For installation and common questions, start with 
 
 ## First visit
 
-Use **Start with papers and notes** to work before connecting AI. Choose **Open research room** when available or select a dedicated study folder. In **Sources**, you can search by topic, look up an identifier, index a local PDF or save a passage with its page number. Only checked passages join the next chat. In the studio, attach sources to the manuscript separately.
+Use **Start with papers and notes** to work before connecting AI. Then say what you are starting with: a question, papers, or data or a draft. You can also select a dedicated study folder. In **Sources**, you can search by topic, look up an identifier, index a local PDF or save a passage with its page number. Only checked passages join the next chat. In the studio, attach sources to the manuscript separately.
 
 ## Switch workspaces
 
@@ -12,7 +12,9 @@ Choose **T3 Code** in the sidebar for the standard chat composer, Git controls, 
 
 ## Connect existing accounts
 
-Open **Settings → Providers**. Use the host’s existing provider sign-in flows. For [Codex](providers-codex.md), select sign-in with an eligible ChatGPT account. For [Claude Code](providers-claude.md), choose Claude subscription when offered. Check the active account and how usage will be charged before sending. API credentials and provider console billing are separate choices. Kepler does not pool subscriptions, bypass quotas, or turn arbitrary consumer chat plans into API access.
+One account is enough. In **Ask AI**, choose **Set up** next to the account you already have: ChatGPT (Codex), a paid Claude plan (Claude Code) or Google (Antigravity). Setup installs the assistant if it is missing, then opens its own sign-in. If a step fails or you cancel it, choose **Set up** again. Your study stays as it was.
+
+To manage accounts later, open **Settings → Providers**. For [Codex](providers-codex.md), select sign-in with an eligible ChatGPT account. For [Claude Code](providers-claude.md), choose Claude subscription when offered. Check the active account and how usage will be charged before sending. API credentials and provider console billing are separate choices. Kepler does not pool subscriptions, bypass quotas, or turn arbitrary consumer chat plans into API access.
 
 ## Work with a team
 

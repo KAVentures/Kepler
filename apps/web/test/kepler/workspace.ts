@@ -349,7 +349,7 @@ export function registerResearchWorkspaceTests() {
     using _folder = installStudyFolder();
     await page.viewport(390, 844);
     await using _app = await openApp("/");
-    await expect.element(page.getByRole("link", { name: "Connect an AI account" })).toBeVisible();
+    await expect.element(page.getByText(/One account is enough/)).toBeVisible();
     await page.getByText("Try an example study without an account").click();
     await page.getByRole("button", { name: /A · Readmission/ }).click();
     await expect.element(page.getByText(/A swaps the groups/)).toBeVisible();
@@ -371,6 +371,27 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText(/Choose a reviewer to see/)).toBeVisible();
     await page.getByRole("button", { name: /1 · Draft/ }).click();
     await expect.element(page.getByLabelText("Manuscript text")).toHaveValue("An unfinished paper");
+  });
+  it("opens guided setup for the account a researcher already has", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [{ ...CODEX_PROVIDER, auth: { status: "unauthenticated" } }],
+    });
+    using _folder = installStudyFolder();
+    await using _app = await openApp("/");
+    await expect.element(page.getByText("I use ChatGPT")).toBeVisible();
+    await expect
+      .element(page.getByText("Set up", { exact: true }))
+      .toHaveAttribute("href", expect.stringContaining("/welcome?setup=codex"));
+  });
+  it("offers the only connected model in one click and starts on a one-reviewer task", async () => {
+    using _environment = installFakeEnvironment([], { providers: [CODEX_PROVIDER] });
+    using _folder = installStudyFolder();
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /^Use .*GPT-5\.4/ }).click();
+    await expect.element(page.getByText("Who should answer? · 1/4")).toBeVisible();
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByRole("button", { name: /2 · Review/ }).click();
+    await expect.element(page.getByLabelText("Review type")).toHaveValue("Audit my study");
   });
   it("moves a study out of the browser once, with one permanent number per source", async () => {
     using _environment = installFakeEnvironment([], { providers: [] });

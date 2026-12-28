@@ -1,5 +1,6 @@
 import { T } from "gt-react";
 import { OrbitIcon } from "lucide-react";
+import { BillingNote } from "./AccountSetup";
 import { Button } from "../components/ui/button";
 
 export function ResearchIntro({ open, disabled }: { open: () => void; disabled: boolean }) {
@@ -11,10 +12,12 @@ export function ResearchIntro({ open, disabled }: { open: () => void; disabled: 
       </h2>
       <p className="text-sm leading-relaxed text-muted-foreground">
         <T>
-          Connect an assistant below to ask questions. Connect two providers to compare independent
-          reviews. You can also start with a paper and add AI later.
+          Set up the assistant below that matches an account you already have: Codex for ChatGPT,
+          Claude for a paid Claude plan, or Antigravity for Google. Add a second one later to
+          compare independent answers. You can also start with a paper and add AI later.
         </T>
       </p>
+      <BillingNote />
       <Button variant="outline" onClick={open} disabled={disabled}>
         <T>Start with papers and notes</T>
       </Button>

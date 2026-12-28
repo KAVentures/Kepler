@@ -8,6 +8,8 @@ import { usePrimaryEnvironmentId } from "../state/environments";
 import { isElectron } from "../env";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { SidebarInset } from "../components/ui/sidebar";
+import type { Area } from "./ResearchNavigation";
+import { openArea } from "./roomComposer";
 import { Button } from "../components/ui/button";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { NoProjectsHero } from "../components/NoProjectsHero";
@@ -18,6 +20,20 @@ export function Welcome() {
   const { scratchEnvironmentId, openScratchProject } = useScratchProject();
   const [waiting, setWaiting] = useState(false);
   if (!primary) return <NoProjectsHero />;
+  const goals = [
+    { area: "chat", title: gt`A question`, hint: gt`Ask one or more AI assistants` },
+    { area: "sources", title: gt`Papers`, hint: gt`Search, import or open PDFs. No AI needed.` },
+    {
+      area: "studio",
+      title: gt`Data or a draft`,
+      hint: gt`Write, check citations and prepare a review. No AI needed.`,
+    },
+  ] as const;
+  async function start(area: Area) {
+    setWaiting(true);
+    const study = await openScratchProject(primary!).finally(() => setWaiting(false));
+    if (study) openArea(study, area);
+  }
   return (
     <SidebarInset
       {...workspaceAreaProps("home", 1, gt`Home`)}
@@ -41,16 +57,25 @@ export function Welcome() {
         </p>
         <div className="space-y-3 rounded-2xl border bg-card p-5">
           {scratchEnvironmentId(primary) === primary && (
-            <Button
-              disabled={waiting}
-              onClick={async () => {
-                setWaiting(true);
-                await openScratchProject(primary).finally(() => setWaiting(false));
-              }}
-            >
-              {waiting ? gt`Opening…` : gt`Open research room`}
-              <ArrowRightIcon />
-            </Button>
+            <fieldset disabled={waiting} className="space-y-2">
+              <legend className="mb-2 font-medium">
+                <T>What are you starting with?</T>
+              </legend>
+              {goals.map(({ area, title, hint }) => (
+                <button
+                  key={area}
+                  type="button"
+                  className="flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left hover:bg-muted disabled:opacity-60"
+                  onClick={() => void start(area)}
+                >
+                  <span>
+                    <span className="block text-sm font-medium">{title}</span>
+                    <span className="block text-xs text-muted-foreground">{hint}</span>
+                  </span>
+                  <ArrowRightIcon className="size-4 shrink-0" />
+                </button>
+              ))}
+            </fieldset>
           )}
           <Button
             variant="outline"
@@ -67,7 +92,7 @@ export function Welcome() {
             </T>
           </p>
         </div>
-        <Link className="text-sm underline underline-offset-4" to="/settings/providers">
+        <Link className="text-sm underline underline-offset-4" to="/welcome">
           <T>Connect an AI account</T>
         </Link>
       </section>
