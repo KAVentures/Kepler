@@ -396,6 +396,20 @@ export function registerResearchWorkspaceTests() {
       await expect
         .element(page.getByRole("row", { name: new RegExp("^" + box + " " + total + "$") }))
         .toBeVisible();
+    const diagram = page.getByRole("img", { name: /PRISMA flow diagram/ }).element();
+    const svg = decodeURIComponent((diagram as HTMLImageElement).src);
+    expect(svg).toContain("Records identified (n = 3)");
+    expect(svg).toContain("Reports included (n = 1)");
+    expect(svg).not.toContain("DRAFT");
+    expect((diagram as HTMLImageElement).naturalWidth).toBeGreaterThan(600);
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    await button("Download the diagram (PNG)").click();
+    await vi.waitFor(() =>
+      expect(saved.mock.contexts.map((link) => (link as HTMLAnchorElement).download)).toEqual([
+        "Kepler-prisma-flow.png",
+      ]),
+    );
+    saved.mockRestore();
     await button("Add included papers to Sources · 1").click();
     await vi.waitFor(() =>
       expect(folder.json("sources.json").items).toMatchObject([

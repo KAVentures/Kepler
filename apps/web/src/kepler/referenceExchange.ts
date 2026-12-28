@@ -454,8 +454,10 @@ export function asBib(records: readonly Citation[]) {
   );
 }
 
-export function downloadText(name: string, contents: string) {
-  const url = URL.createObjectURL(new Blob([contents], { type: "text/plain;charset=utf-8" }));
+export const downloadText = (name: string, contents: string) =>
+  downloadBlob(name, new Blob([contents], { type: "text/plain;charset=utf-8" }));
+export function downloadBlob(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;

@@ -1,16 +1,36 @@
 import { useState } from "react";
 import { T, useGT } from "gt-react";
 import {
+  flowDiagram,
   includedRecords,
   type Ballot,
   type ScreeningFlow,
 } from "@t3tools/client-runtime/research-room";
 import { Button } from "../components/ui/button";
 import { newMessageId } from "../lib/utils";
-import { appendReferences, asRis, downloadText, possibleDuplicates } from "./referenceExchange";
+import {
+  appendReferences,
+  asRis,
+  downloadBlob,
+  downloadText,
+  possibleDuplicates,
+} from "./referenceExchange";
 import { decisionsCsv, flowCsv, type Paper, type Screening } from "./screeningData";
 import type { Shelf } from "./studyData";
 import { maxFileBytes } from "./studyFiles";
+
+const svgFile = (svg: string) => new Blob([svg], { type: "image/svg+xml" });
+/** Word shows a PNG everywhere, while some older versions cannot open an SVG. */
+async function pngFile(svg: string) {
+  const image = new Image();
+  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth * 3;
+  canvas.height = image.naturalHeight * 3;
+  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+}
 
 export function ScreeningFlowPanel({
   plan,
@@ -46,6 +66,49 @@ export function ScreeningFlowPanel({
     ),
     [gt`Reports included`, counts.included],
   ] as const;
+  const n = (label: string, count: number) => `${label} (n = ${count})`;
+  const diagram = flowDiagram(
+    [
+      {
+        title: gt`Identification`,
+        steps: [
+          {
+            main: [
+              n(boxes[0][0], counts.identified),
+              ...plan.searches.map((search) =>
+                n(search.source, papers.filter((paper) => paper.search === search.id).length),
+              ),
+            ],
+            side: [n(boxes[1][0], counts.duplicates)],
+          },
+        ],
+      },
+      {
+        title: gt`Screening`,
+        steps: [
+          { main: [n(boxes[2][0], counts.screened)], side: [n(boxes[3][0], counts.excluded)] },
+          { main: [n(boxes[4][0], counts.sought)], side: [n(boxes[5][0], counts.missing)] },
+          {
+            main: [n(boxes[6][0], counts.assessed)],
+            side: [
+              n(
+                gt`Reports excluded`,
+                counts.reasons.reduce((sum, { total }) => sum + total, 0),
+              ),
+              ...counts.reasons.map(({ reason, total }) => n(reason, total)),
+            ],
+          },
+        ],
+      },
+      { title: gt`Included`, steps: [{ main: [n(gt`Reports included`, counts.included)] }] },
+    ],
+    flow.complete ? "" : gt`DRAFT · Screening is not finished, so these numbers will still change.`,
+  );
+  async function downloadPng() {
+    const png = await pngFile(diagram).catch(() => null);
+    if (png) downloadBlob("Kepler-prisma-flow.png", png);
+    else setMessage(gt`Could not make the picture. Download the SVG instead.`);
+  }
   function addToSources() {
     const next = appendReferences(shelf, fresh, newMessageId);
     if (new TextEncoder().encode(JSON.stringify(next, null, 2) + "\n").length > maxFileBytes) {
@@ -69,6 +132,26 @@ export function ScreeningFlowPanel({
           <T>Waiting for decisions</T> · {flow.waiting.title + flow.waiting.full} ·{" "}
           <T>Disagreements</T> · {flow.conflicts.title + flow.conflicts.full}
         </p>
+      )}
+      {papers.length > 0 && (
+        <figure className="space-y-2">
+          <img
+            className="w-full max-w-2xl rounded-lg border"
+            alt={gt`PRISMA flow diagram. The table below has the same numbers.`}
+            src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(diagram)}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => void downloadPng()}>
+              <T>Download the diagram (PNG)</T>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => downloadBlob("Kepler-prisma-flow.svg", svgFile(diagram))}
+            >
+              <T>Download the diagram (SVG)</T>
+            </Button>
+          </div>
+        </figure>
       )}
       <table className="w-full text-sm">
         <tbody>
