@@ -5,7 +5,7 @@ import type { Area } from "./ResearchNavigation";
 import { RoomFile } from "./roomFiles";
 
 export const Composer = Schema.Struct({
-  area: Schema.Literals(["chat", "sources", "studio"]),
+  area: Schema.Literals(["chat", "sources", "studio", "screening"]),
   phase: Schema.Literals(["group", "ask", "verify", "critique", "synthesis"]),
   question: Schema.String,
   picks: Schema.NullOr(Schema.Array(Schema.String)),

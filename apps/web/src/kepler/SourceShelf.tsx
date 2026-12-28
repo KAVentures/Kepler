@@ -126,6 +126,9 @@ export function SourceShelf({
         <Button variant="outline" onClick={() => go("studio")}>
           <T>Go to manuscript</T>
         </Button>
+        <Button variant="outline" onClick={() => go("screening")}>
+          <T>Screen papers for a systematic review</T>
+        </Button>
       </div>
     </div>
   );

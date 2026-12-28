@@ -1,3 +1,12 @@
+import { screeningFlow } from "@t3tools/client-runtime/research-room";
+import {
+  decisionsCsv,
+  numberPapers,
+  screeningFile,
+  splitPapers,
+  type Paper,
+} from "./screeningData";
+import { maxFileBytes } from "./studyFiles";
 import { it, expect } from "vite-plus/test";
 import {
   parseLibrary,
@@ -120,4 +129,53 @@ it("reads the BibTeX that Zotero, Mendeley and JabRef export", () => {
     date: "2017",
   });
   expect(() => parseLibrary("@article{a, title={X}, journal=undefinedname}", "now")).toThrow();
+});
+
+it("reads a PubMed export with wrapped lines and splits large imports below the file limit", () => {
+  const pubmed = [
+    "PMID- 123",
+    "TI  - A long title that",
+    "      wraps - with a dash",
+    "AB  - RESULTS: P < 0.05",
+    "      in both groups.",
+    "FAU - Garcia, Lucia",
+    "AU  - Garcia L",
+    "DP  - 2020 Feb 3",
+    "LID - S0140-6736(20)1 [pii]",
+    "LID - 10.1016/x [doi]",
+    "",
+    "PMID- 124",
+    "BTI - A book",
+  ].join("\r\n");
+  const { records } = parseLibrary(pubmed, "now");
+  expect(records).toMatchObject([
+    {
+      title: "A long title that wraps - with a dash",
+      abstract: "RESULTS: P < 0.05 in both groups.",
+      authors: ["Garcia, Lucia"],
+      doi: "10.1016/x",
+      url: "https://pubmed.ncbi.nlm.nih.gov/123/",
+    },
+    { title: "A book", doi: "" },
+  ]);
+  const many = Array.from({ length: 2000 }, () => ({
+    ...records[0]!,
+    doi: "",
+    title: "Å".repeat(900),
+  }));
+  const files = splitPapers(numberPapers({ nextRecord: 5 }, "s", [], many));
+  expect(files.flat()).toHaveLength(2000);
+  expect(files.flat().at(-1)!.id).toBe("R2004");
+  for (const items of files)
+    expect(new TextEncoder().encode(JSON.stringify({ items }, null, 2)).length).toBeLessThan(
+      maxFileBytes,
+    );
+});
+it("keeps spreadsheet formulas in imported titles from running", () => {
+  const record = { title: '=HYPERLINK("x")', doi: "", date: "", authors: [], abstract: "" };
+  const papers = [{ id: "R1", search: "s", record }] as unknown as Paper[];
+  const plan = { ...screeningFile.empty, reviewers: ["Ada"] };
+  const ballots = [{ title: {}, full: {} }];
+  const flow = screeningFlow(papers, ballots, 2, plan.settled);
+  expect(decisionsCsv(plan, flow, papers, ballots)).toContain(`"'=HYPERLINK(""x"")"`);
 });

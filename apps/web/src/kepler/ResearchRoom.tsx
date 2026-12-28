@@ -1,6 +1,7 @@
 import { openCommandPalette } from "../commandPaletteBus";
 import { ResearchNavigation, type Area } from "./ResearchNavigation";
 import { Recipients } from "./Recipients";
+import { ScreeningRoom } from "./Screening";
 import { TeamPicker } from "./TeamPicker";
 import { ResearchStudio } from "./ResearchStudio";
 import { SourceShelf } from "./SourceShelf";
@@ -415,6 +416,14 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
         setNotice={setNotice}
         go={go}
       />
+      {area === "screening" && shelf.status === "ready" && (
+        <ScreeningRoom
+          project={project}
+          shelf={shelf.value}
+          saveShelf={(next) => void shelf.file.save(next, true)}
+          back={() => go("sources")}
+        />
+      )}
       <ResearchStudio
         active={area === "studio"}
         openSources={() => go("sources")}

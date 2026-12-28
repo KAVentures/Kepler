@@ -1,7 +1,7 @@
 import type { Citation } from "./researchPlatforms";
 import type { Shelf } from "./studyData";
 
-type Format = "RIS" | "CSL JSON" | "BibTeX";
+type Format = "RIS" | "CSL JSON" | "BibTeX" | "PubMed";
 type Fields = Record<string, string[]>;
 const line = (value: unknown) =>
   typeof value === "string" || typeof value === "number"
@@ -275,16 +275,48 @@ function bibRecords(raw: string) {
   return items;
 }
 
-export function parseLibrary(raw: string, at: string) {
+// PubMed's own export. Its tags run to four letters and long values wrap onto indented lines.
+function pubmedRecords(raw: string) {
+  return raw.split(/\r?\n(?=PMID- )/u).map((entry): Fields => {
+    const tags: Fields = {};
+    let last: string[] | undefined;
+    for (const row of entry.split(/\r?\n/u)) {
+      const tag = /^([A-Z]{2,4}) *- (.*)$/u.exec(row);
+      if (tag) (last = tags[tag[1]!] ??= []).push(tag[2]!);
+      else if (last && /^\s+\S/u.test(row)) last[last.length - 1] += " " + row.trim();
+    }
+    const [doi] = [...(tags.LID ?? []), ...(tags.AID ?? [])].flatMap(
+      (value) => /^(\S+) \[doi\]$/u.exec(value.trim())?.[1] ?? [],
+    );
+    const [pmid = ""] = tags.PMID ?? [];
+    return {
+      ID: [pmid],
+      TI: tags.TI ?? tags.BTI ?? [],
+      AU: tags.FAU ?? tags.AU ?? [],
+      AB: tags.AB ?? [],
+      PY: tags.DP ?? [],
+      JF: tags.JT ?? tags.TA ?? [],
+      VL: tags.VI ?? [],
+      IS: tags.IP ?? [],
+      pages: tags.PG ?? [],
+      DO: doi ? [doi] : [],
+      UR: /^\d+$/u.test(pmid) ? ["https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/"] : [],
+    };
+  });
+}
+
+export function parseLibrary(raw: string, at: string, limit = 1000) {
   const text = raw.replace(/^\uFEFF/u, "").trim();
   const items = text.startsWith("[")
     ? parseCsl(text, at)
-    : /^TY\s{1,2}-/mu.test(text)
-      ? risRecords(text.slice(text.search(/^TY\s{1,2}-/mu))).map((row) =>
-          fromFields("RIS", row, at),
-        )
-      : bibRecords(text).map((row) => fromFields("BibTeX", row, at));
-  if (!items.length || items.length > 1000) throw new Error("Unsupported reference count");
+    : /^PMID- /u.test(text)
+      ? pubmedRecords(text).map((row) => fromFields("PubMed", row, at))
+      : /^TY\s{1,2}-/mu.test(text)
+        ? risRecords(text.slice(text.search(/^TY\s{1,2}-/mu))).map((row) =>
+            fromFields("RIS", row, at),
+          )
+        : bibRecords(text).map((row) => fromFields("BibTeX", row, at));
+  if (!items.length || items.length > limit) throw new Error("Unsupported reference count");
   const records = items.filter((value): value is Citation => value !== undefined);
   return { records, skipped: items.length - records.length };
 }
@@ -420,4 +452,13 @@ export function asBib(records: readonly Citation[]) {
       })
       .join("\n\n") + "\n"
   );
+}
+
+export function downloadText(name: string, contents: string) {
+  const url = URL.createObjectURL(new Blob([contents], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

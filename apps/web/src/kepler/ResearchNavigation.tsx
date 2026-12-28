@@ -1,7 +1,7 @@
 import { BookOpenIcon, MessagesSquareIcon, NotebookPenIcon } from "lucide-react";
 import { useGT } from "gt-react";
 
-export type Area = "chat" | "sources" | "studio";
+export type Area = "chat" | "sources" | "studio" | "screening";
 export function ResearchNavigation({
   area,
   change,
@@ -44,7 +44,7 @@ export function ResearchNavigation({
           type="button"
           key={id}
           disabled={disabled}
-          aria-pressed={area === id}
+          aria-pressed={area === id || (area === "screening" && id === "sources")}
           onClick={() => change(id)}
           className="flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-transparent px-1 py-3 text-center text-xs text-muted-foreground hover:bg-background/70 aria-pressed:border-border aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm sm:flex-row sm:justify-start sm:gap-3 sm:px-4 sm:text-left sm:text-sm"
         >

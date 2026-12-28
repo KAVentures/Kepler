@@ -12,6 +12,7 @@ import {
   asBib,
   asRis,
   asCsl,
+  downloadText,
 } from "./referenceExchange";
 
 type Preview = ReturnType<typeof parseLibrary> & {
@@ -25,15 +26,6 @@ async function readFile(file: File, shelf: Shelf) {
   const duplicates = possibleDuplicates(shelf, parsed.records);
   const selected = new Set(duplicates.flatMap((duplicate, index) => (duplicate ? [] : [index])));
   return { ...parsed, duplicates, selected, original: shelf };
-}
-
-function download(name: string, contents: string) {
-  const url = URL.createObjectURL(new Blob([contents], { type: "text/plain;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 export function ReferenceExchangePanel({
@@ -226,13 +218,13 @@ export function ReferenceExchangePanel({
             </T>
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => download("Kepler.ris", asRis(records))}>
+            <Button variant="outline" onClick={() => downloadText("Kepler.ris", asRis(records))}>
               <T>Export RIS</T>
             </Button>
-            <Button variant="outline" onClick={() => download("Kepler.bib", asBib(records))}>
+            <Button variant="outline" onClick={() => downloadText("Kepler.bib", asBib(records))}>
               <T>Export BibTeX</T>
             </Button>
-            <Button variant="outline" onClick={() => download("Kepler.json", asCsl(records))}>
+            <Button variant="outline" onClick={() => downloadText("Kepler.json", asCsl(records))}>
               <T>Export CSL JSON</T>
             </Button>
           </div>

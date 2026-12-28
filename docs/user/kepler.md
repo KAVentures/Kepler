@@ -66,6 +66,14 @@ In **Manuscript studio → Draft**, use **Attach library source** to search the 
 
 The reader accepts ordinary article fields. In BibTeX, accents become normal letters, while formulas and other TeX commands stay as written. A file is refused if a field uses a shorthand it does not define, such as a journal abbreviation. Try CSL JSON if a file fails to load.
 
+### Screen papers for a systematic review
+
+In **Sources**, choose **Screen papers for a systematic review** and enter your name. Export the results of each database search as PubMed, RIS, BibTeX or CSL JSON, then add them with the exact search and its date. Kepler marks records that repeat an earlier one. Check them under **All records**, where you can undo a match or mark one Kepler missed.
+
+By default two people judge every title and abstract, then every full text. Kepler hides the other person's choice until both have decided. That separation is only on screen: anyone who can open the study folder can read the decisions, and Kepler does not check who is typing. **Disagreements** lists papers with different answers. The person who settles one is named in the record. If two people exclude a full text for different reasons, they need to agree on one.
+
+**Study flow** gives the counts for a PRISMA 2020 flow diagram and says when screening is unfinished. You can download the counts and every decision, and add the included papers to Sources. Kepler counts reports, not studies, and does not draw the diagram, extract data, assess bias or pool results. No AI takes part in screening.
+
 ## Manuscript studio
 
 Open a dedicated project folder, then **Research room → Manuscript studio**. The project is accessible to provider tools. Keep confidential files elsewhere.

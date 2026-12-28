@@ -320,6 +320,94 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText("Latest review", { exact: true })).toBeVisible();
     await expect.element(page.getByText("Human sign-off")).toBeVisible();
   });
+  it("screens a PubMed export with two reviewers, settles a disagreement and counts the flow", async () => {
+    using _environment = installFakeEnvironment([]);
+    using folder = installStudyFolder();
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    const entry = (pmid: string, title: string, doi: string) =>
+      `PMID- ${pmid}\nTI  - ${title}\nFAU - Berg, Ada\nDP  - 2021 Mar\nLID - ${doi} [doi]\nAB  - Abstract of\n      ${title}\n`;
+    const results = new File(
+      [
+        [
+          entry("1", "Naps and recall", "10.1/a"),
+          entry("2", "Mice and mazes", "10.1/b"),
+          entry("3", "Naps and recall", "10.1/A"),
+        ].join("\n"),
+      ],
+      "results.nbib",
+    );
+    const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /^Sources/ }).click();
+    await button("Screen papers for a systematic review").click();
+    await page.getByLabelText("Your name").fill("Ada");
+    await button("Continue").click();
+    await page.getByLabelText("Database", { exact: true }).fill("PubMed");
+    await page.getByLabelText("Exact search").fill("nap* AND recall");
+    await page.getByLabelText("Results reported (optional)").fill("4");
+    await page.getByLabelText("Choose the exported results").upload(results);
+    await expect.element(page.getByText("Search results added.")).toBeVisible();
+    await expect.element(page.getByText(/reported a different number/)).toBeVisible();
+    expect(folder.json("screening/records-1.json").items[2].duplicateOf).toBe("R1");
+
+    await button("Titles and abstracts · 2").click();
+    await expect.element(page.getByText("Abstract of Naps and recall")).toBeVisible();
+    await button("Keep").click();
+    await button("Undo last decision · R1").click();
+    await button("Keep").click();
+    await button("Exclude").click();
+    await expect.element(page.getByText(/Other reviewers still have papers/)).toBeVisible();
+
+    await button("Change").click();
+    await page.getByLabelText("Your name").fill("Bo");
+    await button("Continue").click();
+    await button("Titles and abstracts · 2").click();
+    // The first reviewer's choice stays hidden until both have decided.
+    await expect.element(page.getByText(/^Ada/)).not.toBeInTheDocument();
+    await button("Exclude").click();
+    await button("Exclude").click();
+    await button("Disagreements · 1").click();
+    await expect.element(page.getByText("Ada · Keep")).toBeVisible();
+    await page.getByLabelText(/Why you decided this/).fill("Fits the criteria");
+    await button("Keep").click();
+    await expect.element(page.getByText(/No disagreements to settle/)).toBeVisible();
+    await button("Full texts · 1").click();
+    await button("Include in the review").click();
+    await button("Change").click();
+    await button("Ada").click();
+    await button("Full texts · 1").click();
+    await button("Include in the review").click();
+
+    await button("Study flow").click();
+    await expect.element(page.getByText(/Every record has a final decision/)).toBeVisible();
+    for (const [box, total] of [
+      ["Records identified", 3],
+      ["Duplicate records removed", 1],
+      ["Records screened", 2],
+      ["Records excluded", 1],
+      ["Reports sought for retrieval", 1],
+      ["Reports included", 1],
+    ] as const)
+      await expect
+        .element(page.getByRole("row", { name: new RegExp("^" + box + " " + total + "$") }))
+        .toBeVisible();
+    await button("Add included papers to Sources · 1").click();
+    await vi.waitFor(() =>
+      expect(folder.json("sources.json").items).toMatchObject([
+        { ref: 1, record: { doi: "10.1/a" } },
+      ]),
+    );
+    await button("All records").click();
+    await page.getByText(/R3 · Naps and recall/).click();
+    await button("Not a duplicate").click();
+    await button("Titles and abstracts · 1").click();
+    expect(folder.json("screening.json").settled.title.R1).toMatchObject({
+      by: "Bo",
+      note: "Fits the criteria",
+    });
+    expect(launch).not.toHaveBeenCalled();
+  });
   it("resumes saved findings without contacting a reviewer", async () => {
     using _environment = installFakeEnvironment([]);
     const draft = { ...emptyDraft, body: "Results [S1]." };

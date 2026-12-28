@@ -9,7 +9,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { ProjectWriteFileError } from "@t3tools/contracts/project";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import * as Schema from "effect/Schema";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { projectEnvironment } from "../state/projects";
 
@@ -290,4 +290,34 @@ export function studyFile<T>(study: EnvironmentProject, kind: StudyFileKind<T>):
 export function useStudyFile<T>(study: EnvironmentProject, kind: StudyFileKind<T>) {
   const file = studyFile(study, kind);
   return { file, ...useSyncExternalStore(file.subscribe, file.getSnapshot) };
+}
+
+/** Several files at once, for a collection too large for one. The caller's list may change. */
+export function useStudyFiles<T>(study: EnvironmentProject, kinds: readonly StudyFileKind<T>[]) {
+  const key = JSON.stringify([
+    study.environmentId,
+    study.workspaceRoot,
+    kinds.map(({ name }) => name),
+  ]);
+  const [current, setCurrent] = useState(() => ({ key, group: fileGroup(study, kinds) }));
+  if (current.key !== key) setCurrent({ key, group: fileGroup(study, kinds) });
+  const { group } = current;
+  return { files: group.files, states: useSyncExternalStore(group.subscribe, group.getSnapshot) };
+}
+function fileGroup<T>(study: EnvironmentProject, kinds: readonly StudyFileKind<T>[]) {
+  const files = kinds.map((kind) => studyFile(study, kind));
+  let states = files.map((file) => file.getSnapshot());
+  return {
+    files,
+    subscribe: (listener: () => void) => {
+      const stops = files.map((file) => file.subscribe(listener));
+      return () => stops.forEach((stop) => stop());
+    },
+    // React compares snapshots by identity, so the same states must give the same array.
+    getSnapshot: () => {
+      const next = files.map((file) => file.getSnapshot());
+      if (next.some((state, i) => state !== states[i])) states = next;
+      return states;
+    },
+  };
 }
