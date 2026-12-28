@@ -17,7 +17,7 @@ import { Input } from "../components/ui/input";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { ScreeningCard } from "./ScreeningCard";
 import { ScreeningConflict } from "./ScreeningConflict";
-import { ScreeningData } from "./ScreeningData";
+import { ScreeningExtraction } from "./ScreeningExtraction";
 import { ScreeningFlowPanel } from "./ScreeningFlowPanel";
 import { ScreeningRecords } from "./ScreeningRecords";
 import { ScreeningSetup } from "./ScreeningSetup";
@@ -269,7 +269,7 @@ export function ScreeningRoom({
         />
       )}
       {shown === "data" && (
-        <ScreeningData
+        <ScreeningExtraction
           project={project}
           plan={plan}
           included={includedRecords(flow)}

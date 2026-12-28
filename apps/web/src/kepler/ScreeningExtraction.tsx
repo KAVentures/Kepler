@@ -226,7 +226,7 @@ function PaperForm({
   );
 }
 
-export function ScreeningData({
+export function ScreeningExtraction({
   project,
   plan,
   included,
