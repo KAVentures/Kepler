@@ -6,6 +6,8 @@ import {
 export interface AskedModel {
   readonly instanceId: string;
   readonly model: string;
+  /** How hard this one should think. Absent for its usual effort. */
+  readonly effort?: { readonly id: string; readonly value: string } | undefined;
 }
 
 export type TogetherMode = "compare" | "discuss" | "review" | "synthesize";
@@ -13,6 +15,14 @@ export type TogetherMode = "compare" | "discuss" | "review" | "synthesize";
 export const fewestModels = (mode: TogetherMode) => (mode === "review" ? 1 : 2);
 
 const HEADING = "Ask these AIs separately and give me one combined answer: ";
+
+const EFFORT = "\n- Start each AI with exactly the options written after it.";
+const effortText = ({ effort }: AskedModel) =>
+  effort ? ` with options {"${effort.id}":"${effort.value}"}` : "";
+const effortIn = (after: string): AskedModel["effort"] => {
+  const [, id, value] = /^ with options \{"([^"]+)":"([^"]+)"\}/u.exec(after) ?? [];
+  return id && value ? { id, value } : undefined;
+};
 
 const START = `
 - Start one subagent for each AI listed, all at once, and no others.
@@ -50,10 +60,11 @@ export function askTogether(
   models: ReadonlyArray<AskedModel>,
   mode: TogetherMode = "synthesize",
 ): string {
-  const names = models.map(({ instanceId, model }) =>
-    formatComposerModelMention(instanceId, model),
+  const names = models.map(
+    (asked) => formatComposerModelMention(asked.instanceId, asked.model) + effortText(asked),
   );
-  return `${splitAskTogether(question).question}\n\n${HEADING}${names.join(", ")}${STEPS[mode]}`;
+  const effort = models.some((asked) => asked.effort) ? EFFORT : "";
+  return `${splitAskTogether(question).question}\n\n${HEADING}${names.join(", ")}${effort}${STEPS[mode]}`;
 }
 
 /** Takes a sent message apart again, so the chat shows the question and who was asked. */
@@ -65,9 +76,13 @@ export function splitAskTogether(text: string): {
   const mode = modes.find((candidate) => text.endsWith(STEPS[candidate]));
   const start = mode ? text.lastIndexOf(`\n\n${HEADING}`) : -1;
   if (!mode || start < 0) return { question: text, models: [] };
+  const asked = text.slice(start, -STEPS[mode].length);
   return {
     question: text.slice(0, start),
-    models: collectComposerModelMentions(text.slice(start, -STEPS[mode].length)),
+    models: collectComposerModelMentions(asked).map(({ instanceId, model, end }) => {
+      const effort = effortIn(asked.slice(end));
+      return { instanceId, model, ...(effort && { effort }) };
+    }),
     mode,
   };
 }

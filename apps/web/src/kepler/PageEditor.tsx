@@ -33,7 +33,8 @@ export default function PageEditor({
   shown,
   changed,
 }: {
-  session: ManuscriptSession;
+  /** Null shows pages that cannot be edited. */
+  session: ManuscriptSession | null;
   file: { bytes: Uint8Array; reveal?: string | undefined };
   /** The pages of this file are on screen and can take suggestions. */
   shown: () => void;
@@ -75,7 +76,7 @@ export default function PageEditor({
       ref={(next) => {
         if (!next) return;
         editor.current = next;
-        return session.attach(next);
+        return session?.attach(next);
       }}
       documentBuffer={file.bytes}
       author={gt`You`}
@@ -87,14 +88,16 @@ export default function PageEditor({
       renderLogo={() => null}
       documentNameEditable={false}
       downloadOnSave={false}
+      readOnly={!session}
+      showToolbar={session !== null}
       onSaveRequest={() => {
-        void session.flush();
+        void session?.flush();
         return false;
       }}
       trackedChanges={{ appearance: "word", display: narrow ? "dots" : "cards" }}
       {...(strings && { i18n: strings })}
       onDocumentChange={() => {
-        session.edited();
+        session?.edited();
         changed();
       }}
       onReady={(api) => {
@@ -128,7 +131,9 @@ export default function PageEditor({
       root.current = null;
       host.remove();
       const last = editor.current;
-      void (last ? session.finish(last) : Promise.resolve()).finally(() => own.unmount());
+      void (last && session ? session.finish(last) : Promise.resolve()).finally(() =>
+        own.unmount(),
+      );
     };
   }, [session]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- passes each render on to that root
@@ -146,7 +151,7 @@ export default function PageEditor({
       <div
         ref={box}
         role="group"
-        aria-label={gt`Manuscript pages`}
+        aria-label={session ? gt`Manuscript pages` : gt`Pages of an earlier version`}
         className="flex min-h-0 flex-1 flex-col"
       />
     </>

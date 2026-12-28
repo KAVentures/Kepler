@@ -129,7 +129,7 @@ export function ManuscriptPanel({
         </span>
         {latex && (
           <Button size="sm" variant="outline" onClick={() => setFiles(true)}>
-            <T>Import and earlier versions</T>
+            <T>Open a file or an earlier version</T>
           </Button>
         )}
       </div>
@@ -202,6 +202,7 @@ export function ManuscriptPanel({
           project={project}
           draft={draft}
           pages={false}
+          session={manuscriptSession(project)}
           edit={edit}
           close={() => setFiles(false)}
         />

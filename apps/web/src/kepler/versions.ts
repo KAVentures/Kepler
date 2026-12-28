@@ -65,18 +65,24 @@ export async function saveVersion(
     words: wordCount(draft.body),
     file: path(),
   };
-  const written = latex
-    ? await writeStudyFile(study, version.file, exportLatex(draft).tex, null)
-    : await writeStudyFile(
-        study,
-        version.file,
-        word ??
-          base64Of(
-            await wordOfDraft(study, draft, main && !main.truncated ? main.contents || null : null),
-          ),
-        null,
-        "base64",
-      );
+  const contents = latex
+    ? exportLatex(draft).tex
+    : (word ??
+      base64Of(
+        await wordOfDraft(
+          study,
+          draft,
+          main && !main.truncated ? main.contents || null : null,
+        ).catch(() => wordOfDraft(study, draft, null)),
+      ));
+  if (!latex) version.revision = fileContentRevision(contents);
+  const written = await writeStudyFile(
+    study,
+    version.file,
+    contents,
+    null,
+    latex ? undefined : "base64",
+  );
   if (written !== "saved") return null;
   const data = draftJson(draft, 2) + "\n";
   if ((await writeStudyFile(study, versionData(number), data, null)) !== "saved") return null;
@@ -84,6 +90,21 @@ export async function saveVersion(
   return (await index.save({ ...latest, items: [version, ...latest.items] }, true))
     ? version
     : null;
+}
+
+/** A copy of the Word file as it is, unless the newest version already is one. */
+export async function keepPages(
+  study: EnvironmentProject,
+  draft: Draft,
+  name: string,
+  bytes: Uint8Array,
+) {
+  const contents = base64Of(bytes);
+  const index = studyFile(study, versionsFile);
+  await index.load();
+  const latest = index.getSnapshot().value.items[0];
+  if (latest?.revision === fileContentRevision(contents)) return latest;
+  return saveVersion(study, draft, name, contents);
 }
 
 /** The newest version when it already holds this draft, otherwise a new one. */

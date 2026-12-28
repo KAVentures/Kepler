@@ -1,28 +1,45 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type SyntheticEvent, useState } from "react";
 import { T, useGT } from "gt-react";
-import { FolderOpenIcon, OrbitIcon, MessageCircleIcon } from "lucide-react";
+import { FolderOpenIcon, FolderPlusIcon, MessageCircleIcon, OrbitIcon } from "lucide-react";
 import { openCommandPalette } from "../commandPaletteBus";
+import { useNewProject } from "../hooks/useNewProject";
 import { useScratchProject } from "../hooks/useScratchProject";
-import { usePrimaryEnvironmentId } from "../state/environments";
+import { usePrimaryEnvironment } from "../state/environments";
 import { isElectron } from "../env";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { SidebarInset } from "../components/ui/sidebar";
 import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { NoProjectsHero } from "../components/NoProjectsHero";
 
+/** The first screen. A manuscript needs a project to be saved in, so it asks for one right away. */
 export function Welcome() {
   const gt = useGT();
-  const primary = usePrimaryEnvironmentId();
+  const environment = usePrimaryEnvironment();
+  const primary = environment?.environmentId;
+  const root = environment?.serverConfig?.newProjectsRoot;
   const { scratchEnvironmentId, openScratchProject } = useScratchProject();
+  const createProject = useNewProject();
+  const [name, setName] = useState("");
   const [waiting, setWaiting] = useState(false);
   if (!primary) return <NoProjectsHero />;
-  async function start() {
+  // The home page opens a chat in the new project by itself.
+  const run = (start: Promise<unknown>) => {
     setWaiting(true);
-    // The home page opens a chat in the new study by itself.
-    await openScratchProject(primary!).finally(() => setWaiting(false));
-  }
+    void start.finally(() => setWaiting(false));
+  };
+  const create = (event: SyntheticEvent) => {
+    event.preventDefault();
+    if (waiting || !name.trim()) return;
+    run(
+      createProject(
+        { environmentId: primary, name: name.trim(), createRepository: false, publishTo: null },
+        async () => {},
+      ),
+    );
+  };
   return (
     <SidebarInset
       {...workspaceAreaProps("home", 1, gt`Home`)}
@@ -40,30 +57,47 @@ export function Welcome() {
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
           <T>
-            Ask your AIs, keep your sources and write your paper in one place. You can start on the
-            paper before connecting an AI account.
+            Start a project for your paper or study. Your chats, sources and manuscript are saved in
+            it.
           </T>
         </p>
         <div className="space-y-3 rounded-2xl border bg-card p-5">
-          {scratchEnvironmentId(primary) === primary && (
-            <Button className="flex" disabled={waiting} onClick={() => void start()}>
-              <MessageCircleIcon />
-              <T>Start a chat</T>
-            </Button>
+          {root && (
+            <form className="flex flex-wrap gap-2" onSubmit={create}>
+              <div className="min-w-48 flex-1">
+                <Input
+                  autoFocus
+                  aria-label={gt`Project name`}
+                  placeholder={gt`Project name, for example Sleep and memory`}
+                  value={name}
+                  disabled={waiting}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </div>
+              <Button type="submit" disabled={waiting || !name.trim()}>
+                <FolderPlusIcon />
+                <T>Start project</T>
+              </Button>
+            </form>
           )}
-          <Button
-            variant="outline"
-            className="flex"
-            onClick={() => openCommandPalette({ open: "add-project" })}
-          >
-            <FolderOpenIcon />
-            <T>Choose a study folder</T>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => openCommandPalette({ open: "add-project" })}>
+              <FolderOpenIcon />
+              <T>Use a folder I have</T>
+            </Button>
+            {scratchEnvironmentId(primary) === primary && (
+              <Button
+                variant="ghost"
+                disabled={waiting}
+                onClick={() => run(openScratchProject(primary))}
+              >
+                <MessageCircleIcon />
+                <T>Just chat for now</T>
+              </Button>
+            )}
+          </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            <T>
-              A dedicated folder helps keep unrelated files private. AI assistants may be able to
-              read files inside it.
-            </T>
+            <T>AI assistants may be able to read files inside the project folder.</T>
           </p>
         </div>
         <Link className="text-sm underline underline-offset-4" to="/welcome">

@@ -302,7 +302,7 @@ export const make = Effect.gen(function* () {
       ignoredFileSearch: true,
       base64FileTransfer: true,
       windowsDrivePaths,
-      triage: true,
+      triage: false,
       oneTimeSchedules: true,
       freshContext: true,
       scheduledTaskThreadModes: true,
@@ -338,7 +338,8 @@ export const make = Effect.gen(function* () {
       shellOlderSettled: true,
       wrappedHistory: true,
       htmlPreviewTheme: true,
-      agentFeedback: true,
+      // These report to the T3 team, who do not make Kepler.
+      agentFeedback: false,
       cloudMintKeyManifests: true,
       telemetryTiers: true,
       wsAckWindow: MAX_SOCKET_ACK_WINDOW,

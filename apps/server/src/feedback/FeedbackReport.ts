@@ -177,6 +177,7 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 thread unsettle",
   "t3 usage",
   "t3 usage limits",
+  "t3 usage providers",
   "t3 usage tokens",
   "t3 usage cost",
   "t3 feedback",

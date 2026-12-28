@@ -13,6 +13,7 @@ import { plainMarkdown, wordBlocks, wordNumbering, wordStyles } from "./wordFile
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const main = "word/document.xml";
 const citationTag = "kepler:";
 /** Lines of the reference list. Kepler writes them, so they are never part of the text. */
@@ -96,7 +97,11 @@ function atomsOf(paragraph: Element) {
   const atoms: Atom[] = [];
   const visit = (parent: Element) => {
     for (const node of parent.children) {
-      if (isW(node, "sdt")) {
+      if (node.namespaceURI === M && /^oMath/u.test(node.localName)) {
+        // An equation is one thing, so its text only says which one it is.
+        const parts = [...node.getElementsByTagNameNS(M, "t")].map((part) => part.textContent);
+        atoms.push({ text: "$" + parts.join("") + "$", node, run: node });
+      } else if (isW(node, "sdt")) {
         const ids = citedIn(node);
         if (ids) atoms.push({ text: markerText(ids), node, run: node });
         else visit(node);
@@ -158,7 +163,8 @@ type Letter = { char: string; bold: boolean; italic: boolean };
 function lettersOf(markdown: string): Letter[] {
   const letters: Letter[] = [];
   const add = (text: string, bold: boolean, italic: boolean) => {
-    for (const char of text.split("")) letters.push({ char, bold, italic });
+    for (const char of text.split(""))
+      letters.push({ char: char === "\t" ? " " : char, bold, italic });
   };
   const inline =
     /\\([\\`*_{}[\]()#+\-.!|<>~&])|!\[[^\]]*\]\([^)]*\)|\[\^[^\]]+\]|\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)|<br\s*\/?>|<\/?[a-z][^>]*>|\*\*(?=\S)(.+?)(?<=\S)\*\*|\*(?=[^\s*])([^*]*[^\s*])\*/giu;
@@ -179,8 +185,10 @@ function lettersOf(markdown: string): Letter[] {
   return letters;
 }
 
+const isHtmlTable = (text: string) => text.startsWith("<table");
 const kindOf = (text: string) => {
   if (!text) return "empty";
+  if (isHtmlTable(text)) return "table";
   const heading = /^#{1,6} /u.exec(text)?.[0];
   if (heading) return heading;
   if (/^\s*[-*+] /u.test(text)) return "bullet";
@@ -195,8 +203,9 @@ const plain = (markdown: string) =>
     .map(({ char }) => char)
     .join("");
 /** Two blocks with the same key read the same, however their markdown was written. */
-const keyOf = (text: string) => {
+const keyOf = (text: string): string => {
   const kind = kindOf(text);
+  if (isHtmlTable(text)) return "table " + plain(text.replaceAll(/<[^>]*>|\s+/gu, "  ")).trim();
   if (kind === "table")
     return (
       "table " +
@@ -221,6 +230,27 @@ function alike(a: string, b: string) {
   for (const word of first) if (second.has(word)) shared++;
   return shared / Math.max(1, Math.min(first.size, second.size));
 }
+
+const oneSpace = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+const wordsIn = (node: Element) =>
+  atomsOf(node)
+    .map(({ text }) => text)
+    .join("");
+/** Only words count as text. Pictures and empty lines have none, so no change of the text reaches them. */
+const hasWords = (text: string) =>
+  kindOf(text) === "table" || oneSpace(plain(wordsOf(text))) !== "";
+const escaped = (text: string) => text.replaceAll(/[\\`*[\]<>]/gu, "\\$&");
+/** The cells of a table that has merged cells or more than one paragraph in a cell. */
+const htmlCells = (text: string) => {
+  const table = new DOMParser().parseFromString(text, "text/html").querySelector("table");
+  return [...(table?.rows ?? [])].map((row) =>
+    [...row.cells].map((cell) =>
+      cell.querySelector("table")
+        ? null
+        : [...cell.children].map((part) => escaped(part.textContent)),
+    ),
+  );
+};
 
 type PageBlock = { node: Element; text: string };
 
@@ -289,7 +319,7 @@ export class WordPages {
     const copy = this.doc.cloneNode(true) as Document;
     const originals = this.nodes(this.body);
     const copies = this.nodes(kid(copy.documentElement, "body")!);
-    const kept: Element[] = [];
+    const kept: { node: Element; words: string | null }[] = [];
     for (const [i, node] of copies.entries()) {
       const original = originals[i]!;
       const generated = val(kid(kid(original, "pPr"), "pStyle")) === referenceStyle;
@@ -302,7 +332,12 @@ export class WordPages {
         const ids = citedIn(control);
         if (ids) control.replaceWith(textRun(copy, markerText(ids)));
       }
-      kept.push(original);
+      const first = isW(node, "p") ? node : all(node, "p")[0];
+      kept.push({ node: original, words: first === node ? wordsIn(node) : null });
+      const place = textRun(copy, "\uE001" + String(kept.length - 1) + "\uE002");
+      const properties = first && kid(first, "pPr");
+      if (properties) properties.after(place);
+      else first?.prepend(place);
     }
     const { default: Zip } = await import("jszip");
     const zip = new Zip();
@@ -316,13 +351,30 @@ export class WordPages {
       { revisionView: "accepted", stories: ["body"], maxBytes: 1024 * 1024 },
     );
     if (truncated) throw new Error("Word file too long");
-    // Notes at the start of a line begin a block. The ones inside a table row belong to its cells.
-    const texts = markdown
-      .split(/^<!-- docx-export:\d+ -->\n?/mu)
-      .slice(1)
-      .map((part) => plainMarkdown(part).replace(/^\n+/u, "").trimEnd());
-    if (texts.length !== kept.length) throw new Error("Word file does not match its text");
-    return kept.map((node, i) => ({ node, text: texts[i]! }));
+    // One paragraph can become several blocks, for example around a page break.
+    const texts = new Map<number, string>();
+    let last = -1;
+    for (const part of markdown.split(/^<!-- docx-export:\d+ -->\n?/mu).slice(1)) {
+      const found = /\uE001(\d+)\uE002/u.exec(part);
+      if (found) last = Number(found[1]);
+      const text = plainMarkdown(part.replaceAll(/\uE001\d+\uE002/gu, ""))
+        .replace(/^\n+/u, "")
+        .trimEnd();
+      const before = texts.get(last);
+      texts.set(last, before && text ? before + " " + text : before || text);
+    }
+    return kept.map(({ node, words }, i) => {
+      let text = texts.get(i) ?? "";
+      if (words !== null) {
+        text = text.replaceAll(/\\?\n/gu, " ");
+        // What the engine writes for equations and text boxes is not in the words that can change.
+        if (oneSpace(plain(wordsOf(text))) !== oneSpace(words))
+          text =
+            (/^\s*(?:#{1,6} |[-*+] |\d+[.)] |>\s?)/u.exec(text)?.[0] ?? "") +
+            plainMarkdown(escaped(words)).trim();
+      }
+      return { node, text: hasWords(text) ? text : "" };
+    });
   }
 
   /** The text an AI, the checks and the versions work with. */
@@ -353,7 +405,7 @@ export class WordPages {
   async write(next: string, by?: Proposer) {
     const old = (await this.blocks()).filter((block) => block.text);
     const { blocks: wanted, starts } = wordBlocks(next);
-    const fresh = wanted.filter((block) => block.text);
+    const fresh = wanted.filter((block) => hasWords(block.text));
     const found = diffArrays(
       old.map((b) => keyOf(b.text)),
       fresh.map((b) => keyOf(b.text)),
@@ -400,7 +452,7 @@ export class WordPages {
             i >= left &&
             kindOf(candidate.text) === kindOf(block.text) &&
             alike(candidate.text, block.text) >= 0.3 &&
-            this.rewrite(candidate.node, block.text, by),
+            this.rewrite(candidate, block.text, by),
         );
         if (match < 0) {
           place(block.xml);
@@ -462,15 +514,50 @@ export class WordPages {
   }
 
   /** Changes the words of one block. Returns false when it has to be replaced as a whole. */
-  private rewrite(node: Element, text: string, by?: Proposer): boolean {
-    if (isW(node, "tbl")) {
-      const rows = text.split("\n").filter((_, i) => i !== 1);
-      const cells = rows.map((row) =>
-        row
-          .trim()
-          .replace(/^\||(?<!\\)\|$/gu, "")
-          .split(/(?<!\\)\|/u),
+  private rewrite({ node, text: before }: PageBlock, text: string, by?: Proposer): boolean {
+    if (isHtmlTable(before) || isHtmlTable(text)) {
+      const [was, next] = [htmlCells(before), htmlCells(text)];
+      const old = kids(node, "tr").map((row) =>
+        kids(row, "tc").filter((cell) => {
+          const merged = kid(kid(cell, "tcPr"), "vMerge");
+          return !merged || val(merged) === "restart";
+        }),
       );
+      const same = <T>(a: readonly T[], b: readonly unknown[]) => a.length === b.length;
+      const fits =
+        same(old, next) &&
+        same(was, next) &&
+        old.every(
+          (row, r) =>
+            same(row, next[r]!) &&
+            same(was[r]!, next[r]!) &&
+            row.every((cell, c) => {
+              const [a, b] = [was[r]![c]!, next[r]![c]!];
+              return a === null ? b === null : b !== null && same(a, b) && same(kids(cell, "p"), b);
+            }),
+        );
+      if (!fits) return false;
+      for (const [r, row] of old.entries())
+        for (const [c, cell] of row.entries())
+          for (const [i, paragraph] of kids(cell, "p").entries()) {
+            const words = next[r]![c]?.[i];
+            if (words !== undefined && words !== was[r]![c]![i])
+              this.rewriteWords(paragraph, words, by);
+          }
+      return true;
+    }
+    if (isW(node, "tbl")) {
+      const [was, cells] = [before, text].map((table) =>
+        table
+          .split("\n")
+          .filter((_, i) => i !== 1)
+          .map((row) =>
+            row
+              .trim()
+              .replace(/^\||(?<!\\)\|$/gu, "")
+              .split(/(?<!\\)\|/u),
+          ),
+      ) as [string[][], string[][]];
       const old = kids(node, "tr").map((row) => kids(row, "tc"));
       const same =
         old.length === cells.length &&
@@ -481,8 +568,10 @@ export class WordPages {
         );
       if (!same) return false;
       for (const [r, row] of old.entries())
-        for (const [c, cell] of row.entries())
-          this.rewriteWords(kid(cell, "p")!, cells[r]![c]!.trim(), by);
+        for (const [c, cell] of row.entries()) {
+          const words = cells[r]![c]!.trim();
+          if (words !== was[r]?.[c]?.trim()) this.rewriteWords(kid(cell, "p")!, words, by);
+        }
       return true;
     }
     return this.rewriteWords(node, wordsOf(text), by);

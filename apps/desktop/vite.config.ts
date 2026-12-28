@@ -6,6 +6,7 @@ import { defaultInclude, defineConfig } from "vite-plus";
 import { Rolldown } from "vite-plus/pack";
 
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
+import { keplerNamePlugin } from "../../scripts/lib/kepler-name.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit.ts";
 
@@ -45,6 +46,10 @@ const rawAssets: Rolldown.Plugin = {
     return { code: await this.fs.readFile(file, { encoding: "utf8" }), moduleType: "text" };
   },
 };
+
+// These find folders, commands and files by the name T3 Code gave them.
+const RENAMED =
+  /\/(?:packages\/[^/]+|apps\/desktop)\/src\/(?!app\/Desktop(?:UserData|LegacyLocalStorage|LinuxUrlHandler|Environment)\.ts)/u;
 
 const PAGE_WORLD_MODULE = /[\\/]src[\\/]preview[\\/]PageWorld\.ts$/;
 
@@ -132,7 +137,7 @@ export default defineConfig({
       },
       outputOptions: { codeSplitting: false },
       entry: ["src/main.ts"],
-      plugins: [rawAssets],
+      plugins: [rawAssets, keplerNamePlugin(RENAMED)],
       clean: true,
       deps: {
         alwaysBundle: (id) => !id.startsWith("node:") && !isMainProcessExternal(id),

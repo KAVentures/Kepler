@@ -4,7 +4,9 @@ How to use Kepler. For installation and common questions, start with the [README
 
 ## Start
 
-Kepler opens in a chat. Type a question, or start with one of three buttons:
+The first time, Kepler asks for a project name, so that your chats, sources and manuscript have a place to be saved. You can use a folder you already have instead, or just chat for now.
+
+After that, Kepler opens in a chat. Type a question, or start with one of three buttons:
 
 - **Literature review** opens your sources beside the chat.
 - **Review my work** opens your manuscript beside the chat and prepares a review request.
@@ -22,12 +24,16 @@ Choose **Chat** under the message box to change who answers:
 - **Review**: other AIs look for problems in the last answer, your manuscript or whatever you name.
 - **Synthesize**: the AIs answer on their own, and the AI of this chat writes one combined answer.
 
+Next to each AI you tick, choose how hard it should think, where it offers levels. Higher levels take longer and use more of your account.
+
 The others work in separate subagents, which you can open to read what each one said. Your choice stays on in that chat until you choose **Chat** again, and every message uses each account you ticked. Agreement between AIs is not proof.
 
 ## Write beside the chat
 
 Open **Manuscript** with the **+** in the side panel or from the command palette. It shows your paper as pages, and you type on them as in Word. Every chat in the study shows the same manuscript. It is an ordinary Word file, `Kepler/Main.docx`, so you can also open it in Word and share it. Close it in one place before you edit it in the other.
 
+- **Open a paper you have.** Choose **Open** and pick a Word file. It keeps its figures, tables, comments and tracked changes. If its pictures are too large to save, Kepler makes them smaller and leaves your own file alone. A PDF gives only its text.
+- **Go back.** Kepler keeps a copy when you start editing and about every 15 minutes while you write. The arrows next to **Open** step through these copies. Looking changes nothing. **Use this version** brings one back and keeps the one you had.
 - **Ask about anything on the page.** Highlight text or click a figure, and a small box appears.
 - **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. Until you keep a change, it does not count as part of your text.
 - **Cite.** Click in the text and choose a source under **Cite a source**. Kepler writes the citation and the reference list, and rewrites both when you choose another citation style. Check them against your journal's own rules before you submit.
@@ -50,7 +56,7 @@ Open **Sources** in the side panel to search for papers, index a local PDF or sa
 
 ## Start a project
 
-**New project** makes a plain, empty folder. Tick **Create a Git repository** if you also want version history for code.
+Choose **Add project**, then **New project** and a name. That makes a plain, empty folder. **Local folder** opens one you already have. Tick **Create a Git repository** if you also want version history for code.
 
 ## Research tools
 
@@ -155,7 +161,7 @@ To combine results, open **What to collect** and choose whether the papers repor
 
 ### Move a study to another computer
 
-Close Kepler, copy the whole study folder to the other computer, then pick the copy there with **Choose a study folder**, or with **Add folder** if Kepler already has a study. Your sources, page text of indexed PDFs, screening, manuscript, versions, reviews, script runs and the group discussion with its finished replies come along. Open the study once before you copy it, so the last replies are saved.
+Close Kepler, copy the whole study folder to the other computer, then pick the copy there with **Use a folder I have**, or with **Add folder** if Kepler already has a study. Your sources, page text of indexed PDFs, screening, manuscript, versions, reviews, script runs and the group discussion with its finished replies come along. Open the study once before you copy it, so the last replies are saved.
 
 These stay behind: the chats themselves, reviewer reports you have not recorded yet, an unsent question, your monthly limit and your AI sign-ins. Connect your accounts again on the new computer. Work in one copy at a time, since Kepler does not merge two copies.
 

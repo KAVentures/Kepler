@@ -20,7 +20,7 @@ import { WordPages } from "./wordPages";
 
 export const mainPath = studyFolderName + "/Main.docx";
 /** The host compares at most 8 MiB before it writes, so a larger file could never be saved. */
-const maxWordBytes = 8 * 1024 * 1024;
+export const maxWordBytes = 8 * 1024 * 1024;
 
 export const base64Of = (bytes: Uint8Array) => {
   let text = "";
@@ -95,9 +95,8 @@ export async function wordOfDraft(
     pages.cite(styleOf(draft), await worksOf(study, draft));
     return pages.save();
   };
-  // A file the engine reads differently than expected still gets its words, in the plain look.
-  const kept = existing && (await build(existing).catch(() => null));
-  return kept || build(await wordFromMarkdown(draft.body));
+  // Never the plain look in place of a file: that would drop its pictures and tables.
+  return build(existing || (await wordFromMarkdown(draft.body)));
 }
 
 export type OpenManuscript = {

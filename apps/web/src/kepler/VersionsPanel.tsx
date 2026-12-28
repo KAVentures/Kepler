@@ -8,7 +8,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import type { Draft } from "./manuscriptWorkflow";
 import { StudyStatus, useTime } from "./StudyStatus";
-import { versionsFile } from "./studyData";
+import { type Version, versionsFile } from "./studyData";
 import { studyFolderName, useStudyFile } from "./studyFiles";
 import { chosenText, textChanges } from "./textChanges";
 import {
@@ -29,6 +29,7 @@ export function VersionsPanel({
   replace,
   reviewed,
   pages = false,
+  open,
 }: {
   project: EnvironmentProject;
   draft: Draft;
@@ -36,6 +37,8 @@ export function VersionsPanel({
   replace: (draft: Draft) => void;
   /** The pages of Main.docx are open and keep it up to date themselves. */
   pages?: boolean;
+  /** Opens a version with its pictures and layout. False when that needs its text alone. */
+  open?: (version: Version) => Promise<boolean>;
 }) {
   const gt = useGT();
   const time = useTime();
@@ -231,6 +234,8 @@ export function VersionsPanel({
                 aria-label={gt`Open version ${{ number: version.number }}`}
                 onClick={() =>
                   void run(async () => {
+                    if (await open?.(version))
+                      return gt`Opened. The draft you had is kept as a version.`;
                     const old = await readVersion(project, version.number);
                     if (!old) return failed;
                     if (

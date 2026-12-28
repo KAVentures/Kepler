@@ -5,8 +5,8 @@ import {
 } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
-import { DownloadIcon, EllipsisIcon, LayoutTemplateIcon } from "lucide-react";
-import { useState } from "react";
+import { DownloadIcon, FolderOpenIcon, LayoutTemplateIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Button } from "../components/ui/button";
 import {
   Dialog,
@@ -67,32 +67,68 @@ export function FilesDialog({
   project,
   draft,
   pages,
+  session,
   edit,
   close,
 }: {
   project: EnvironmentProject;
   draft: Draft;
   pages: boolean;
+  session: ManuscriptSession;
   edit: (patch: Partial<Draft>) => void;
   close: () => void;
 }) {
+  const gt = useGT();
+  const [notice, setNotice] = useState("");
+  const [opening, setOpening] = useState(false);
+  const openWord = async (file: File) => {
+    setOpening(true);
+    setNotice(gt`Opening ${{ file: file.name }}…`);
+    const outcome = await session.openWord(file).catch(() => "damaged" as const);
+    setOpening(false);
+    if (outcome === "opened") return close();
+    setNotice(
+      outcome === "smaller"
+        ? gt`Opened. Its pictures were too large to save here, so they were made smaller. Your own file has not changed.`
+        : outcome === "large"
+          ? gt`This file is over 8 MB even with smaller pictures. Nothing was replaced.`
+          : outcome === "damaged"
+            ? gt`This Word file could not be read. Open it in Word, save it again and retry. Nothing was replaced.`
+            : gt`That did not work. Nothing was replaced. If the file is open in Word, close it and try again.`,
+    );
+  };
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogPopup>
         <DialogHeader>
           <DialogTitle>
-            <T>Import and earlier versions</T>
+            <T>Open a file or an earlier version</T>
           </DialogTitle>
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-4 text-sm">
-            <ManuscriptImport project={project} draft={draft} apply={edit} />
+            <fieldset disabled={opening} className="min-w-0 space-y-2">
+              <ManuscriptImport
+                project={project}
+                draft={draft}
+                apply={edit}
+                openWord={(file) => void openWord(file)}
+              />
+              <p className="text-xs text-muted-foreground">
+                <T>
+                  A Word file opens with its figures, tables, comments and tracked changes. What you
+                  have now is kept as a version.
+                </T>
+              </p>
+              {notice && <p role="status">{notice}</p>}
+            </fieldset>
             <VersionsPanel
               project={project}
               draft={draft}
               reviewed={undefined}
               replace={edit}
               pages={pages}
+              open={session.goBackTo}
             />
           </div>
         </DialogPanel>
@@ -109,6 +145,7 @@ export function ManuscriptTools({
   edit,
   ask,
   tell,
+  versions,
 }: {
   project: EnvironmentProject;
   draft: Draft;
@@ -116,6 +153,7 @@ export function ManuscriptTools({
   edit: (patch: Partial<Draft>) => void;
   ask: (text: string) => void;
   tell: (notice: string) => void;
+  versions: ReactNode;
 }) {
   const gt = useGT();
   const shelf = useStudyFile(project, shelfFile);
@@ -208,16 +246,18 @@ export function ManuscriptTools({
         </MenuPopup>
       </Menu>
       <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        aria-label={gt`Import and earlier versions`}
+        size="sm"
+        variant="outline"
         onClick={() => void session.flush().then(() => setOpen("files"))}
       >
-        <EllipsisIcon />
+        <FolderOpenIcon />
+        <T>Open</T>
       </Button>
+      {versions}
       {open === "files" && (
         <FilesDialog
           pages
+          session={session}
           project={project}
           draft={draft}
           edit={edit}

@@ -21,9 +21,11 @@ import { revisedPaper } from "./revisedPaper";
 import { openApp } from "../openApp";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useRightPanelStore } from "../../src/rightPanelStore";
+import { useChatMaterial } from "../../src/kepler/chatMaterial";
 import { manuscriptSession } from "../../src/kepler/manuscriptSession";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { installStudyFolder } from "./studyFolder";
+import { base64Bytes } from "../../src/lib/base64";
 import { markdownFromWord, wordFromMarkdown } from "../../src/kepler/wordFile";
 
 /** Accepts every upload under its own id without sending its bytes, until disposed. */
@@ -1227,6 +1229,72 @@ export function registerResearchWorkspaceTests() {
     );
     await page.getByRole("button", { name: "Research together" }).click();
     await expect.element(page.getByRole("list", { name: "AIs to ask" })).toBeVisible();
+    await closeManuscript();
+  });
+  it("chooses how hard each of several AIs thinks", async () => {
+    const effort = {
+      id: "reasoningEffort",
+      label: "Reasoning",
+      type: "select",
+      options: [
+        { id: "low", label: "Low" },
+        { id: "medium", label: "Medium", isDefault: true },
+        { id: "high", label: "High" },
+      ],
+    };
+    using _environment = installFakeEnvironment([], {
+      providers: [
+        {
+          ...CODEX_PROVIDER,
+          models: CODEX_PROVIDER.models.map((model) => ({
+            ...model,
+            capabilities: { optionDescriptors: [effort] },
+          })),
+        },
+        CLAUDE_PROVIDER,
+      ],
+    });
+    using _folder = installStudyFolder();
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: "Research together" }).click();
+    const pick = page.getByRole("checkbox", { name: /GPT-5.4/ });
+    await expect.element(pick).toBeInTheDocument();
+    pick.element().focus();
+    await userEvent.keyboard(" ");
+    const level = page.getByRole("combobox", { name: "Effort of GPT-5.4" });
+    await expect.element(level).toHaveTextContent("Medium");
+    level.element().focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(page.getByRole("option", { name: "High" })).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect.element(level).toHaveTextContent("High");
+    await userEvent.keyboard("{Escape}");
+    useChatMaterial.setState(useChatMaterial.getInitialState());
+  });
+  it("opens a Word file as it is and goes back to the pages before it", async () => {
+    using _environment = installFakeEnvironment([], { providers: [CODEX_PROVIDER] });
+    using folder = installStudyFolder();
+    folder.files.set("Kepler/Main.docx", await wordFromMarkdown("We enrolled 40 mice."));
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: "Review my work" }).click();
+    const pages = page.getByRole("group", { name: "Manuscript pages" });
+    await expect.element(pages.getByText("We enrolled 40 mice.")).toBeVisible();
+    const paper = await wordFromMarkdown("A paper from Word.");
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await page
+      .getByLabelText("Import manuscript")
+      .upload(new File([base64Bytes(paper)], "Paper.docx"));
+    await expect.element(pages.getByText("A paper from Word.")).toBeVisible();
+    await vi.waitFor(() => expect(folder.files.get("Kepler/Main.docx")).toBe(paper));
+    await page.getByRole("button", { name: "Go to the version before this" }).click();
+    const old = page.getByRole("group", { name: "Pages of an earlier version" });
+    await expect.element(old.getByText("We enrolled 40 mice.")).toBeVisible();
+    await page.getByRole("button", { name: "Use this version" }).click();
+    await expect.element(pages.getByText("We enrolled 40 mice.")).toBeVisible();
+    expect(folder.json("draft.json")).toMatchObject({ body: "We enrolled 40 mice." });
+    expect(folder.json("versions.json").items).toHaveLength(2);
     await closeManuscript();
   });
   it("marks a suggested change on the pages and counts it only after Keep", async () => {
