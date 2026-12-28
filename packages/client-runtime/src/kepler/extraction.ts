@@ -1,7 +1,10 @@
+import type { Effect } from "./pooling.ts";
+
 export type Extraction = {
   /** Keyed by the field's name, so a renamed field gets its old answers back when renamed back. */
   values: Record<string, { value: string; quote: string }>;
   bias: Record<string, Record<string, { level: string; reason: string }>>;
+  effect?: Effect;
   by: string;
   at: string;
   checked?: { by: string; at: string };
@@ -43,7 +46,7 @@ const own = <T>(record: Record<string, T>, key: string): T | undefined =>
 /** Any edit withdraws an earlier check, since that person saw something else. */
 export function editExtraction(
   extraction: Extraction,
-  change: Partial<Pick<Extraction, "values" | "bias">>,
+  change: Partial<Pick<Extraction, "values" | "bias" | "effect">>,
   by: string,
   at: string,
 ): Extraction {

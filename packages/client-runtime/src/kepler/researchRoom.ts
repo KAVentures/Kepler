@@ -5,7 +5,9 @@ export { indexSources, searchSources } from "./sourceSearch.ts";
 
 export * from "./extraction.ts";
 export * from "./commandRuns.ts";
-export * from "./flowDiagram.ts";
+export { flowDiagram } from "./flowDiagram.ts";
+export { forestPlot, formatEffect } from "./forestPlot.ts";
+export { pool, readEffect, type Effect, type Measure } from "./pooling.ts";
 export * from "./roomSpending.ts";
 export * from "./screening.ts";
 export { roomBilling, tightestWindow, type Billing } from "./roomBilling.ts";

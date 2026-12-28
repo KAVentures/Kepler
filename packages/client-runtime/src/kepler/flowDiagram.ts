@@ -6,7 +6,7 @@ export type FlowStep = {
 };
 export type FlowStage = { title: string; steps: readonly FlowStep[] };
 
-const escape = (text: string) =>
+export const escapeXml = (text: string) =>
   text
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/gu, "")
     .replaceAll("&", "&amp;")
@@ -14,7 +14,7 @@ const escape = (text: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 // SVG text does not wrap, so lines break by an estimate where Chinese, Japanese and Korean count double.
-const width = (text: string) =>
+export const textWidth = (text: string) =>
   [...text].reduce(
     (sum, c) =>
       sum +
@@ -25,8 +25,8 @@ function wrap(text: string, limit: number) {
   const lines = [""];
   // Splits after spaces, and inside anything that is longer than a line.
   for (const word of text.match(/\S+\s*|\s+/gu) ?? [])
-    for (const part of width(word.trimEnd()) > limit ? [...word] : [word]) {
-      if (lines.at(-1) && width(lines.at(-1)! + part.trimEnd()) > limit) lines.push("");
+    for (const part of textWidth(word.trimEnd()) > limit ? [...word] : [word]) {
+      if (lines.at(-1) && textWidth(lines.at(-1)! + part.trimEnd()) > limit) lines.push("");
       lines[lines.length - 1] += part;
     }
   return lines.map((line) => line.trimEnd());
@@ -44,7 +44,7 @@ export function flowDiagram(stages: readonly FlowStage[], heading = "") {
     lines
       .map(
         (line, i) =>
-          `<text x="${x + box.pad}" y="${y + box.pad + 13 + i * box.line}">${escape(line)}</text>`,
+          `<text x="${x + box.pad}" y="${y + box.pad + 13 + i * box.line}">${escapeXml(line)}</text>`,
       )
       .join("");
   const rectangle = (lines: readonly string[], x: number, y: number, height: number) =>
@@ -63,7 +63,7 @@ export function flowDiagram(stages: readonly FlowStage[], heading = "") {
       const main = fit(step.main);
       const side = step.side && fit(step.side);
       // The stage name runs up the side, so a stage with one short step still has to fit it.
-      const height = Math.max(tall(main), steps.length === 1 ? width(title) * 8 + 16 : 0);
+      const height = Math.max(tall(main), steps.length === 1 ? textWidth(title) * 8 + 16 : 0);
       if (below !== null) shapes.push(arrow(middle, below, middle, y));
       shapes.push(rectangle(main, columns.main, y, height));
       if (side) {
@@ -78,7 +78,7 @@ export function flowDiagram(stages: readonly FlowStage[], heading = "") {
     const center = (start + end) / 2;
     shapes.push(
       `<rect x="8" y="${start}" width="28" height="${end - start}" rx="6" fill="#dbe7f5" stroke="#000"/>` +
-        `<text x="22" y="${center}" transform="rotate(-90 22 ${center})" text-anchor="middle" dominant-baseline="central" font-weight="bold">${escape(title)}</text>`,
+        `<text x="22" y="${center}" transform="rotate(-90 22 ${center})" text-anchor="middle" dominant-baseline="central" font-weight="bold">${escapeXml(title)}</text>`,
     );
   }
   const height = y - gap + 8;
@@ -89,7 +89,7 @@ export function flowDiagram(stages: readonly FlowStage[], heading = "") {
     top
       .map(
         (line, i) =>
-          `<text x="8" y="${20 + i * box.line}" font-weight="bold">${escape(line)}</text>`,
+          `<text x="8" y="${20 + i * box.line}" font-weight="bold">${escapeXml(line)}</text>`,
       )
       .join("") +
     shapes.join("") +

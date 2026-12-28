@@ -404,10 +404,13 @@ export function registerResearchWorkspaceTests() {
     expect((diagram as HTMLImageElement).naturalWidth).toBeGreaterThan(600);
     const saved = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     await button("Download the diagram (PNG)").click();
-    await vi.waitFor(() =>
-      expect(saved.mock.contexts.map((link) => (link as HTMLAnchorElement).download)).toEqual([
-        "Kepler-prisma-flow.png",
-      ]),
+    // Drawing the large picture can take more than a second on a busy computer.
+    await vi.waitFor(
+      () =>
+        expect(saved.mock.contexts.map((link) => (link as HTMLAnchorElement).download)).toEqual([
+          "Kepler-prisma-flow.png",
+        ]),
+      { timeout: 8_000 },
     );
     saved.mockRestore();
     await button("Add included papers to Sources · 1").click();
@@ -522,6 +525,89 @@ export function registerResearchWorkspaceTests() {
     await exportZip.click();
     await expect.element(page.getByText(/systematic review files are missing/)).toBeVisible();
     expect(download).toHaveBeenCalledTimes(1);
+  });
+  it("combines finished papers in a forest plot and names the ones it leaves out", async () => {
+    using _environment = installFakeEnvironment([]);
+    const ids = ["R1", "R2", "R3"];
+    const vote = Object.fromEntries(ids.map((id) => [id, { choice: "include", at: "t" }]));
+    const bias = Object.fromEntries(
+      [
+        "Randomization process",
+        "Deviations from intended interventions",
+        "Missing outcome data",
+        "Measurement of the outcome",
+        "Selection of the reported result",
+        "Overall",
+      ].map((domain) => [domain, { level: "Low", reason: "p. 4" }]),
+    );
+    const done = {
+      values: { "Sample size": { value: "84", quote: "" } },
+      bias: { "RoB 2": bias },
+      by: "Ada",
+      at: "t",
+    };
+    using folder = installStudyFolder({
+      "Kepler/data/screening.json": JSON.stringify({
+        nextRecord: 4,
+        nextFile: 2,
+        criteria: "",
+        reasons: ["Wrong population"],
+        needed: 1,
+        reviewers: ["Ada"],
+        searches: [
+          { id: "s", source: "PubMed", query: "", date: "", found: 3, files: [1], skipped: 0 },
+        ],
+        settled: { title: {}, full: {} },
+        fields: ["Sample size"],
+      }),
+      "Kepler/data/screening/records-1.json": JSON.stringify({
+        items: ids.map((id) => ({
+          id,
+          search: "s",
+          record: { title: "Trial " + id, doi: "", date: "", abstract: "", url: "", authors: [] },
+        })),
+      }),
+      "Kepler/data/screening/votes-1.json": JSON.stringify({ title: vote, full: vote }),
+      "Kepler/data/screening/data-R1.json": JSON.stringify(done),
+      "Kepler/data/screening/data-R2.json": JSON.stringify({
+        ...done,
+        effect: { estimate: "0.50", low: "0.25", high: "1.00" },
+      }),
+      "Kepler/data/screening/data-R3.json": JSON.stringify(done),
+    });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /^Sources/ }).click();
+    await button("Screen papers for a systematic review").click();
+    await button("Ada").click();
+    await button("Data and bias").click();
+    await expect.element(button("Open").first()).toBeVisible();
+    expect(document.body.textContent).not.toContain("Combined result");
+    await page.getByText("What to collect").click();
+    await page.getByLabelText("Combine results across papers").selectOptions("ratio");
+    await expect.element(page.getByText(/At least two finished papers/)).toBeVisible();
+    await button("Open").first().click();
+    await page.getByLabelText("Estimate", { exact: true }).fill("0,5");
+    await expect.element(page.getByText(/Enter all three as plain numbers/)).toBeVisible();
+    await page.getByLabelText("Estimate", { exact: true }).fill("0.50");
+    await page.getByLabelText("95% interval, from").fill("0.25");
+    await page.getByLabelText("95% interval, to").fill("1.00");
+    await vi.waitFor(() =>
+      expect(folder.json("screening/data-R1.json").effect).toEqual({
+        estimate: "0.50",
+        low: "0.25",
+        high: "1.00",
+      }),
+    );
+    await button("Back to included papers").click();
+    await expect.element(page.getByRole("img", { name: /Forest plot of 2 papers/ })).toBeVisible();
+    // Two equal results: 0.5 with t(1) = 12.7 in place of 1.96 and a standard error of 0.25, as metafor gives.
+    await expect.element(page.getByText("0.50 [0.02, 12.0], from 2 papers")).toBeVisible();
+    await expect.element(page.getByText(/^Not included, .*: R3$/)).toBeVisible();
+    await page.getByText("What to collect").click();
+    await page.getByLabelText("Combine results across papers").selectOptions("");
+    await expect.element(page.getByText(/^Not included/)).not.toBeInTheDocument();
+    expect(folder.json("screening/data-R1.json").effect.estimate).toBe("0.50");
   });
   it("resumes saved findings without contacting a reviewer", async () => {
     using _environment = installFakeEnvironment([]);

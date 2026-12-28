@@ -7,6 +7,7 @@ import {
   type Ballot,
   type BiasTool,
   type Extraction,
+  type Measure,
   type ScreenRecord,
   type ScreeningFlow,
   type Settled,
@@ -38,6 +39,8 @@ export type Screening = {
   /** What to collect from included papers. Absent until somebody changes the defaults. */
   fields?: string[];
   tool?: BiasTool;
+  /** Set when the results are combined. `outcome` names the one result every paper gives. */
+  pooling?: { measure: Measure; outcome: string } | undefined;
 };
 export const defaultFields = [
   "Country and setting",
@@ -87,6 +90,10 @@ export const screeningFile: StudyFileKind<Screening> = {
     (data.fields === undefined || strings(data.fields)) &&
     (data.tool === undefined ||
       (typeof data.tool === "string" && Object.hasOwn(biasTools, data.tool))) &&
+    (data.pooling === undefined ||
+      (isObject(data.pooling) &&
+        (data.pooling.measure === "ratio" || data.pooling.measure === "difference") &&
+        typeof data.pooling.outcome === "string")) &&
     Array.isArray(data.searches) &&
     data.searches.every(
       (item) =>
@@ -148,6 +155,11 @@ export const extractionFile = (record: string) =>
     isEntries(data.values, ["value", "quote"]) &&
     isObject(data.bias) &&
     Object.values(data.bias).every((tool) => isEntries(tool, ["level", "reason"])) &&
+    (data.effect === undefined ||
+      (isObject(data.effect) &&
+        ["estimate", "low", "high"].every(
+          (key) => typeof (data.effect as Loose)[key] === "string",
+        ))) &&
     (data.checked === undefined || (isObject(data.checked) && typeof data.checked.by === "string"))
       ? (data as Extraction)
       : null,
@@ -295,6 +307,9 @@ export function extractionCsv(
       "DOI",
       ...fields.flatMap((field) => [field, field + " (quote)"]),
       ...domains.flatMap((domain) => [tool + ": " + domain, tool + ": " + domain + " (reason)"]),
+      "Estimate",
+      "95% CI low",
+      "95% CI high",
       "Last edited by",
       "Checked by",
       "Finished",
@@ -313,6 +328,9 @@ export function extractionCsv(
         extraction.bias[tool]?.[domain]?.level ?? "",
         extraction.bias[tool]?.[domain]?.reason ?? "",
       ]),
+      extraction.effect?.estimate ?? "",
+      extraction.effect?.low ?? "",
+      extraction.effect?.high ?? "",
       extraction.by,
       extraction.checked?.by ?? "",
       state.done ? "Yes" : "No",

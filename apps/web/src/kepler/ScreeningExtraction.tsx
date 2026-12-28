@@ -5,12 +5,16 @@ import {
   checkExtraction,
   editExtraction,
   extractionState,
+  readEffect,
   type BiasTool,
   type Extraction,
+  type Measure,
 } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { Input } from "../components/ui/input";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
+import { CombinedResults } from "./CombinedResults";
 import { downloadText } from "./referenceExchange";
 import { PaperDetails } from "./ScreeningCard";
 import { StudyStatus } from "./StudyStatus";
@@ -60,6 +64,7 @@ function PaperForm({
   extraction,
   fields,
   tool,
+  pooling,
   needed,
   me,
   save,
@@ -68,6 +73,7 @@ function PaperForm({
   extraction: Extraction;
   fields: readonly string[];
   tool: BiasTool;
+  pooling: Screening["pooling"];
   needed: number;
   me: string;
   save: (next: Extraction) => void;
@@ -77,6 +83,8 @@ function PaperForm({
   const domains = useDomainNames();
   const state = extractionState(extraction, fields, tool, needed);
   const answers = extraction.bias[tool] ?? {};
+  const effect = extraction.effect ?? { estimate: "", low: "", high: "" };
+  const reading = pooling && readEffect(effect, pooling.measure);
   const checked = checkExtraction(extraction, me, now());
   const judge = (domain: string, change: { level?: string; reason?: string }) => {
     const before = answers[domain] ?? { level: "", reason: "" };
@@ -140,6 +148,58 @@ function PaperForm({
           );
         })}
       </section>
+      {pooling && reading && (
+        <section className="space-y-3">
+          <strong>
+            <T>Result to combine</T>
+            {pooling.outcome && " · " + pooling.outcome}
+          </strong>
+          <p className={note}>
+            <T>
+              Copy the estimate and its 95% confidence interval as the paper gives them, with a
+              decimal point. Leave this empty if the paper does not report them.
+            </T>
+          </p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {(
+              [
+                ["estimate", gt`Estimate`],
+                ["low", gt`95% interval, from`],
+                ["high", gt`95% interval, to`],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="space-y-1">
+                <span className="text-xs font-medium">{label}</span>
+                <Input
+                  value={effect[key]}
+                  inputMode="text"
+                  onChange={(event) =>
+                    save(
+                      editExtraction(
+                        extraction,
+                        { effect: { ...effect, [key]: event.target.value } },
+                        me,
+                        now(),
+                      ),
+                    )
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <p role="status" className="text-xs">
+            {reading.problem === "number"
+              ? gt`Enter all three as plain numbers, such as 0.82.`
+              : reading.problem === "order"
+                ? gt`The estimate has to lie inside its interval.`
+                : reading.problem === "ratio"
+                  ? gt`A ratio has to be above zero. Check the kind of result under What to collect.`
+                  : reading.problem === null && reading.uneven
+                    ? gt`The estimate is far from the middle of its interval. Check for a typo.`
+                    : null}
+          </p>
+        </section>
+      )}
       <section className="space-y-3">
         <strong>
           <T>Risk of bias</T> · {tool}
@@ -292,6 +352,7 @@ export function ScreeningExtraction({
           extraction={row.extraction}
           fields={fields}
           tool={tool}
+          pooling={plan.pooling}
           needed={plan.needed}
           me={me}
           save={(next) => void files[index]!.save(next)}
@@ -365,6 +426,7 @@ export function ScreeningExtraction({
           </table>
         </div>
       </div>
+      {plan.pooling && <CombinedResults pooling={plan.pooling} rows={rows} />}
       <Button
         variant="outline"
         onClick={() => downloadText("Kepler-extracted-data.csv", extractionCsv(rows, fields, tool))}
@@ -411,6 +473,42 @@ export function ScreeningExtraction({
             <option value="ROBINS-I">{gt`ROBINS-I, for non-randomized studies`}</option>
           </select>
         </label>
+        <label className="flex flex-wrap items-center gap-2">
+          <T>Combine results across papers</T>
+          <select
+            className="rounded-lg border bg-background p-2"
+            aria-label={gt`Combine results across papers`}
+            value={plan.pooling?.measure ?? ""}
+            onChange={(event) =>
+              save({
+                pooling: event.target.value
+                  ? {
+                      measure: event.target.value as Measure,
+                      outcome: plan.pooling?.outcome ?? "",
+                    }
+                  : undefined,
+              })
+            }
+          >
+            <option value="">{gt`No`}</option>
+            <option value="ratio">{gt`Yes, a ratio (odds, risk or hazard ratio)`}</option>
+            <option value="difference">{gt`Yes, a difference (in means or risks)`}</option>
+          </select>
+        </label>
+        {plan.pooling && (
+          <label className="block space-y-1">
+            <span className="text-xs">
+              <T>The one outcome, comparison and time point to combine</T>
+            </span>
+            <Input
+              value={plan.pooling.outcome}
+              placeholder={gt`e.g. Risk ratio for relapse at 12 months`}
+              onChange={(event) =>
+                save({ pooling: { ...plan.pooling!, outcome: event.target.value } })
+              }
+            />
+          </label>
+        )}
       </details>
     </div>
   );

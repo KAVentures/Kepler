@@ -8,29 +8,11 @@ import {
 } from "@t3tools/client-runtime/research-room";
 import { Button } from "../components/ui/button";
 import { newMessageId } from "../lib/utils";
-import {
-  appendReferences,
-  asRis,
-  downloadBlob,
-  downloadText,
-  possibleDuplicates,
-} from "./referenceExchange";
+import { DiagramFigure } from "./DiagramFigure";
+import { appendReferences, asRis, downloadText, possibleDuplicates } from "./referenceExchange";
 import { decisionsCsv, flowCsv, type Paper, type Screening } from "./screeningData";
 import type { Shelf } from "./studyData";
 import { maxFileBytes } from "./studyFiles";
-
-const svgFile = (svg: string) => new Blob([svg], { type: "image/svg+xml" });
-/** Word shows a PNG everywhere, while some older versions cannot open an SVG. */
-async function pngFile(svg: string) {
-  const image = new Image();
-  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth * 3;
-  canvas.height = image.naturalHeight * 3;
-  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-}
 
 export function ScreeningFlowPanel({
   plan,
@@ -104,11 +86,6 @@ export function ScreeningFlowPanel({
     ],
     flow.complete ? "" : gt`DRAFT · Screening is not finished, so these numbers will still change.`,
   );
-  async function downloadPng() {
-    const png = await pngFile(diagram).catch(() => null);
-    if (png) downloadBlob("Kepler-prisma-flow.png", png);
-    else setMessage(gt`Could not make the picture. Download the SVG instead.`);
-  }
   function addToSources() {
     const next = appendReferences(shelf, fresh, newMessageId);
     if (new TextEncoder().encode(JSON.stringify(next, null, 2) + "\n").length > maxFileBytes) {
@@ -134,24 +111,11 @@ export function ScreeningFlowPanel({
         </p>
       )}
       {papers.length > 0 && (
-        <figure className="space-y-2">
-          <img
-            className="w-full max-w-2xl rounded-lg border"
-            alt={gt`PRISMA flow diagram. The table below has the same numbers.`}
-            src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(diagram)}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => void downloadPng()}>
-              <T>Download the diagram (PNG)</T>
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => downloadBlob("Kepler-prisma-flow.svg", svgFile(diagram))}
-            >
-              <T>Download the diagram (SVG)</T>
-            </Button>
-          </div>
-        </figure>
+        <DiagramFigure
+          name="Kepler-prisma-flow"
+          svg={diagram}
+          alt={gt`PRISMA flow diagram. The table below has the same numbers.`}
+        />
       )}
       <table className="w-full text-sm">
         <tbody>
