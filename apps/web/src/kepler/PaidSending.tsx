@@ -131,7 +131,9 @@ export function PaidSending({
         <p role="alert">
           {blocked === "reached"
             ? gt`You reached your monthly limit. Raise it or choose other models.`
-            : gt`Kepler cannot check your limit because some costs could not be read. Clear the limit to send anyway, or choose other models.`}
+            : blocked === "would"
+              ? gt`This message would probably take you past your monthly limit. Raise it or choose other models.`
+              : gt`Kepler cannot check your limit because some costs could not be read. Clear the limit to send anyway, or choose other models.`}
         </p>
       )}
       <p className="text-xs leading-relaxed text-muted-foreground">

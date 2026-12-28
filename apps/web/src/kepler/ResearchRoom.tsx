@@ -16,6 +16,7 @@ import type { StudioSource } from "./manuscriptWorkflow";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { Composer, composerKey, emptyComposer } from "./roomComposer";
 import { useIssueLabels } from "./useIssueLabels";
+import { useRunStatus } from "./useRunStatus";
 import { useCurrentStudy } from "./currentStudy";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -25,8 +26,10 @@ import {
   evidenceAtSend,
   maxRoomCharacters,
   modelName,
+  questionAtSend,
   roomChoices,
   roomPrompt,
+  secondOpinion,
   type RoomPhase,
 } from "@t3tools/client-runtime/research-room";
 import type {
@@ -174,13 +177,17 @@ function Reply({
   thread,
   selected,
   toggle,
+  askAnother,
   group = false,
 }: {
   thread: EnvironmentThreadShell;
   selected: boolean;
   group?: boolean;
   toggle: (s: Source) => void;
+  /** Prepares a question to another model about this reply and the message it answered. */
+  askAnother: (reply: Source, instanceId: string, prompt: string) => void;
 }) {
+  const runStatus = useRunStatus();
   const ref = scopeThreadRef(thread.environmentId, thread.id);
   const projection = useThreadProjection(ref)?.projection;
   const messages = projection?.messages ?? [];
@@ -203,6 +210,13 @@ function Reply({
       : undefined;
   const model =
     projection?.runs.find((r) => r.id === answer?.runId)?.modelSelection ?? thread.modelSelection;
+  const prompt =
+    messages.findLast((m) => m.role === "user" && m.runId === answer?.runId)?.text ??
+    (group || second < 0 ? (messages[0]?.text ?? "") : "");
+  const run = projection?.runs.find((r) =>
+    group ? r.ordinal === 1 : r.id === thread.latestRun?.runId,
+  );
+  const status = run?.status ?? thread.latestRun?.status;
   const name = modelName(useAtomValue(primaryServerProvidersAtom), model);
   const ready = answer && !answer.streaming && thread.latestRun?.status === "completed";
   return (
@@ -233,18 +247,13 @@ function Reply({
             className="text-sm"
           />
         </div>
-      ) : (
-        <p className={subtle}>{thread.latestRun?.status}</p>
+      ) : null}
+      {(!answer?.text || (status && ["failed", "interrupted", "cancelled"].includes(status))) && (
+        <p className={subtle} role="status">
+          {runStatus(thread, run)}
+        </p>
       )}
-      {answer?.text && !answer.streaming && (
-        <CitationAudit
-          prompt={
-            messages.findLast((m) => m.role === "user" && m.runId === answer.runId)?.text ??
-            (group || second < 0 ? (messages[0]?.text ?? "") : "")
-          }
-          answer={answer.text}
-        />
-      )}
+      {answer?.text && !answer.streaming && <CitationAudit prompt={prompt} answer={answer.text} />}
       {later && (
         <details>
           <summary className="cursor-pointer text-xs">
@@ -275,6 +284,16 @@ function Reply({
           <T>Include reply in next round</T>
         </label>
       ) : null}
+      {answer?.text && !answer.streaming && status === "completed" && (
+        <Button
+          variant="outline"
+          onClick={() =>
+            askAnother({ id: thread.id, title: name, text: answer.text }, model.instanceId, prompt)
+          }
+        >
+          <T>Get a second opinion</T>
+        </Button>
+      )}
     </article>
   );
 }
@@ -345,6 +364,35 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
         ? replies.filter((r) => r.id !== reply.id)
         : [...replies, reply],
     );
+  const questionBox = useRef<HTMLTextAreaElement>(null);
+  function askAnother(reply: Source, instanceId: string, sent: string) {
+    const request = gt`Give a second opinion on the selected answer. Say where you agree, what you doubt and what is missing.`;
+    if (
+      question.trim() &&
+      !question.startsWith(request) &&
+      !window.confirm(gt`Replace the question you are writing?`)
+    )
+      return;
+    const refs = evidenceAtSend(sent).map((source) => source.ref);
+    const other = secondOpinion(
+      choices,
+      providers.find((p) => p.instanceId === instanceId)?.driver ?? "",
+    );
+    const asked = questionAtSend(sent).trim();
+    patch({
+      phase: "critique",
+      question: request + (asked ? "\n\n" + gt`The question was:` + " " + asked : ""),
+      included: sources.filter((s) => s.text && refs.includes(s.ref)).map((s) => s.id),
+      picks: other ? [other.key] : [],
+    });
+    setReplies([reply]);
+    setNotice(
+      other
+        ? gt`Nothing is sent yet. Check the question and who should answer, then review the message.`
+        : gt`Nothing is sent yet. Choose who should answer. Kepler only chooses for you when another company's plan already covers it.`,
+    );
+    questionBox.current?.focus();
+  }
   const [preview, setPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const lock = useRef(false);
@@ -582,6 +630,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                         group
                         selected={replies.some((r) => r.id === thread.id)}
                         toggle={toggleReply}
+                        askAnother={askAnother}
                       />
                     ) : (
                       <p className={subtle} key={discussion.ids[i]}>
@@ -698,6 +747,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                   </div>
                 )}
                 <Textarea
+                  ref={questionBox}
                   className="min-h-32"
                   aria-label={gt`Research question`}
                   rows={4}
@@ -855,6 +905,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
 
                       selected={replies.some((r) => r.id === t.id)}
                       toggle={toggleReply}
+                      askAnother={askAnother}
                     />
                   ))}
                 </div>

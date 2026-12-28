@@ -3,6 +3,7 @@ import { MessageId, ProjectId, TurnItemId } from "@t3tools/contracts/baseSchemas
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { STUDY_INVITE_HEADER, STUDY_INVITE_ROUTE } from "@t3tools/contracts/studyInvite";
+import { roomPrompt } from "@t3tools/client-runtime/research-room";
 import * as Effect from "effect/Effect";
 import { beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -1405,7 +1406,7 @@ export function registerResearchWorkspaceTests() {
     const calls: unknown[] = [];
     using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, (input) => {
       calls.push(input);
-      return Effect.never;
+      return Effect.die("The account has no credit left");
     });
     const totals = {
       uncachedInputTokens: 1,
@@ -1468,15 +1469,105 @@ export function registerResearchWorkspaceTests() {
     await agree.click();
     await expect.element(page.getByText(/You reached your monthly limit/)).toBeVisible();
     await expect.element(send).toBeDisabled();
+    await limit.fill("4");
+    await expect.element(page.getByText(/probably take you past your monthly limit/)).toBeVisible();
+    await expect.element(send).toBeDisabled();
     // Another chat spends past the new limit while this message is on screen.
     await limit.fill("5");
     spent = 6;
     await send.click();
     await expect.element(page.getByText(/^Not sent\./)).toBeVisible();
     expect(calls).toHaveLength(0);
-    await limit.fill("7");
+    await limit.fill("9");
+    // Going back cancels the consent as well as the message.
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Review message" }).click();
+    await expect.element(agree).not.toBeChecked();
+    await expect.element(send).toBeDisabled();
+    await agree.click();
     await send.click();
-    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    // A start that failed is reported and left alone, since sending again could cost twice.
+    await expect.element(page.getByText(/^Launch unconfirmed\./)).toBeVisible();
+    expect(calls).toHaveLength(1);
+  });
+  it("explains a used-up account and prepares a second opinion that only a plan may answer", async () => {
+    const prompt = roomPrompt(
+      "ask",
+      "Do naps help?",
+      [{ title: "Nap trial", text: "Naps helped 9 of 10.", ref: 2 }],
+      [],
+    );
+    const messagesOf = (thread: ReturnType<typeof threadWithHistory>, texts: string[]) =>
+      texts.map((text, i) => ({
+        id: MessageId.make(thread.id + "-" + i),
+        threadId: thread.id,
+        runId: thread.runs[0]!.id,
+        nodeId: null,
+        role: i ? ("assistant" as const) : ("user" as const),
+        text,
+        attachments: [],
+        streaming: false,
+        createdBy: "agent" as const,
+        creationSource: "provider" as const,
+        createdAt: thread.runs[0]!.requestedAt,
+        updatedAt: thread.runs[0]!.requestedAt,
+      }));
+    const answered = threadWithHistory("answered", 1);
+    const limited = threadWithHistory("limited", 1);
+    using _environment = installFakeEnvironment(
+      [
+        { ...answered, messages: messagesOf(answered, [prompt, "Yes, they help [S2]."]) },
+        {
+          ...limited,
+          runs: limited.runs.map((run) => ({ ...run, status: "failed" as const })),
+          messages: messagesOf(limited, [prompt]),
+          shell: { status: "failed", lastErrorClass: "usage_limit" },
+        },
+      ],
+      {
+        providers: [
+          CODEX_PROVIDER,
+          { ...CLAUDE_PROVIDER, auth: { status: "authenticated", type: "apiKey" } },
+          {
+            ...CLAUDE_PROVIDER,
+            instanceId: "plan",
+            displayName: "My plan",
+            auth: { status: "authenticated", type: "max" },
+          },
+        ],
+      },
+    );
+    using _folder = installStudyFolder({
+      "Kepler/data/sources.json": JSON.stringify({
+        next: 3,
+        items: [
+          { id: "a", ref: 1, title: "Other", text: "Private excerpt." },
+          { id: "b", ref: 2, title: "Nap trial", text: "Naps helped 9 of 10." },
+        ],
+      }),
+    });
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(1280, 850);
+    await using _app = await openApp("/");
+    await expect
+      .element(page.getByText(/reached its usage limit\. Nothing was sent/))
+      .toBeVisible();
+    await page.getByRole("button", { name: "Get a second opinion" }).click();
+    await expect
+      .element(page.getByLabelText("Research question"))
+      .toHaveValue(
+        "Give a second opinion on the selected answer. Say where you agree, what you doubt and what is missing.\n\nThe question was: Do naps help?",
+      );
+    await expect.element(page.getByText("My plan · Claude Opus 4.6").last()).toBeVisible();
+    await page.getByRole("button", { name: "Review message" }).click();
+    await expect.element(page.getByText("Review the exact message")).toBeVisible();
+    const message = document.querySelector("pre")?.textContent;
+    expect(message).toContain("Yes, they help [S2].");
+    expect(message).toContain("Naps helped 9 of 10.");
+    expect(message).not.toContain("Private excerpt.");
+    await expect.element(page.getByText("This message may cost money")).not.toBeInTheDocument();
+    expect(launch).not.toHaveBeenCalled();
   });
   it("previews distinct manuscript reviewer roles before launching two independent chats", async () => {
     using _environment = installFakeEnvironment([], {

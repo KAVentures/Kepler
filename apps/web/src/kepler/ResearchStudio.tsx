@@ -9,6 +9,7 @@ import {
   withoutFindings,
 } from "./findings";
 import { PaidSending, usePaidSending } from "./PaidSending";
+import { useRunStatus } from "./useRunStatus";
 import { CommandLogView, readCommandLog, RunConsent } from "./CommandLogView";
 import { Recipients } from "./Recipients";
 import { ReviewHistory } from "./ReviewHistory";
@@ -114,6 +115,7 @@ function Report({
 }) {
   const gt = useGT();
   const time = useTime();
+  const runStatus = useRunStatus();
   const providers = useAtomValue(primaryServerProvidersAtom);
   const ref = thread ? scopeThreadRef(thread.environmentId, thread.id) : null;
   const detail = useThreadProjection(ref);
@@ -166,8 +168,7 @@ function Report({
         </Link>
       )}
       <p className={note}>
-        {job.actual ?? job.label} ·{" "}
-        {job.collected ? time(job.collected) : (run?.status ?? gt`Waiting or unavailable`)}
+        {job.actual ?? job.label} · {job.collected ? time(job.collected) : runStatus(thread, run)}
       </p>
       {job.unconfirmed && !run && (
         <p>

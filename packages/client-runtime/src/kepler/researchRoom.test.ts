@@ -3,6 +3,8 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   firstGroupAnswer,
+  questionAtSend,
+  secondOpinion,
   roomBilling,
   roomChoices,
   roomPrompt,
@@ -108,4 +110,28 @@ it("claims a plan only where the account reports one and shows the limit nearest
   const limits = { driver: "claudeAgent", usageLimits: { windows } } as unknown as ServerProvider;
   expect(tightestWindow(limits, "claude-sonnet")).toEqual({ label: "Weekly", remaining: 30 });
   expect(tightestWindow(limits, "claude-opus")).toEqual({ label: "Opus", remaining: 5 });
+});
+
+it("recovers the question and only suggests a second opinion a plan covers", () => {
+  const source = [{ title: "A", text: "Evidence" }];
+  for (const phase of ["group", "critique", "ask"] as const)
+    expect(questionAtSend(roomPrompt(phase, " Do naps help? ", source, []))).toBe("Do naps help?");
+  expect(questionAtSend("Typed in Chat")).toBe("Typed in Chat");
+  const choice = (driver: string, type: string, model: string, isDefault = false) =>
+    ({
+      key: driver + type + model,
+      modelSelection: { model },
+      provider: {
+        driver,
+        auth: { status: "authenticated", type },
+        models: [{ slug: model, isDefault }],
+      },
+    }) as unknown as ReturnType<typeof roomChoices>[number];
+  const paid = choice("claudeAgent", "apiKey", "opus", true);
+  const own = choice("codex", "chatgpt", "gpt", true);
+  const small = choice("claudeAgent", "max", "haiku");
+  const usual = choice("claudeAgent", "max", "sonnet", true);
+  expect(secondOpinion([own, paid], "codex")).toBeUndefined();
+  expect(secondOpinion([own, paid, small], "codex")).toBe(small);
+  expect(secondOpinion([own, paid, small, usual], "codex")).toBe(usual);
 });

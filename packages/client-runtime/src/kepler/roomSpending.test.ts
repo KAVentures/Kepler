@@ -37,7 +37,8 @@ it("counts only pay-per-use recipients, by company, and stops at the limit", () 
   const plan = recipient("codex", "chatgpt", "gpt");
   const spending = roomSpending([key, plan], summary());
   expect(spending).toEqual([{ driver: "claudeAgent", spent: 4, complete: true, usual: 2 }]);
-  expect(spendingBlock(spending, 4.01)).toBeNull();
+  expect(spendingBlock(spending, 6)).toBeNull();
+  expect(spendingBlock(spending, 5.99)).toBe("would");
   expect(spendingBlock(spending, 4)).toBe("reached");
   expect(spendingBlock(spending, null)).toBeNull();
   expect(roomSpending([plan], null)).toEqual([]);

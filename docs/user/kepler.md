@@ -16,9 +16,15 @@ Both views use the same Kepler projects, accounts and permissions. This does not
 
 ## Control what you spend
 
-If a selected account charges for each use or sends to a custom address, Kepler asks before it sends anything from **Ask AI** or a manuscript review. It shows what that AI company’s chats from Kepler cost this month and, when it can, what a chat with that model usually costs. You can set a monthly limit for each AI company. Kepler then stops new messages once it is reached, or if the costs cannot be read.
+If a selected account charges for each use or sends to a custom address, Kepler asks before it sends anything from **Ask AI** or a manuscript review. It shows what that AI company’s chats from Kepler cost this month and, when it can, what a chat with that model usually costs. You can set a monthly limit for each AI company. Kepler then stops new messages once it is reached, when a message would probably pass it, or if the costs cannot be read.
 
 The limit applies to all studies on this computer, not to one study. Amounts are estimates from list prices. A reply that is already running can pass the limit, and follow-ups you send in **Chat** are not checked. When Kepler cannot tell how an account is charged, it says so but does not ask or apply the limit. For a hard limit, set one in your account with the AI company.
+
+If an account reaches its usage limit, Kepler says so on that reply. It never sends your question to another account instead.
+
+## Get a second opinion
+
+Choose **Get a second opinion** on a finished reply. Kepler prepares a message with that reply, your original question and the source excerpts sent with it. It chooses a model from another company only when a plan you already have covers it. Otherwise you choose. Nothing is sent until you have reviewed the message.
 
 ## Connect existing accounts
 

@@ -55,7 +55,7 @@ export function roomSpending(team: readonly Recipient[], summary: UsageSummary |
   });
 }
 
-/** A limit that cannot be checked stops a paid message, as reaching it does. */
+/** A message that would probably pass the limit is stopped too, as is one whose costs are unknown. */
 export const spendingBlock = (spending: readonly Spending[], limit: number | null) =>
   limit === null
     ? null
@@ -63,4 +63,6 @@ export const spendingBlock = (spending: readonly Spending[], limit: number | nul
       ? "reached"
       : spending.some(({ complete }) => !complete)
         ? "unknown"
-        : null;
+        : spending.some(({ spent, usual }) => spent + (usual ?? 0) > limit)
+          ? "would"
+          : null;
