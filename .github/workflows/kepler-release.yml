@@ -1,6 +1,11 @@
 name: Publish Kepler release
 on:
   workflow_dispatch:
+  # The README links to the latest release, so publishing each finished main build keeps it current.
+  workflow_run:
+    workflows: ["Kepler desktop preview"]
+    types: [completed]
+    branches: [main]
 permissions:
   contents: write
   actions: read
@@ -8,7 +13,10 @@ concurrency:
   group: kepler-release
 jobs:
   publish:
-    if: github.repository == 'KAVentures/Kepler' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'KAVentures/Kepler' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -38,6 +46,11 @@ jobs:
           done
           cd "$RUNNER_TEMP/out"
           version=$(basename "$RUNNER_TEMP"/in/*.deb | cut -d- -f2)
+          # A merge that kept the version number has nothing new to publish.
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && gh release view "kepler-v$version" > /dev/null 2>&1; then
+            echo "Kepler $version is already published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           cp "$RUNNER_TEMP"/in/*.deb Kepler-Linux-x64.deb
           cp "$RUNNER_TEMP"/in/*.exe Kepler-Windows-x64.exe
           cp "$RUNNER_TEMP"/in/*.dmg Kepler-Mac-arm64.dmg

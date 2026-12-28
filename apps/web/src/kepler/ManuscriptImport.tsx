@@ -2,6 +2,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
 import { Suspense, use, useState } from "react";
 import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
 import {
   Dialog,
   DialogDescription,
@@ -21,7 +22,7 @@ import { maxFileBytes, studyFile } from "./studyFiles";
 import { FileButton } from "./StudyStatus";
 import { chosenText, textChanges } from "./textChanges";
 import { keepDraft } from "./versions";
-import { inspectWordImport } from "./wordFile";
+import { inspectWordImport, notesWithComments, type WordComment } from "./wordFile";
 
 type Props = {
   project: EnvironmentProject;
@@ -94,6 +95,53 @@ function LatexNotes({ data }: { data: Awaited<ReturnType<typeof readLatex>> }) {
   );
 }
 
+function WordComments({
+  comments,
+  add,
+  setAdd,
+  disabled,
+}: {
+  comments: readonly WordComment[];
+  add: boolean;
+  setAdd: (add: boolean) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="space-y-2 rounded-lg border p-3">
+      <p className="font-medium">
+        <T>Open comments in this file</T> · {comments.length}
+      </p>
+      <ul className="max-h-48 space-y-2 overflow-auto wrap-anywhere">
+        {comments.map((comment, i) => (
+          // oxlint-disable-next-line react/no-array-index-key -- Two comments can be identical, and the list never changes.
+          <li key={i}>
+            {comment.quote && (
+              <span className="line-clamp-2 text-muted-foreground">“{comment.quote}”</span>
+            )}
+            {comment.notes.map((note, j) => (
+              // oxlint-disable-next-line react/no-array-index-key -- Two replies can be identical, and the list never changes.
+              <span key={j} className="block">
+                {note.author && <strong>{note.author}: </strong>}
+                {note.text}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+      <label className="flex items-start gap-2">
+        <Checkbox
+          checked={add}
+          disabled={disabled}
+          onCheckedChange={(checked) => setAdd(checked === true)}
+        />
+        <span>
+          <T>Add these comments to my notes, so an AI can help me respond to them</T>
+        </span>
+      </label>
+    </div>
+  );
+}
+
 type Preview = {
   name: string;
   draft: Draft;
@@ -121,6 +169,7 @@ function Review({
   const [compare, setCompare] = useState<"read" | "each" | null>(null);
   const [leftOut, setLeftOut] = useState<ReadonlySet<number>>(new Set());
   const [problem, setProblem] = useState("");
+  const [addComments, setAddComments] = useState(false);
   const draft = preview.draft;
   const original = data?.kind === "word" ? data.original : null;
   const plain = view === "original" && original !== null ? original : (data?.text ?? "");
@@ -151,14 +200,18 @@ function Review({
   const sources = latex
     ? [...draft.sources.filter((source) => !linked.has(source.id)), ...latex.sources]
     : draft.sources;
+  const comments = (data.kind === "word" && data.comments) || [];
+  const notes = addComments ? notesWithComments(draft.notes, comments) : draft.notes;
   const empty = !body.trim();
   const tooLarge =
     body.length > 500000 ||
-    new TextEncoder().encode(JSON.stringify({ ...draft, title, body, sources }, null, 2) + "\n")
-      .length > maxFileBytes ||
+    new TextEncoder().encode(
+      JSON.stringify({ ...draft, title, body, sources, notes }, null, 2) + "\n",
+    ).length > maxFileBytes ||
     (latex !== null &&
       new TextEncoder().encode(JSON.stringify(latex.shelf, null, 2) + "\n").length > maxFileBytes);
-  const unchanged = body === draft.body && title === draft.title;
+  const sameText = body === draft.body;
+  const unchanged = sameText && title === draft.title && notes === draft.notes;
   const blocked =
     choose || empty || tooLarge || unchanged || (deciding !== null && pieces === null);
   async function commit() {
@@ -180,6 +233,7 @@ function Review({
     // A project refresh can replace the open draft while the version is being saved.
     if (
       draft.body.trim() &&
+      !sameText &&
       !(await keepDraft(project, draft, gt`Before manuscript import`).catch(() => null))
     ) {
       setProblem(gt`Could not keep the previous version. Nothing was replaced.`);
@@ -188,7 +242,7 @@ function Review({
     } else if (latex?.added && !(await library.save(latex.shelf, true))) {
       setProblem(gt`Could not add the cited papers to your sources. Nothing was replaced.`);
     } else {
-      apply({ title, body, sources });
+      apply({ title, body, sources, notes });
       close();
     }
     setSaving(false);
@@ -201,8 +255,8 @@ function Review({
             <div className="space-y-1 rounded-lg bg-muted p-3">
               <p>
                 <T>
-                  Only the extracted text will enter your draft. Comments, pictures and layout stay
-                  in Word. Check tables, equations and references against the original.
+                  Only the extracted text will enter your draft. Pictures and layout stay in Word.
+                  Check tables, equations and references against the original.
                 </T>
               </p>
               {data.unsupported && (
@@ -214,6 +268,19 @@ function Review({
                 </p>
               )}
             </div>
+          )}
+          {data.kind === "word" && data.comments === null && (
+            <p className="font-medium">
+              <T>The comments in this file could not be read. Check them in Word.</T>
+            </p>
+          )}
+          {comments.length > 0 && (
+            <WordComments
+              comments={comments}
+              add={addComments}
+              setAdd={setAddComments}
+              disabled={saving}
+            />
           )}
           {data.kind === "pdf" && (
             <div className="space-y-1 rounded-lg bg-muted p-3">
@@ -330,7 +397,7 @@ function Review({
                   {body}
                 </p>
               )}
-              {unchanged && (
+              {sameText && title === draft.title && (
                 <p>
                   <T>The manuscript text is identical.</T>
                 </p>
@@ -353,7 +420,11 @@ function Review({
           <T>Cancel</T>
         </Button>
         <Button disabled={saving || blocked} onClick={() => void commit()}>
-          {draft.body.trim() ? gt`Replace draft text` : gt`Import text`}
+          {sameText && addComments
+            ? gt`Add comments to notes`
+            : draft.body.trim()
+              ? gt`Replace draft text`
+              : gt`Import text`}
         </Button>
       </DialogFooter>
     </>

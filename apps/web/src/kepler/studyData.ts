@@ -24,6 +24,8 @@ export type Discussion = {
   team: string[];
   /** The finished replies of this round. Their chats stay behind when the study folder moves. */
   answers?: { id: string; title: string; text: string }[];
+  /** One answer written from this round's replies. Its text stays empty until it is finished. */
+  combined?: { id: string; title: string; text: string };
   /** Its answers were written when source numbers still restarted every round. */
   earlierNumbers?: boolean;
 };
@@ -100,6 +102,7 @@ const isDiscussion = (value: unknown): value is Discussion =>
   isStrings(value.team) &&
   Array.isArray(value.history) &&
   value.history.every(isExcerpt) &&
+  (value.combined === undefined || isSource(value.combined)) &&
   (value.answers === undefined ||
     (Array.isArray(value.answers) &&
       value.answers.every((item) => isExcerpt(item) && typeof (item as Loose).id === "string")));
