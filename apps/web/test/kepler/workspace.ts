@@ -21,6 +21,8 @@ import { revisedPaper } from "./revisedPaper";
 import { openApp } from "../openApp";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useRightPanelStore } from "../../src/rightPanelStore";
+import { manuscriptSession } from "../../src/kepler/manuscriptSession";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { installStudyFolder } from "./studyFolder";
 import { markdownFromWord, wordFromMarkdown } from "../../src/kepler/wordFile";
 
@@ -53,6 +55,16 @@ function acceptUploads(): Disposable {
       for (const answer of answers) answer[Symbol.dispose]();
     },
   };
+}
+
+/** Closes the pages and waits for their last save, which outlives the panel. */
+async function closeManuscript() {
+  const project = { environmentId: ENVIRONMENT_ID, workspaceRoot: "/workspace/render" };
+  useRightPanelStore.setState({ byThreadKey: {} });
+  await expect
+    .element(page.getByRole("group", { name: "Manuscript pages" }))
+    .not.toBeInTheDocument();
+  await manuscriptSession(project as EnvironmentProject).flush();
 }
 
 // Reuse the chat integration suite’s transport and full application boot.
@@ -1190,19 +1202,24 @@ export function registerResearchWorkspaceTests() {
     await vi.waitFor(() => expect(composer.element().textContent).toMatch(/literature\s+review/));
     await expect.element(page.getByText("Source library")).toBeVisible();
     await page.getByRole("button", { name: "Review my work" }).click();
-    const manuscript = page.getByLabelText("Manuscript text");
-    await manuscript.fill("We enrolled 40 mice.\n\nThe effect was large.");
-    await vi.waitFor(() =>
-      expect(folder.json("draft.json")).toMatchObject({
-        body: "We enrolled 40 mice.\n\nThe effect was large.",
-      }),
+    // What someone types on the pages is the Word file and the text an AI reads.
+    const pages = page.getByRole("group", { name: "Manuscript pages" });
+    const writing = pages.getByLabelText("Document input");
+    await expect.element(writing).toBeInTheDocument();
+    await expect.element(pages.getByText("Loading document...")).not.toBeInTheDocument();
+    writing.element().focus();
+    await userEvent.keyboard("We enrolled 40 mice.");
+    await vi.waitFor(
+      () => expect(folder.json("draft.json")).toMatchObject({ body: "We enrolled 40 mice." }),
+      15_000,
+    );
+    expect(await markdownFromWord(folder.files.get("Kepler/Main.docx")!)).toBe(
+      "We enrolled 40 mice.",
     );
     // The message box already holds text, so a question about a passage waits for the researcher.
-    const box = manuscript.element() as HTMLTextAreaElement;
-    box.focus();
-    box.setSelectionRange(0, 20);
-    await userEvent.keyboard("{Shift}");
+    await userEvent.tripleClick(pages.getByText("We enrolled 40 mice."), { force: true });
     const question = page.getByLabelText("Ask about this text or say what to change");
+    await expect.element(question).toBeVisible();
     question.element().focus();
     await userEvent.keyboard("Is this enough?{Enter}");
     await vi.waitFor(() =>
@@ -1210,8 +1227,9 @@ export function registerResearchWorkspaceTests() {
     );
     await page.getByRole("button", { name: "Research together" }).click();
     await expect.element(page.getByRole("list", { name: "AIs to ask" })).toBeVisible();
+    await closeManuscript();
   });
-  it("puts a suggested change in the manuscript only after Keep, and takes it back", async () => {
+  it("marks a suggested change on the pages and counts it only after Keep", async () => {
     const thread = threadWithHistory("edit", 1);
     const run = thread.runs[0]!;
     using _environment = installFakeEnvironment([
@@ -1242,16 +1260,24 @@ export function registerResearchWorkspaceTests() {
     await using _app = await openApp("/" + ENVIRONMENT_ID + "/edit");
     await expect.element(page.getByTestId("composer-editor")).toBeVisible();
     useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
-    const text = page.getByLabelText("Manuscript text");
-    await expect.element(text).toHaveValue("Title\n\nNaps prove it.");
     // The second change has no certain place, so it can only be discarded.
     await expect.element(page.getByText(/cannot find this exact text/)).toBeVisible();
+    await expect.element(page.getByText(/Suggestion 1 of 1/)).toBeVisible();
+    // It is marked in the Word file, while the text an AI reads stays as it was.
+    const word = async () => {
+      const { default: Zip } = await import("jszip");
+      const zip = await Zip.loadAsync(folder.files.get("Kepler/Main.docx")!, { base64: true });
+      return zip.file("word/document.xml")!.async("string");
+    };
+    expect(await word()).toMatch(/<w:ins [^>]*>/);
+    expect(folder.json("draft.json").body).toBe("Title\n\nNaps prove it.");
     await page.getByRole("button", { name: "Keep", exact: true }).click();
-    await expect.element(text).toHaveValue("Title\n\nNaps may help.");
-    await vi.waitFor(() => expect(folder.json("draft.json").body).toContain("Naps may help."));
-    await page.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect.element(text).toHaveValue("Title\n\nNaps prove it.");
-    await expect.element(page.getByRole("button", { name: "Keep", exact: true })).toBeVisible();
+    await vi.waitFor(
+      () => expect(folder.json("draft.json").body).toBe("Title\n\nNaps may help."),
+      15_000,
+    );
+    expect(await word()).not.toMatch(/<w:(?:ins|del) /);
+    await closeManuscript();
   });
   it("launches one supervised chat per selected provider only after review", async () => {
     using _environment = installFakeEnvironment([], {
@@ -1625,42 +1651,67 @@ export function registerResearchWorkspaceTests() {
         scanDurationMs: 1,
       }),
     );
-    await using _app = await openApp("/research");
-    await page.getByLabelText("Research question").fill("Which estimates disagree?");
-    await page
-      .getByRole("combobox", { name: "Add a model" })
-      .selectOptions(page.getByRole("option", { name: /Claude Opus 4\.6/ }));
-    await page.getByRole("button", { name: "Review message" }).click();
-    const send = page.getByRole("button", { name: "Send to selected models" });
     const agree = page.getByLabelText("Yes, send this to accounts that charge for each use");
-    const limit = page.getByLabelText(/Monthly limit for each AI company/);
-    await expect.element(page.getByText(/\$3\.00 spent from Kepler this month/)).toBeVisible();
-    await expect.element(page.getByText(/about \$1\.50 on average/)).toBeVisible();
-    await expect.element(send).toBeDisabled();
-    await limit.fill("3");
-    await agree.click();
-    await expect.element(page.getByText(/You reached your monthly limit/)).toBeVisible();
-    await expect.element(send).toBeDisabled();
-    await limit.fill("4");
-    await expect.element(page.getByText(/probably take you past your monthly limit/)).toBeVisible();
-    await expect.element(send).toBeDisabled();
-    // Another chat spends past the new limit while this message is on screen.
-    await limit.fill("5");
-    spent = 6;
-    await send.click();
-    await expect.element(page.getByText(/^Not sent\./)).toBeVisible();
-    expect(calls).toHaveLength(0);
-    await limit.fill("9");
-    // Going back cancels the consent as well as the message.
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByRole("button", { name: "Review message" }).click();
-    await expect.element(agree).not.toBeChecked();
-    await expect.element(send).toBeDisabled();
-    await agree.click();
-    await send.click();
-    // A start that failed is reported and left alone, since sending again could cost twice.
-    await expect.element(page.getByText(/^Launch unconfirmed\./)).toBeVisible();
+    {
+      await using _app = await openApp("/research");
+      await page.getByLabelText("Research question").fill("Which estimates disagree?");
+      await page
+        .getByRole("combobox", { name: "Add a model" })
+        .selectOptions(page.getByRole("option", { name: /Claude Opus 4\.6/ }));
+      await page.getByRole("button", { name: "Review message" }).click();
+      const send = page.getByRole("button", { name: "Send to selected models" });
+      const limit = page.getByLabelText(/Monthly limit for each AI company/);
+      await expect.element(page.getByText(/\$3\.00 spent from Kepler this month/)).toBeVisible();
+      await expect.element(page.getByText(/about \$1\.50 on average/)).toBeVisible();
+      await expect.element(send).toBeDisabled();
+      await limit.fill("3");
+      await agree.click();
+      await expect.element(page.getByText(/You reached your monthly limit/)).toBeVisible();
+      await expect.element(send).toBeDisabled();
+      await limit.fill("4");
+      await expect
+        .element(page.getByText(/probably take you past your monthly limit/))
+        .toBeVisible();
+      await expect.element(send).toBeDisabled();
+      // Another chat spends past the new limit while this message is on screen.
+      await limit.fill("5");
+      spent = 6;
+      await send.click();
+      await expect.element(page.getByText(/^Not sent\./)).toBeVisible();
+      expect(calls).toHaveLength(0);
+      await limit.fill("9");
+      // Going back cancels the consent as well as the message.
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await page.getByRole("button", { name: "Review message" }).click();
+      await expect.element(agree).not.toBeChecked();
+      await expect.element(send).toBeDisabled();
+      await agree.click();
+      await send.click();
+      // A start that failed is reported and left alone, since sending again could cost twice.
+      await expect.element(page.getByText(/^Launch unconfirmed\./)).toBeVisible();
+      expect(calls).toHaveLength(1);
+    }
+    // The ordinary chat keeps the same promise.
+    await using _chat = await openApp("/");
+    const composer = page.getByTestId("composer-editor");
+    await composer.fill("Which estimates disagree?");
+    const press = async (name: string) => {
+      const button = page.getByRole("button", { name });
+      await expect.element(button).toBeEnabled();
+      button.element().focus();
+      await userEvent.keyboard("{Enter}");
+      await expect.element(button).not.toBeInTheDocument();
+    };
+    await userEvent.keyboard("{Enter}");
+    await press("Do not send");
     expect(calls).toHaveLength(1);
+    await composer.click();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(agree).toBeVisible();
+    agree.element().focus();
+    await userEvent.keyboard(" ");
+    await press("Send, and do not ask again in this chat");
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
   });
   it("explains a used-up account and prepares a second opinion that only a plan may answer", async () => {
     const prompt = roomPrompt(

@@ -9,11 +9,10 @@ import { Input } from "../components/ui/input";
 import type { Draft } from "./manuscriptWorkflow";
 import { StudyStatus, useTime } from "./StudyStatus";
 import { versionsFile } from "./studyData";
-import { readStudyFile, studyFolderName, useStudyFile } from "./studyFiles";
+import { studyFolderName, useStudyFile } from "./studyFiles";
 import { chosenText, textChanges } from "./textChanges";
 import {
   keepDraft,
-  mainPath,
   mainState,
   readVersion,
   saveVersion,
@@ -21,6 +20,7 @@ import {
   updateMain,
   type MainState,
 } from "./versions";
+import { mainPath, readWordFile } from "./manuscriptFile";
 import { markdownFromWord } from "./wordFile";
 
 export function VersionsPanel({
@@ -28,11 +28,14 @@ export function VersionsPanel({
   draft,
   replace,
   reviewed,
+  pages = false,
 }: {
   project: EnvironmentProject;
   draft: Draft;
   reviewed: Draft | undefined;
   replace: (draft: Draft) => void;
+  /** The pages of Main.docx are open and keep it up to date themselves. */
+  pages?: boolean;
 }) {
   const gt = useGT();
   const time = useTime();
@@ -87,9 +90,9 @@ export function VersionsPanel({
         draft={draft}
         reviewed={reviewed}
         versions={value.items}
-        word={state === "edited"}
+        word={!pages && state === "edited"}
       />
-      {state === "edited" && !latex && (
+      {state === "edited" && !latex && !pages && (
         <div className="space-y-2 rounded-lg bg-muted p-3">
           <p>
             <T>
@@ -138,7 +141,7 @@ export function VersionsPanel({
                   deciding
                     ? setEach(null)
                     : void run(async () => {
-                        const word = await readStudyFile(project, mainPath, "base64");
+                        const word = await readWordFile(project, mainPath);
                         if (!word?.revision || word.truncated) return failed;
                         const text = await markdownFromWord(word.contents);
                         if (text === draft.body) return gt`The manuscript text is identical.`;
@@ -153,11 +156,11 @@ export function VersionsPanel({
           </div>
         </div>
       )}
-      {state === "large" && !latex && (
+      {state === "large" && !latex && !pages && (
         <p className="rounded-lg bg-muted p-3">
           <T>
-            Main.docx is over 1 MB, usually because of pictures. Use Import to bring in its text. To
-            start a new Main.docx, rename this one in the folder first.
+            Main.docx is over 8 MB, usually because of pictures. Compress its pictures in Word, or
+            use Import to bring in its text.
           </T>
         </p>
       )}
@@ -183,7 +186,7 @@ export function VersionsPanel({
         >
           <T>Save version</T>
         </Button>
-        {!latex && (
+        {!latex && !pages && (
           <Button
             variant="outline"
             disabled={empty || state === "edited" || state === "large" || state === "unreadable"}

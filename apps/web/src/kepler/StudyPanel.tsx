@@ -1,6 +1,7 @@
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useProject } from "../state/entities";
 import { ManuscriptPanel } from "./ManuscriptPanel";
+import { useManuscriptProject } from "./manuscriptTarget";
 import { SourcesPanel } from "./SourcesPanel";
 
 export function StudyPanel({
@@ -14,11 +15,12 @@ export function StudyPanel({
   threadRef: ScopedThreadRef;
   ask: (text: string) => void;
 }) {
-  const project = useProject(projectRef);
-  if (!project) return null;
+  const own = useProject(projectRef);
+  const { project } = useManuscriptProject(threadRef, own);
+  if (!own || !project) return null;
   return kind === "sources" ? (
-    <SourcesPanel project={project} threadRef={threadRef} />
+    <SourcesPanel project={own} threadRef={threadRef} />
   ) : (
-    <ManuscriptPanel project={project} threadRef={threadRef} ask={ask} />
+    <ManuscriptPanel key={project.id} project={project} threadRef={threadRef} ask={ask} />
   );
 }

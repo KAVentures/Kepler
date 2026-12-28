@@ -126,6 +126,7 @@ import {
   referencedThreadContexts,
 } from "./composerSend.logic";
 import { setChatSources, withChatMaterial } from "../../kepler/chatMaterial";
+import { askBeforePaying } from "../../kepler/paidChat";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import {
@@ -2099,9 +2100,7 @@ export function useComposerSend(input: ComposerSendInput) {
     if (result) return onSendLatest(...args);
   };
   const sendWithEnvironmentRefreshLatest = useStableCallback(sendWithEnvironmentRefresh);
-  const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
-    args[0]?.preventDefault();
-    toastManager.close(notSentToastId);
+  const sendToRoute = async (...args: Parameters<typeof onSend>) => {
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
     if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);
@@ -2110,6 +2109,23 @@ export function useComposerSend(input: ComposerSendInput) {
     if (result === false || result === "moved" || !draftReady) return;
     if (!sameRoute) return reportDraftChangedBeforeSend();
     return sendWithEnvironmentRefreshLatest(...args);
+  };
+  const sendToRouteLatest = useStableCallback(sendToRoute);
+  const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
+    args[0]?.preventDefault();
+    toastManager.close(notSentToastId);
+    const paying =
+      activeThread && !sendInFlightRef.current
+        ? askBeforePaying(
+            scopeThreadRef(environmentId, activeThread.id),
+            composerRef.current?.getSendContext().selectedModelSelection,
+          )
+        : null;
+    if (paying === null) return sendToRoute(...args);
+    const { result, draftReady, sameRoute } = await waitBeforeSend(paying);
+    if (!result || !draftReady) return;
+    if (!sameRoute) return reportDraftChangedBeforeSend();
+    return sendToRouteLatest(...args);
   };
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the
   // only time a detached send runs, so the draft keeps the environment it was dictated for.

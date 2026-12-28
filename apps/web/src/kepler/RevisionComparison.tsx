@@ -18,7 +18,8 @@ import { PREFERRED_HIGHLIGHTER } from "../lib/syntaxHighlighting";
 import type { Draft } from "./manuscriptWorkflow";
 import type { Version } from "./studyData";
 import { readStudyFile } from "./studyFiles";
-import { mainPath, readVersion } from "./versions";
+import { mainPath } from "./manuscriptFile";
+import { readVersion } from "./versions";
 import { markdownFromWord } from "./wordFile";
 import { compareDrafts, type Revision } from "./compareDrafts";
 

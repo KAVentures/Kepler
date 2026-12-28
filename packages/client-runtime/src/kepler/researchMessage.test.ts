@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { applyChange, proposedChanges, withoutChanges } from "./manuscriptChanges.ts";
+import {
+  applyChange,
+  proposedChanges,
+  proposedComments,
+  proposedLook,
+  withoutChanges,
+} from "./manuscriptChanges.ts";
 import { researchMessage, splitResearchMessage } from "./researchMessage.ts";
 
 describe("research messages", () => {
@@ -10,7 +16,12 @@ describe("research messages", () => {
   const sources = [{ ref: 7, title: "Trial", text: "HR 0.80" }];
 
   it("shows only what the researcher wrote, also when a message is sent again", () => {
-    const together = { sources, manuscript: true, models, mode: "synthesize" as const };
+    const together = {
+      sources,
+      manuscript: "/other/Kepler/data/draft.json",
+      models,
+      mode: "synthesize" as const,
+    };
     const sent = researchMessage("Does it hold?", together);
     expect(sent).toContain('"id": "S7"');
     expect(sent).toContain("diff manuscript");
@@ -26,7 +37,7 @@ describe("research messages", () => {
         models,
         mode,
       });
-    const plain = { sources: [], manuscript: false, models: [] };
+    const plain = { sources: [], manuscript: null, models: [] };
     expect(researchMessage("Hello", plain)).toBe("Hello");
     expect(researchMessage("/compact", together)).toBe("/compact");
   });
@@ -45,5 +56,21 @@ describe("research messages", () => {
       "Text\n\nMore\n\n\\end{document}\n",
     );
     expect(withoutChanges("Text.\n\n```diff manuscript\n-a\n+b\n```")).toBe("Text.");
+  });
+
+  it("reads margin comments and a look, and leaves out what Word could not use", () => {
+    const answer =
+      '```comment manuscript\n> 40 mice\nWhy this number?\n```\n\n```json manuscript look\n{"font":"Arial","size":400,"columns":2,"citations":"nature"}\n```\n\nDone.';
+    expect(proposedComments(answer)).toEqual([{ quote: "40 mice", text: "Why this number?" }]);
+    expect(proposedLook(answer)).toEqual({ font: "Arial", columns: 2, citations: "nature" });
+    expect(proposedLook("```json manuscript look\n{oops\n```")).toBeNull();
+    expect(withoutChanges(answer)).toBe("Done.");
+  });
+
+  it("adds text before the references", () => {
+    const body = "# Naps\n\n## Results\n\nGood.\n\n### Harms\n\nNone.\n\n## References";
+    expect(applyChange(body, { before: "", after: "End." })).toBe(
+      body.replace("## References", "End.\n\n## References"),
+    );
   });
 });

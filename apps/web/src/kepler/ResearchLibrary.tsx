@@ -2,6 +2,7 @@ import type { RoomExcerpt } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
+import type { StudioSource } from "./manuscriptWorkflow";
 import { LocalPapers } from "./LocalPapers";
 import { searchPapers, type Publication } from "./researchPapers";
 import { Button } from "../components/ui/button";
@@ -16,7 +17,7 @@ export function ResearchLibrary({
 }: {
   study: EnvironmentProject;
   scope: string;
-  save: (s: RoomExcerpt) => void;
+  save: (s: RoomExcerpt & Pick<StudioSource, "record">) => void;
 }) {
   const gt = useGT();
   const [query, setQuery] = useState("");
@@ -119,7 +120,7 @@ export function ResearchLibrary({
                     </details>
                     <Button
                       variant="outline"
-                      onClick={() => save({ title: r.title, text: r.text })}
+                      onClick={() => save({ title: r.title, text: r.text, record: r.record })}
                     >
                       <T>Save abstract</T>
                     </Button>
@@ -129,7 +130,10 @@ export function ResearchLibrary({
                     <p className={hint}>
                       <T>Metadata only. Import the PDF to cite evidence.</T>
                     </p>
-                    <Button variant="outline" onClick={() => save({ title: r.title, text: "" })}>
+                    <Button
+                      variant="outline"
+                      onClick={() => save({ title: r.title, text: "", record: r.record })}
+                    >
                       <T>Save reference</T>
                     </Button>
                   </>

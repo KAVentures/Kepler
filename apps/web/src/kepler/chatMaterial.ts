@@ -9,6 +9,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
+import { draftPath } from "./manuscriptTarget";
 import type { StudioSource as Source } from "./manuscriptWorkflow";
 import { draftFile } from "./studyData";
 import { studyFile } from "./studyFiles";
@@ -21,7 +22,9 @@ export const useChatMaterial = create<{
   readonly sources: Record<string, readonly Source[]>;
   /** The chat whose list of AIs is open. */
   readonly choosing: string | null;
-}>(() => ({ models: {}, modes: {}, sources: {}, choosing: null }));
+  /** A question for each chat that waits until its manuscript is open. */
+  readonly asking: Record<string, string | undefined>;
+}>(() => ({ models: {}, modes: {}, sources: {}, choosing: null, asking: {} }));
 
 export const setAskedModels = (threadId: string, models: readonly AskedModel[]) =>
   useChatMaterial.setState((state) => ({ models: { ...state.models, [threadId]: models } }));
@@ -37,17 +40,28 @@ export function withChatMaterial(ref: ScopedThreadRef, text: string) {
     models: models[ref.threadId] ?? [],
     mode: modes[ref.threadId],
     sources: sources[ref.threadId] ?? [],
-    manuscript: panel.surfaces.some((surface) => surface.kind === "manuscript"),
+    manuscript: panel.surfaces.some((surface) => surface.kind === "manuscript")
+      ? draftPath(ref)
+      : null,
   });
 }
+
+/** Opens the manuscript and asks the AI of the chat about it. */
+export function askWithManuscript(ref: ScopedThreadRef, text: string) {
+  useRightPanelStore.getState().open(ref, "manuscript");
+  useChatMaterial.setState(({ asking }) => ({ asking: { ...asking, [ref.threadId]: text } }));
+}
+
+/** A reply without what only a chat shows. */
+const asText = (answer: string) => withoutChanges(answer).replaceAll(/`([^`\n]+)`/gu, "$1");
 
 /** Puts a reply at the end of the manuscript. Returns the way back, or null when it was not saved. */
 export async function addToManuscript(project: EnvironmentProject, answer: string) {
   const file = studyFile(project, draftFile);
-  if (file.getSnapshot().status === "loading") await file.load();
-  const { status, value } = file.getSnapshot();
-  const body = applyChange(value.body, { before: "", after: withoutChanges(answer) });
-  if (status !== "ready" || body === null) return null;
+  const value = await file.opened();
+  if (!value) return null;
+  const body = applyChange(value.body, { before: "", after: asText(answer) });
+  if (body === null) return null;
   if (!(await file.save({ ...value, body }, true))) return null;
   return () => {
     const now = file.getSnapshot().value;

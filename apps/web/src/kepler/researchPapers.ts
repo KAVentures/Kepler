@@ -1,7 +1,8 @@
+import type { Citation } from "./researchPlatforms";
 import type { RoomExcerpt } from "@t3tools/client-runtime/research-room";
 import { readScans, type ScanLanguage, type ScannedPage } from "./scanReader";
 
-export type Publication = RoomExcerpt & { url: string };
+export type Publication = RoomExcerpt & { url: string; record: Citation };
 
 // Letter-size pages come out near 250 dots per inch, enough for footnotes.
 const pictureSide = 2800;
@@ -121,7 +122,36 @@ export function publications(data: unknown): Publication[] {
         : "";
     if (results.some((item) => (url ? item.url === url : item.title.split(" · ")[0] === title)))
       continue;
+    const people = record(row.authorList).author ?? row.author;
+    const journal = record(row.journalInfo);
+    const names = (Array.isArray(people) ? people : []).map((person) => {
+      const { family, given, lastName, firstName, initials, name, fullName } = record(person);
+      const last = clean(family ?? lastName);
+      const first = clean(given ?? firstName ?? initials);
+      return last && first ? last + ", " + first : last || clean(name ?? fullName);
+    });
+    const container = row["container-title"];
     results.push({
+      record: {
+        platform: "CSL JSON",
+        identifier: doi || url,
+        url,
+        title,
+        authors: names.filter(Boolean),
+        date: year,
+        doi,
+        journal:
+          clean(Array.isArray(container) ? container[0] : container) ||
+          clean(record(journal.journal).title),
+        volume: clean(row.volume ?? journal.volume),
+        issue: clean(row.issue ?? journal.issue),
+        pages: clean(row.page ?? row.pageInfo),
+        version: "",
+        files: [],
+        abstract: "",
+        imported: "",
+        via: "Literature search",
+      },
       title: [title, author.slice(0, 130), year, url].filter(Boolean).join(" · "),
       url,
       text: clean(row.abstract ?? row.abstractText),

@@ -19,10 +19,11 @@ it("handles both catalog formats and keeps markup out of quoted evidence", () =>
       ],
     },
   });
-  expect(a).toEqual({
+  expect(a).toMatchObject({
     title: "Title · Author · 2025 · https://doi.org/10.1234/abc",
     text: "Methods",
     url: "https://doi.org/10.1234/abc",
+    record: { authors: ["Author"], date: "2025", doi: "10.1234/abc" },
   });
   const [b] = publications({
     resultList: { result: [{ id: "123", source: "MED", title: "Study", abstractText: "Text" }] },

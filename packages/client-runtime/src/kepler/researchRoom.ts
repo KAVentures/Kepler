@@ -15,8 +15,26 @@ export * from "./latex.ts";
 export * from "./paperText.ts";
 export * from "./scriptRuns.ts";
 export * from "./askTogether.ts";
-export * from "./manuscriptChanges.ts";
+export {
+  applyChange,
+  type ManuscriptChange,
+  type ManuscriptComment,
+  type ManuscriptLook,
+  ownDraft,
+  proposedChanges,
+  proposedComments,
+  proposedLook,
+  sectionsOf,
+  withoutChanges,
+} from "./manuscriptChanges.ts";
 export * from "./researchMessage.ts";
+export {
+  citationStyles,
+  type CitationStyle,
+  type CitedWork,
+  formatCitations,
+  type StyledText,
+} from "./citationStyles.ts";
 export { roomBilling, tightestWindow, type Billing } from "./roomBilling.ts";
 export {
   auditCitations,

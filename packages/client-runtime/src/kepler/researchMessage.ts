@@ -19,7 +19,8 @@ export function researchMessage(
     mode,
   }: {
     readonly sources: readonly RoomExcerpt[];
-    readonly manuscript: boolean;
+    /** Where the draft of the open manuscript is. */
+    readonly manuscript: string | null;
     readonly models: readonly AskedModel[];
     /** Absent for an ordinary message to the AI of this chat. */
     readonly mode?: TogetherMode | undefined;
@@ -29,7 +30,7 @@ export function researchMessage(
   if (/^\/\w+(\s|$)/u.test(text)) return text;
   const question = splitResearchMessage(text).question;
   const evidence = sources.length ? roomPrompt("ask", question, sources, []) : question;
-  const message = manuscript ? withManuscript(evidence) : evidence;
+  const message = manuscript === null ? evidence : withManuscript(evidence, manuscript);
   return mode && models.length >= fewestModels(mode) ? askTogether(message, models, mode) : message;
 }
 

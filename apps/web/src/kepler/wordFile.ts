@@ -45,14 +45,18 @@ const cells = (row: string) =>
     .map((cell) => cell.trim());
 const tableRule = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/u;
 
-function body(markdown: string) {
+export type WordBlock = { text: string; xml: string };
+
+/** Each heading, paragraph, list item and table of a text, with its Word form. */
+export function wordBlocks(markdown: string) {
   const lines = markdown.replaceAll("\r\n", "\n").split("\n");
-  const blocks: string[] = [];
+  const blocks: WordBlock[] = [];
   const starts: string[] = [];
   let text: string[] = [];
   let numbered = false;
   const flush = () => {
-    if (text.length) blocks.push(paragraph(text.join(" ")));
+    const joined = text.join(" ");
+    if (joined) blocks.push({ text: joined, xml: paragraph(joined) });
     text = [];
   };
   for (let i = 0; i < lines.length; i++) {
@@ -66,22 +70,27 @@ function body(markdown: string) {
     } else if (heading) {
       flush();
       numbered = false;
-      blocks.push(paragraph(heading[2]!, `<w:pStyle w:val="Heading${heading[1]!.length}"/>`));
+      const style = `<w:pStyle w:val="Heading${heading[1]!.length}"/>`;
+      blocks.push({ text: line.trim(), xml: paragraph(heading[2]!, style) });
     } else if (line.includes("|") && tableRule.test(lines[i + 1] ?? "")) {
       flush();
+      const from = i;
       const rows = [cells(line)];
       for (i += 2; i < lines.length && lines[i]!.includes("|"); i++) rows.push(cells(lines[i]!));
-      i--;
+      const table = lines.slice(from, i--).join("\n");
       const width = rows[0]!.length;
       blocks.push(
-        `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>${"<w:gridCol/>".repeat(width)}</w:tblGrid>${rows
-          .map(
-            (row, n) =>
-              `<w:tr>${Array.from({ length: width }, (_, c) => `<w:tc>${paragraph(n || !row[c] ? (row[c] ?? "") : `**${row[c]}**`)}</w:tc>`).join("")}</w:tr>`,
-          )
-          .join("")}</w:tbl>`,
+        {
+          text: table,
+          xml: `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>${"<w:gridCol/>".repeat(width)}</w:tblGrid>${rows
+            .map(
+              (row, n) =>
+                `<w:tr>${Array.from({ length: width }, (_, c) => `<w:tc>${paragraph(n || !row[c] ? (row[c] ?? "") : `**${row[c].replace(/^\*\*(.+)\*\*$/u, "$1")}**`)}</w:tc>`).join("")}</w:tr>`,
+            )
+            .join("")}</w:tbl>`,
+        },
         // Word joins two tables that touch.
-        "<w:p/>",
+        { text: "", xml: "<w:p/>" },
       );
     } else if (item) {
       flush();
@@ -89,26 +98,30 @@ function body(markdown: string) {
       if (item[3] && !numbered) starts.push(item[3]);
       if (item[3]) numbered = true;
       const list = item[2] ? 1 : starts.length + 1;
-      blocks.push(
-        paragraph(
+      blocks.push({
+        text: line.trimEnd(),
+        xml: paragraph(
           item[4]!,
           `<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${list}"/></w:numPr>`,
         ),
-      );
+      });
     } else if (/^\s*>/u.test(line)) {
       flush();
-      blocks.push(paragraph(line.replace(/^\s*>\s?/u, ""), '<w:pStyle w:val="Quote"/>'));
+      blocks.push({
+        text: line.trim(),
+        xml: paragraph(line.replace(/^\s*>\s?/u, ""), '<w:pStyle w:val="Quote"/>'),
+      });
     } else text.push(line.trim());
   }
   flush();
-  return { xml: blocks.join(""), starts };
+  return { blocks, starts };
 }
 
 const word = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const style = (id: string, name: string, rest: string) =>
   `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/>${rest}</w:style>`;
-const styles = `${xml}<w:styles ${word}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${[
+export const wordStyles = `${xml}<w:styles ${word}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${[
   32, 28, 26, 24, 24, 24,
 ]
   .map((size, i) =>
@@ -131,7 +144,7 @@ const styles = `${xml}<w:styles ${word}><w:docDefaults><w:rPrDefault><w:rPr><w:r
   .map((edge) => `<w:${edge} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`)
   .join("")}</w:tblBorders></w:tblPr></w:style></w:styles>`;
 
-function numbering(starts: string[]) {
+export function wordNumbering(starts: string[]) {
   const levels = (format: string, label: (level: number) => string) =>
     Array.from(
       { length: 9 },
@@ -150,7 +163,7 @@ function numbering(starts: string[]) {
 export async function wordFromMarkdown(markdown: string): Promise<string> {
   const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
-  const content = body(markdown);
+  const content = wordBlocks(markdown);
   const types = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
   const office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
   const packageRels = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -166,11 +179,11 @@ export async function wordFromMarkdown(markdown: string): Promise<string> {
     "word/_rels/document.xml.rels",
     `${xml}<Relationships xmlns="${packageRels}"><Relationship Id="rId1" Type="${office}styles" Target="styles.xml"/><Relationship Id="rId2" Type="${office}numbering" Target="numbering.xml"/></Relationships>`,
   );
-  zip.file("word/styles.xml", styles);
-  zip.file("word/numbering.xml", numbering(content.starts));
+  zip.file("word/styles.xml", wordStyles);
+  zip.file("word/numbering.xml", wordNumbering(content.starts));
   zip.file(
     "word/document.xml",
-    `${xml}<w:document ${word}><w:body>${content.xml}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+    `${xml}<w:document ${word}><w:body>${content.blocks.map((block) => block.xml).join("") || "<w:p/>"}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`,
   );
   return zip.generateAsync({ type: "base64", compression: "DEFLATE" });
 }
@@ -188,13 +201,7 @@ async function wordView(bytes: Uint8Array, revisionView: "original" | "accepted"
     maxBytes: 1024 * 1024,
   });
   if (truncated) throw new Error("Word file too long");
-  const text = markdown
-    .replaceAll(/<!-- docx-[^>]*-->\n?/gu, "")
-    .replaceAll(/^(#{1,6} )\*\*(.+)\*\*$/gmu, "$1$2")
-    .replaceAll(/\\\[((?:\^|S\d)[^\]\\]*)\\\]/gu, "[$1]")
-    .replaceAll("\\_", "_")
-    .replaceAll(/\n{3,}/gu, "\n\n")
-    .trim();
+  const text = plainMarkdown(markdown).trim();
 
   return {
     text,
@@ -206,6 +213,15 @@ async function wordView(bytes: Uint8Array, revisionView: "original" | "accepted"
     ),
   };
 }
+
+/** Takes the Word engine's notes and needless escapes out of its text. */
+export const plainMarkdown = (markdown: string) =>
+  markdown
+    .replaceAll(/<!-- docx-[^>]*-->\n?/gu, "")
+    .replaceAll(/^(#{1,6} )\*\*(.+)\*\*$/gmu, "$1$2")
+    .replaceAll(/\\\[((?:\^|S\d)[^\]\\]*)\\\]/gu, "[$1]")
+    .replaceAll("\\_", "_")
+    .replaceAll(/\n{3,}/gu, "\n\n");
 
 const inlinesOf = (blocks: readonly DocxExportBlock[]): readonly DocxExportInline[] =>
   blocks.flatMap((block) => {

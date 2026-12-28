@@ -15,7 +15,7 @@ import ChatMarkdown from "../components/ChatMarkdown";
 import type { StudioSource } from "./manuscriptWorkflow";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { Composer, composerKey, emptyComposer } from "./roomComposer";
-import { useIssueLabels } from "./useIssueLabels";
+import { CitationRows } from "./CitationAudit";
 import { useRunStatus } from "./useRunStatus";
 import { useCurrentStudy } from "./currentStudy";
 import { useAtomValue } from "@effect/atom-react";
@@ -77,7 +77,6 @@ function useParticipant(thread: EnvironmentThreadShell | undefined) {
 }
 function CitationAudit({ prompt, answer }: { prompt: string; answer: string }) {
   const gt = useGT();
-  const labels = useIssueLabels();
   const sources = evidenceAtSend(prompt);
   if (!sources.length) return null;
   const rows = auditCitations(answer, sources);
@@ -89,29 +88,7 @@ function CitationAudit({ prompt, answer }: { prompt: string; answer: string }) {
           ? rows.filter((row) => row.issues.length).length + " / " + rows.length + " " + gt`flagged`
           : gt`No source markers found`}
       </summary>
-      <p className={subtle}>
-        <T>
-          First 100 references. Compare the claim with the closest sentence. Wording checks cannot
-          establish scientific support.
-        </T>
-      </p>
-      {rows.map((row, i) => (
-        <div
-          key={row.id + ":" + row.claim + ":" + String(i)}
-          className="mt-2 space-y-1 border-t pt-2 break-words"
-        >
-          <strong>
-            [{row.id}] {row.title}
-          </strong>
-          <p>{row.claim}</p>
-          <blockquote className="border-l-2 pl-2 text-muted-foreground">{row.passage}</blockquote>
-          <p className="font-medium">
-            {row.issues.length
-              ? row.issues.map((issue) => labels[issue]).join(" · ")
-              : gt`No wording flags`}
-          </p>
-        </div>
-      ))}
+      <CitationRows text={answer} sources={sources} />
     </details>
   );
 }

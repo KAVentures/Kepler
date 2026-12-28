@@ -19,9 +19,11 @@ import type { StudioSource } from "./manuscriptWorkflow";
 export function LibraryPicker({
   sources,
   attach,
+  label,
 }: {
   sources: StudioSource[];
   attach: (source: StudioSource) => void;
+  label?: string;
 }) {
   const gt = useGT();
   const controller = useVirtualizedCombobox();
@@ -53,10 +55,10 @@ export function LibraryPicker({
       }}
     >
       <ComboboxTrigger
-        aria-label={gt`Attach library source`}
+        aria-label={label ?? gt`Attach library source`}
         render={<SelectButton className="w-full" />}
       >
-        <T>Attach library source</T>
+        {label ?? <T>Attach library source</T>}
       </ComboboxTrigger>
       <ComboboxPopup className="flex w-96 max-w-[calc(100vw-2rem)] flex-col">
         <ComboboxSearchInput

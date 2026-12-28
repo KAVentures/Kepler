@@ -26,11 +26,21 @@ The others work in separate subagents, which you can open to read what each one 
 
 ## Write beside the chat
 
-Open **Manuscript** with the **+** in the side panel or from the command palette. Every chat in the study shows the same text, and you can type in it at any time.
+Open **Manuscript** with the **+** in the side panel or from the command palette. It shows your paper as pages, and you type on them as in Word. Every chat in the study shows the same manuscript. It is an ordinary Word file, `Kepler/Main.docx`, so you can also open it in Word and share it. Close it in one place before you edit it in the other.
 
-Highlight a passage to ask about it or say what to change. When an AI proposes wording, you see the old and new text beside the chat. **Keep** puts it in, **Discard** drops it, and **Undo** takes back the last one you kept. Nothing an AI suggests gets into the manuscript by itself. If the text has changed since, Kepler does not guess where the change belongs. Ask again instead.
+- **Ask about anything on the page.** Highlight text or click a figure, and a small box appears.
+- **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. Until you keep a change, it does not count as part of your text.
+- **Cite.** Click in the text and choose a source under **Cite a source**. Kepler writes the citation and the reference list, and rewrites both when you choose another citation style. Check them against your journal's own rules before you submit.
+- **Change the look.** **Layout** has ready-made looks. **Match a paper you like** takes a PDF, a link, or a description in your own words. Kepler can measure the look only from a PDF. For a link or a description, the AI suggests the changes.
+- **Export** a Word file, or print to PDF.
 
-**Add to manuscript** under a reply puts its text at the end. **Word file and earlier versions** creates the Word copy and shows older drafts.
+LaTeX manuscripts open as text, not as pages.
+
+Under a reply:
+
+- **Add to manuscript** asks what to do with the text, such as shortening it or putting it in the discussion, and which manuscript it belongs to.
+- **Verify sources** compares each citation with the closest sentence in your saved source. It points out what to check and cannot prove a claim.
+- **Ask another AI** prepares a review of the answer by the AIs you choose.
 
 While **Manuscript** is open in a chat, the AI is told where to find the text.
 
@@ -50,9 +60,9 @@ Git, terminal, issue and pull request controls are hidden. Turn them on under **
 
 ## Control what you spend
 
-If a selected account charges for each use or sends to a custom address, Kepler asks before it sends anything from **Ask AI** or a manuscript review. It shows what that AI company’s chats from Kepler cost this month and, when it can, what a chat with that model usually costs. You can set a monthly limit for each AI company. Kepler then stops new messages once it is reached, when a message would probably pass it, or if the costs cannot be read.
+If a selected account charges for each use or sends to a custom address, Kepler asks before it sends anything. In a chat it asks once, and again if you add another such account or reach your limit. It shows what that AI company’s chats from Kepler cost this month and, when it can, what a chat with that model usually costs. You can set a monthly limit for each AI company. Kepler then stops new messages once it is reached, when a message would probably pass it, or if the costs cannot be read.
 
-The limit applies to all studies on this computer, not to one study. Amounts are estimates from list prices. A reply that is already running can pass the limit, and messages you send in a chat are not checked. When Kepler cannot tell how an account is charged, it says so but does not ask or apply the limit. For a hard limit, set one in your account with the AI company.
+The limit applies to all studies on this computer, not to one study. Amounts are estimates from list prices. A reply that is already running can pass the limit. When Kepler cannot tell how an account is charged, it says so but does not ask or apply the limit. For a hard limit, set one in your account with the AI company.
 
 If an account reaches its usage limit, Kepler says so on that reply. It never sends your question to another account instead.
 

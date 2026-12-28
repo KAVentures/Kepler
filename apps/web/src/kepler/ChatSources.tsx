@@ -4,13 +4,22 @@ import { LibraryIcon, XIcon } from "lucide-react";
 import { ComposerControl } from "../components/chat/ComposerControl";
 import { Button } from "../components/ui/button";
 import { useRightPanelStore } from "../rightPanelStore";
+import { PaidQuestion } from "./PaidQuestion";
 import { setChatSources, useChatMaterial } from "./chatMaterial";
 
-/** In the composer: the sources that go with the next message. */
+/** In the composer: the sources that go with the next message, and the question before paying. */
 export function ChatSources({ threadRef }: { threadRef: ScopedThreadRef }) {
-  const gt = useGT();
   const count = useChatMaterial((state) => state.sources[threadRef.threadId]?.length ?? 0);
-  if (!count) return null;
+  return (
+    <>
+      <PaidQuestion threadId={threadRef.threadId} />
+      {count > 0 && <SourceCount threadRef={threadRef} count={count} />}
+    </>
+  );
+}
+
+function SourceCount({ threadRef, count }: { threadRef: ScopedThreadRef; count: number }) {
+  const gt = useGT();
   return (
     <>
       <ComposerControl

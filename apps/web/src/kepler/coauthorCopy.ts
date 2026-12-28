@@ -48,6 +48,7 @@ const cleanDraft = (draft: Draft, has: (part: CopyPart) => boolean): Draft => ({
   body: draft.body,
   template: draft.template,
   guide: draft.guide,
+  ...(draft.citations && { citations: draft.citations }),
   notes: has("notes") ? draft.notes : "",
   artifact: has("analysis") ? draft.artifact : "",
   filename: has("analysis") ? draft.filename : "",

@@ -1,0 +1,870 @@
+import {
+  type CitationStyle,
+  type CitedWork,
+  type ManuscriptLook,
+  formatCitations,
+  type StyledText,
+} from "@t3tools/client-runtime/research-room";
+import { diffArrays } from "diff";
+import type JSZip from "jszip";
+import { base64Bytes } from "../lib/base64";
+import { textChanges } from "./textChanges";
+import { plainMarkdown, wordBlocks, wordNumbering, wordStyles } from "./wordFile";
+
+const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const main = "word/document.xml";
+const citationTag = "kepler:";
+/** Lines of the reference list. Kepler writes them, so they are never part of the text. */
+const referenceStyle = "KeplerReference";
+const markers = /\[S\d+(?:\s*[,;]\s*S\d+)*\](?:\s?\[S\d+(?:\s*[,;]\s*S\d+)*\])*/giu;
+const referencesHeading =
+  /^(?:\d+\.?\s*)?(?:references|bibliography|works cited|literature cited|literaturverzeichnis|literatur|referencias|bibliografía|références|bibliographie|referências|referenser|literatura|bibliografia|список литературы|参考文献|참고문헌)$/iu;
+
+/** Who proposes a change. Without it the change is made at once. */
+export type Proposer = { author: string; at: string };
+
+const isW = (node: Node | null, ...names: string[]): node is Element =>
+  node instanceof Element && node.namespaceURI === W && names.includes(node.localName);
+const kids = (node: Element, ...names: string[]) =>
+  [...node.children].filter((child) => isW(child, ...names));
+const kid = (node: Element | undefined, name: string) => (node ? kids(node, name)[0] : undefined);
+const val = (node: Element | undefined) => node?.getAttributeNS(W, "val") ?? "";
+const all = (node: Element | Document, name: string) => [...node.getElementsByTagNameNS(W, name)];
+
+function make(doc: Document, name: string, values: Record<string, string> = {}) {
+  const node = doc.createElementNS(W, "w:" + name);
+  for (const [key, value] of Object.entries(values)) node.setAttributeNS(W, "w:" + key, value);
+  return node;
+}
+function parse(xml: string) {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) throw new Error("Unreadable Word file");
+  return doc;
+}
+const parts = (doc: Document, xml: string) =>
+  [...parse(`<w:body xmlns:w="${W}">${xml}</w:body>`).documentElement.children].map(
+    (node) => doc.importNode(node, true) as Element,
+  );
+const unwrap = (node: Element) => node.replaceWith(...node.childNodes);
+
+/** Undoes every tracked change that nobody has decided on yet. */
+function withoutProposals(root: Element) {
+  for (const row of all(root, "tr")) if (kid(kid(row, "trPr"), "ins")) row.remove();
+  for (const name of ["ins", "moveTo"])
+    for (const node of all(root, name)) if (!isW(node.parentNode, "rPr", "trPr")) node.remove();
+  for (const name of ["del", "moveFrom"])
+    for (const node of all(root, name)) if (!isW(node.parentNode, "rPr", "trPr")) unwrap(node);
+  for (const old of all(root, "delText")) {
+    const text = make(old.ownerDocument, "t");
+    text.setAttribute("xml:space", "preserve");
+    text.textContent = old.textContent;
+    old.replaceWith(text);
+  }
+  for (const name of ["ins", "del", "rPrChange", "pPrChange"])
+    for (const node of all(root, name))
+      if (isW(node.parentNode, "rPr", "pPr", "trPr")) node.remove();
+}
+const proposedParagraph = (node: Element) =>
+  isW(node, "p") && !!kid(kid(kid(node, "pPr"), "rPr"), "ins");
+const proposedTable = (node: Element) =>
+  isW(node, "tbl") && kids(node, "tr").every((row) => kid(kid(row, "trPr"), "ins"));
+
+const citedIn = (control: Element) => {
+  const tag = val(kid(kid(control, "sdtPr"), "tag"));
+  return tag.startsWith(citationTag) ? tag.slice(citationTag.length).split(",") : null;
+};
+const markerText = (ids: readonly string[]) => ids.map((id) => "[" + id + "]").join("");
+const idsIn = (text: string) => [
+  ...new Set(Array.from(text.matchAll(/S\d+/giu), ([id]) => id.toUpperCase())),
+];
+
+function textRun(doc: Document, text: string, look?: Element) {
+  const run = make(doc, "r");
+  if (look) run.append(look.cloneNode(true));
+  const node = make(doc, "t");
+  node.setAttribute("xml:space", "preserve");
+  node.textContent = text;
+  run.append(node);
+  return run;
+}
+
+type Atom = { text: string; node: Element; run: Element };
+
+/** The words of a paragraph with the place of each. Pictures, notes and comments stay out of it. */
+function atomsOf(paragraph: Element) {
+  const atoms: Atom[] = [];
+  const visit = (parent: Element) => {
+    for (const node of parent.children) {
+      if (isW(node, "sdt")) {
+        const ids = citedIn(node);
+        if (ids) atoms.push({ text: markerText(ids), node, run: node });
+        else visit(node);
+      } else if (isW(node, "r"))
+        for (const piece of (node as Element).children) {
+          if (isW(piece, "t"))
+            atoms.push({ text: piece.textContent ?? "", node: piece, run: node });
+          else if (isW(piece, "tab", "br")) atoms.push({ text: " ", node: piece, run: node });
+        }
+      else if (isW(node, "hyperlink", "sdtContent", "smartTag")) visit(node);
+    }
+  };
+  visit(paragraph);
+  return atoms;
+}
+
+/** Makes a run that starts at this place in the paragraph's text, and returns what follows it. */
+function splitAt(paragraph: Element, at: number): Element | null {
+  let start = 0;
+  for (const { text, node, run } of atomsOf(paragraph)) {
+    const end = start + text.length;
+    if (at < end || (at === start && text)) {
+      if (at === start && (run === node || !previousContent(node))) return run;
+      if (run === node) return run;
+      const rest = run.cloneNode(false) as Element;
+      const look = kid(run, "rPr");
+      if (look) rest.append(look.cloneNode(true));
+      if (at > start) {
+        const tail = node.cloneNode(false) as Element;
+        tail.setAttribute("xml:space", "preserve");
+        node.setAttribute("xml:space", "preserve");
+        tail.textContent = text.slice(at - start);
+        node.textContent = text.slice(0, at - start);
+        rest.append(tail);
+        while (node.nextSibling) rest.append(node.nextSibling);
+      } else {
+        let next: ChildNode | null = node;
+        while (next) {
+          const after: ChildNode | null = next.nextSibling;
+          rest.append(next);
+          next = after;
+        }
+      }
+      run.after(rest);
+      return rest;
+    }
+    start = end;
+  }
+  return null;
+}
+const previousContent = (node: Element) => {
+  const before = node.previousElementSibling;
+  return before !== null && !isW(before, "rPr");
+};
+
+type Letter = { char: string; bold: boolean; italic: boolean };
+
+/** Markdown of one paragraph as letters with their look. */
+function lettersOf(markdown: string): Letter[] {
+  const letters: Letter[] = [];
+  const add = (text: string, bold: boolean, italic: boolean) => {
+    for (const char of text.split("")) letters.push({ char, bold, italic });
+  };
+  const inline =
+    /\\([\\`*_{}[\]()#+\-.!|<>~&])|!\[[^\]]*\]\([^)]*\)|\[\^[^\]]+\]|\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)|<br\s*\/?>|<\/?[a-z][^>]*>|\*\*(?=\S)(.+?)(?<=\S)\*\*|\*(?=[^\s*])([^*]*[^\s*])\*/giu;
+  const read = (text: string, bold: boolean, italic: boolean) => {
+    let at = 0;
+    for (const match of text.matchAll(inline)) {
+      add(text.slice(at, match.index), bold, italic);
+      at = match.index + match[0].length;
+      if (match[1] !== undefined) add(match[1], bold, italic);
+      else if (match[2] !== undefined) read(match[2], bold, italic);
+      else if (match[3] !== undefined) read(match[3], true, italic);
+      else if (match[4] !== undefined) read(match[4], bold, true);
+      else if (/^<br/iu.test(match[0])) add(" ", bold, italic);
+    }
+    add(text.slice(at), bold, italic);
+  };
+  read(markdown, false, false);
+  return letters;
+}
+
+const kindOf = (text: string) => {
+  if (!text) return "empty";
+  const heading = /^#{1,6} /u.exec(text)?.[0];
+  if (heading) return heading;
+  if (/^\s*[-*+] /u.test(text)) return "bullet";
+  if (/^\s*\d+[.)] /u.test(text)) return "number";
+  if (/^\s*>/u.test(text)) return "quote";
+  return text.includes("\n") && text.includes("|") ? "table" : "text";
+};
+const wordsOf = (text: string) =>
+  text.replace(/^\s*(?:#{1,6} |[-*+] |\d+[.)] |>\s?)/u, "").replaceAll("\n", " ");
+const plain = (markdown: string) =>
+  lettersOf(markdown)
+    .map(({ char }) => char)
+    .join("");
+/** Two blocks with the same key read the same, however their markdown was written. */
+const keyOf = (text: string) => {
+  const kind = kindOf(text);
+  if (kind === "table")
+    return (
+      "table " +
+      text
+        .split("\n")
+        .filter((_, i) => i !== 1)
+        .map(plain)
+        .join("\n")
+        .replaceAll(/[\s|]+/gu, " ")
+    );
+  return kind + " " + plain(wordsOf(text)).replaceAll(/\s+/gu, " ").trim();
+};
+function alike(a: string, b: string) {
+  const words = (text: string) =>
+    new Set(
+      plain(text)
+        .toLowerCase()
+        .match(/[\p{L}\p{N}]+/gu),
+    );
+  const [first, second] = [words(a), words(b)];
+  let shared = 0;
+  for (const word of first) if (second.has(word)) shared++;
+  return shared / Math.max(1, Math.min(first.size, second.size));
+}
+
+type PageBlock = { node: Element; text: string };
+
+/** One Word file, opened to read its text or change it while everything else stays as it is. */
+export class WordPages {
+  private nextId: number;
+  private constructor(
+    private readonly zip: JSZip,
+    private readonly doc: Document,
+    private readonly styles: Document,
+  ) {
+    this.nextId =
+      Math.max(
+        0,
+        ...["ins", "del", "id"].flatMap((name) =>
+          all(doc, name).map(
+            (node) => Number(node.getAttributeNS(W, name === "id" ? "val" : "id")) || 0,
+          ),
+        ),
+      ) + 1;
+  }
+
+  static async open(file: Uint8Array | string) {
+    const { default: Zip } = await import("jszip");
+    const zip = await Zip.loadAsync(typeof file === "string" ? base64Bytes(file) : file);
+    const read = async (path: string) => zip.file(path)?.async("string");
+    const xml = await read(main);
+    if (!xml) throw new Error("Not a Word file");
+    return new WordPages(zip, parse(xml), parse((await read("word/styles.xml")) ?? wordStyles));
+  }
+
+  async save() {
+    const write = new XMLSerializer();
+    const declared = (doc: Document) => {
+      const xml = write.serializeToString(doc);
+      return xml.startsWith("<?xml")
+        ? xml
+        : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + xml;
+    };
+    this.zip.file(main, declared(this.doc));
+    this.zip.file("word/styles.xml", declared(this.styles));
+    return this.zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+  }
+
+  private get body() {
+    return kid(this.doc.documentElement, "body")!;
+  }
+
+  /** Paragraphs and tables in reading order, also those inside a content control. */
+  private nodes(body: Element) {
+    const found: Element[] = [];
+    const visit = (parent: Element) => {
+      for (const node of parent.children)
+        if (isW(node, "p", "tbl")) found.push(node);
+        else if (isW(node, "sdt", "sdtContent")) visit(node);
+    };
+    visit(body);
+    return found;
+  }
+
+  /**
+   * The text of every block, with citations as [S1] and undecided changes left out. The markdown
+   * comes from the same Word engine as an import, so a text reads the same either way.
+   */
+  private async blocks(): Promise<PageBlock[]> {
+    const copy = this.doc.cloneNode(true) as Document;
+    const originals = this.nodes(this.body);
+    const copies = this.nodes(kid(copy.documentElement, "body")!);
+    const kept: Element[] = [];
+    for (const [i, node] of copies.entries()) {
+      const original = originals[i]!;
+      const generated = val(kid(kid(original, "pPr"), "pStyle")) === referenceStyle;
+      if (generated || proposedParagraph(original) || proposedTable(original)) {
+        node.remove();
+        continue;
+      }
+      withoutProposals(node);
+      for (const control of all(node, "sdt")) {
+        const ids = citedIn(control);
+        if (ids) control.replaceWith(textRun(copy, markerText(ids)));
+      }
+      kept.push(original);
+    }
+    const { default: Zip } = await import("jszip");
+    const zip = new Zip();
+    for (const [path, file] of Object.entries(this.zip.files))
+      if (!file.dir && !/^word\/media\//u.test(path))
+        zip.file(path, await file.async("uint8array"));
+    zip.file(main, new XMLSerializer().serializeToString(copy));
+    const { exportDocxMarkdown } = await import("@betteroffice/docx");
+    const { markdown, truncated } = await exportDocxMarkdown(
+      await zip.generateAsync({ type: "uint8array" }),
+      { revisionView: "accepted", stories: ["body"], maxBytes: 1024 * 1024 },
+    );
+    if (truncated) throw new Error("Word file too long");
+    // Notes at the start of a line begin a block. The ones inside a table row belong to its cells.
+    const texts = markdown
+      .split(/^<!-- docx-export:\d+ -->\n?/mu)
+      .slice(1)
+      .map((part) => plainMarkdown(part).replace(/^\n+/u, "").trimEnd());
+    if (texts.length !== kept.length) throw new Error("Word file does not match its text");
+    return kept.map((node, i) => ({ node, text: texts[i]! }));
+  }
+
+  /** The text an AI, the checks and the versions work with. */
+  async text() {
+    let text = "";
+    let last = "";
+    for (const block of await this.blocks()) {
+      if (!block.text) continue;
+      const kind = kindOf(block.text);
+      const list = kind === "bullet" || kind === "number";
+      text += (text && (list && kind === last ? "\n" : "\n\n")) + block.text;
+      last = kind;
+    }
+    return text;
+  }
+
+  private id() {
+    return String(this.nextId++);
+  }
+  private mark(name: "ins" | "del", by: Proposer) {
+    return make(this.doc, name, { id: this.id(), author: by.author, date: by.at });
+  }
+
+  /**
+   * Changes the file so that it reads as `next`. Only the words that differ are touched, so
+   * formatting, pictures and comments stay. Returns false when nothing differed.
+   */
+  async write(next: string, by?: Proposer) {
+    const old = (await this.blocks()).filter((block) => block.text);
+    const { blocks: wanted, starts } = wordBlocks(next);
+    const fresh = wanted.filter((block) => block.text);
+    const found = diffArrays(
+      old.map((b) => keyOf(b.text)),
+      fresh.map((b) => keyOf(b.text)),
+    );
+    if (found.every((part) => !part.added && !part.removed)) return false;
+    const known = new Set(old.map((block) => keyOf(block.text)));
+    const listed = fresh.some(
+      ({ text }) => /^(?:bullet|number)$/u.test(kindOf(text)) && !known.has(keyOf(text)),
+    );
+    const lists = listed ? await this.numbering(starts) : new Map<string, string>();
+    let after: Element | null = null;
+    let o = 0;
+    let n = 0;
+    const place = (xml: string) => {
+      for (const node of parts(this.doc, xml)) {
+        this.adapt(node, lists);
+        if (by) this.propose(node, "ins", by);
+        if (after) after.after(node);
+        else this.body.prepend(node);
+        after = node;
+        if (isW(node, "tbl")) {
+          const gap = make(this.doc, "p");
+          node.after(gap);
+          after = gap;
+        }
+      }
+    };
+    for (let at = 0; at < found.length; at++) {
+      const part = found[at]!;
+      if (!part.added && !part.removed) {
+        o += part.count;
+        n += part.count;
+        after = old[o - 1]!.node;
+        continue;
+      }
+      const other = found[at + 1]?.added || found[at + 1]?.removed ? found[++at] : undefined;
+      const removed = part.removed ? part.count : (other?.count ?? 0);
+      const added = part.added ? part.count : (other?.count ?? 0);
+      const olds = old.slice(o, (o += removed));
+      let left = 0;
+      for (const block of fresh.slice(n, (n += added))) {
+        const match = olds.findIndex(
+          (candidate, i) =>
+            i >= left &&
+            kindOf(candidate.text) === kindOf(block.text) &&
+            alike(candidate.text, block.text) >= 0.3 &&
+            this.rewrite(candidate.node, block.text, by),
+        );
+        if (match < 0) {
+          place(block.xml);
+          continue;
+        }
+        for (const gone of olds.slice(left, match)) this.remove(gone.node, by);
+        after = olds[match]!.node;
+        left = match + 1;
+      }
+      for (const gone of olds.slice(left)) {
+        this.remove(gone.node, by);
+        if (by) after = gone.node;
+      }
+    }
+    return true;
+  }
+
+  private remove(node: Element, by?: Proposer) {
+    if (by) this.propose(node, "del", by);
+    // Word needs a paragraph at the end of every cell and story.
+    else if (node.parentElement && kids(node.parentElement, "p", "tbl").length > 1) node.remove();
+    else for (const run of kids(node, "r", "sdt", "hyperlink")) run.remove();
+  }
+
+  /** Marks a whole paragraph or table as added or removed. */
+  private propose(node: Element, name: "ins" | "del", by: Proposer) {
+    withoutProposals(node);
+    if (isW(node, "tbl"))
+      for (const row of kids(node, "tr")) {
+        let properties = kid(row, "trPr");
+        if (!properties) row.prepend((properties = make(this.doc, "trPr")));
+        properties.append(this.mark(name, by));
+      }
+    for (const paragraph of isW(node, "p") ? [node] : all(node, "p")) {
+      let properties = kid(paragraph, "pPr");
+      if (!properties) paragraph.prepend((properties = make(this.doc, "pPr")));
+      let look = kid(properties, "rPr");
+      if (!look) {
+        look = make(this.doc, "rPr");
+        const later = kids(properties, "sectPr", "pPrChange")[0];
+        if (later) later.before(look);
+        else properties.append(look);
+      }
+      look.prepend(this.mark(name, by));
+      for (const run of kids(paragraph, "r", "sdt")) this.wrap(run, name, by);
+    }
+  }
+  private wrap(run: Element, name: "ins" | "del", by: Proposer) {
+    const mark = this.mark(name, by);
+    run.replaceWith(mark);
+    mark.append(run);
+    if (name === "del")
+      for (const text of all(run, "t")) {
+        const gone = make(this.doc, "delText");
+        gone.setAttribute("xml:space", "preserve");
+        gone.textContent = text.textContent;
+        text.replaceWith(gone);
+      }
+  }
+
+  /** Changes the words of one block. Returns false when it has to be replaced as a whole. */
+  private rewrite(node: Element, text: string, by?: Proposer): boolean {
+    if (isW(node, "tbl")) {
+      const rows = text.split("\n").filter((_, i) => i !== 1);
+      const cells = rows.map((row) =>
+        row
+          .trim()
+          .replace(/^\||(?<!\\)\|$/gu, "")
+          .split(/(?<!\\)\|/u),
+      );
+      const old = kids(node, "tr").map((row) => kids(row, "tc"));
+      const same =
+        old.length === cells.length &&
+        old.every(
+          (row, r) =>
+            row.length === cells[r]!.length &&
+            row.every((cell) => kids(cell, "p").length === 1 && !kid(cell, "tbl")),
+        );
+      if (!same) return false;
+      for (const [r, row] of old.entries())
+        for (const [c, cell] of row.entries())
+          this.rewriteWords(kid(cell, "p")!, cells[r]![c]!.trim(), by);
+      return true;
+    }
+    return this.rewriteWords(node, wordsOf(text), by);
+  }
+
+  private rewriteWords(node: Element, markdown: string, by?: Proposer) {
+    withoutProposals(node);
+    const before = atomsOf(node)
+      .map(({ text }) => text)
+      .join("");
+    const letters = lettersOf(markdown);
+    const after = letters.map(({ char }) => char).join("");
+    const pieces = textChanges(before, after);
+    if (!pieces) return false;
+    const edits: { from: number; to: number; at: number; end: number }[] = [];
+    let from = 0;
+    let at = 0;
+    for (const piece of pieces) {
+      const to = from + piece.before.length;
+      const end = at + piece.after.length;
+      if (piece.change !== undefined) edits.push({ from, to, at, end });
+      from = to;
+      at = end;
+    }
+    for (const edit of edits.toReversed()) {
+      // A citation is one thing, so a change inside it replaces all of it.
+      let start = 0;
+      for (const atom of atomsOf(node)) {
+        const stop = start + atom.text.length;
+        if (atom.run === atom.node && start < edit.to && stop > edit.from) {
+          const [lead, trail] = [Math.max(0, edit.from - start), Math.max(0, stop - edit.to)];
+          edit.from -= lead;
+          edit.at -= lead;
+          edit.to += trail;
+          edit.end += trail;
+        }
+        start = stop;
+      }
+      this.replace(node, edit.from, edit.to, letters.slice(edit.at, edit.end), by);
+    }
+    return true;
+  }
+
+  private replace(node: Element, from: number, to: number, letters: Letter[], by?: Proposer) {
+    const next = splitAt(node, to);
+    const first = to > from ? splitAt(node, from) : next;
+    let start = 0;
+    const covered = atomsOf(node).filter(({ text }) => {
+      const inside = start >= from && start + text.length <= to && text !== "";
+      start += text.length;
+      return inside;
+    });
+    const beside =
+      covered[0]?.run ??
+      atomsOf(node).findLast(({ run }) => next === null || run.compareDocumentPosition(next) & 4)
+        ?.run ??
+      first;
+    const look = beside ? kid(beside, "rPr") : undefined;
+    const added: Element[] = [];
+    for (let i = 0; i < letters.length;) {
+      const { bold, italic } = letters[i]!;
+      let text = "";
+      for (; i < letters.length && letters[i]!.bold === bold && letters[i]!.italic === italic; i++)
+        text += letters[i]!.char;
+      const own = (look?.cloneNode(true) as Element | undefined) ?? make(this.doc, "rPr");
+      for (const name of ["b", "bCs", "i", "iCs", "vertAlign"]) kid(own, name)?.remove();
+      const at = kids(own, "rStyle", "rFonts").at(-1);
+      const marks = [bold && "b", italic && "i"].flatMap((name) =>
+        name ? [make(this.doc, name)] : [],
+      );
+      if (at) at.after(...marks);
+      else own.prepend(...marks);
+      added.push(textRun(this.doc, text, own.children.length ? own : undefined));
+    }
+    const runs = [...new Set(covered.map(({ run }) => run))];
+    const anchor = runs.at(-1);
+    if (anchor) anchor.after(...added);
+    else if (next) next.before(...added);
+    else {
+      const last = beside && node.contains(beside) ? beside : null;
+      if (last) last.after(...added);
+      else node.append(...added);
+    }
+    if (by) {
+      for (const run of added) this.wrap(run, "ins", by);
+      for (const run of runs) this.wrap(run, "del", by);
+    } else for (const run of runs) run.remove();
+  }
+
+  /** Style and list names differ between Word files, so new blocks take the ones this file has. */
+  private adapt(node: Element, lists: ReadonlyMap<string, string>) {
+    for (const used of [...all(node, "pStyle"), ...all(node, "tblStyle")])
+      used.setAttributeNS(W, "w:val", this.style(val(used)));
+    for (const used of all(node, "numId"))
+      used.setAttributeNS(W, "w:val", lists.get(val(used)) ?? val(used));
+  }
+  private style(id: string) {
+    const ours = all(parse(wordStyles), "style").find((s) => s.getAttributeNS(W, "styleId") === id);
+    const name = val(kid(ours, "name")).toLowerCase();
+    const found = all(this.styles, "style").find(
+      (s) =>
+        s.getAttributeNS(W, "styleId") === id ||
+        (name && val(kid(s, "name")).toLowerCase() === name),
+    );
+    if (found) return found.getAttributeNS(W, "styleId")!;
+    if (ours) this.styles.documentElement.append(this.styles.importNode(ours, true));
+    return id;
+  }
+
+  /** Adds the lists of new blocks beside the ones the file has. */
+  private async numbering(starts: string[]) {
+    const ids = new Map<string, string>();
+    const added = parse(wordNumbering(starts)).documentElement;
+    const path = "word/numbering.xml";
+    const existing = await this.zip.file(path)?.async("string");
+    const doc = parse(existing ?? `<w:numbering xmlns:w="${W}"/>`);
+    const root = doc.documentElement;
+    const most = (name: string, attribute: string) =>
+      Math.max(0, ...kids(root, name).map((n) => Number(n.getAttributeNS(W, attribute)) || 0)) + 1;
+    const [abstract, number] = [most("abstractNum", "abstractNumId"), most("num", "numId")];
+    const firstNumber = kids(root, "num")[0] ?? null;
+    for (const node of kids(added, "abstractNum")) {
+      const own = doc.importNode(node, true) as Element;
+      own.setAttributeNS(
+        W,
+        "w:abstractNumId",
+        String(Number(own.getAttributeNS(W, "abstractNumId")) + abstract),
+      );
+      root.insertBefore(own, firstNumber);
+    }
+    for (const node of kids(added, "num")) {
+      const own = doc.importNode(node, true) as Element;
+      const id = own.getAttributeNS(W, "numId")!;
+      ids.set(id, String(Number(id) + number));
+      own.setAttributeNS(W, "w:numId", ids.get(id)!);
+      const kind = kid(own, "abstractNumId")!;
+      kind.setAttributeNS(W, "w:val", String(Number(val(kind)) + abstract));
+      root.append(own);
+    }
+    this.zip.file(path, new XMLSerializer().serializeToString(doc));
+    if (!existing) {
+      const add = async (file: string, end: string, entry: string) => {
+        const xml = (await this.zip.file(file)?.async("string")) ?? "";
+        this.zip.file(file, xml.replace(end, entry + end));
+      };
+      await add(
+        "[Content_Types].xml",
+        "</Types>",
+        `<Override PartName="/${path}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>`,
+      );
+      await add(
+        "word/_rels/document.xml.rels",
+        "</Relationships>",
+        `<Relationship Id="keplerLists" Type="${R}/numbering" Target="numbering.xml"/>`,
+      );
+    }
+    return ids;
+  }
+
+  /**
+   * Shows every citation in one style and writes the reference list below its heading. Each
+   * citation stays a field that knows its sources, so the style can change at any time. Sources
+   * that are not known keep their number.
+   */
+  cite(style: CitationStyle, works: ReadonlyMap<string, CitedWork>) {
+    const places: { control: Element; ids: string[] }[] = [];
+    for (const paragraph of all(this.body, "p")) {
+      const found = Array.from(
+        atomsOf(paragraph)
+          .map(({ text }) => text)
+          .join("")
+          .matchAll(markers),
+      ).filter(([text]) => idsIn(text).every((id) => works.has(id)));
+      const here = found.toReversed().map((match) => {
+        const ids = idsIn(match[0]);
+        const control = this.citation(ids);
+        const marker = "\uE000";
+        this.replace(paragraph, match.index, match.index + match[0].length, [
+          { char: marker, bold: false, italic: false },
+        ]);
+        const run = all(paragraph, "t").find((node) => node.textContent === marker)!.parentElement!;
+        const look = kid(run, "rPr");
+        run.replaceWith(control);
+        kid(control, "sdtContent")!.append(textRun(this.doc, "", look));
+        return { control, ids };
+      });
+      places.push(...here.toReversed());
+    }
+    const { groups, references } = formatCitations(
+      style,
+      places.map(({ ids }) => ids),
+      works,
+    );
+    for (const [i, { control }] of places.entries()) {
+      const { text, raised } = groups[i]!;
+      const run = all(control, "r")[0]!;
+      this.look(run, raised ? { raised } : {});
+      kid(run, "t")!.textContent = text;
+      this.gap(control, raised !== true);
+    }
+    for (const paragraph of this.nodes(this.body))
+      if (val(kid(kid(paragraph, "pPr"), "pStyle")) === referenceStyle) paragraph.remove();
+    if (!references.length) return;
+    const blocks = this.nodes(this.body).filter(
+      (node) => isW(node, "p") && !proposedParagraph(node),
+    );
+    const words = (node: Element) =>
+      atomsOf(node)
+        .map(({ text }) => text)
+        .join("")
+        .trim();
+    let heading = blocks.findLast((node) => referencesHeading.test(words(node)));
+    if (!heading) {
+      [heading] = parts(this.doc, wordBlocks("## References").blocks[0]!.xml);
+      this.adapt(heading!, new Map());
+      const last = kids(this.body, "sectPr").at(-1);
+      if (last) last.before(heading!);
+      else this.body.append(heading!);
+    }
+    this.referenceLook();
+    heading!.after(...references.map(({ text }) => this.reference(text)));
+  }
+
+  private citation(ids: readonly string[]) {
+    const control = make(this.doc, "sdt");
+    const properties = make(this.doc, "sdtPr");
+    properties.append(
+      make(this.doc, "alias", { val: "Citation" }),
+      make(this.doc, "tag", { val: citationTag + ids.join(",") }),
+      make(this.doc, "id", { val: this.id() }),
+    );
+    control.append(properties, make(this.doc, "sdtContent"));
+    return control;
+  }
+  /** Raised numbers touch the word before them. Everything else needs a space. */
+  private gap(control: Element, wanted: boolean) {
+    const before = control.previousElementSibling;
+    const text = isW(before, "r") ? kids(before, "t").at(-1) : undefined;
+    if (!text || text !== before!.lastElementChild) return;
+    const words = text.textContent ?? "";
+    text.setAttribute("xml:space", "preserve");
+    text.textContent = wanted ? words.replace(/(?<=[^\s([{“‘])$|^$/u, " ") : words.trimEnd();
+  }
+  private look(run: Element, { bold, italic, raised }: Omit<StyledText, "text">) {
+    let look = kid(run, "rPr");
+    for (const name of ["vertAlign", "b", "i"]) if (look) kid(look, name)?.remove();
+    if (!bold && !italic && !raised) return;
+    if (!look) run.prepend((look = make(this.doc, "rPr")));
+    if (italic) look.prepend(make(this.doc, "i"));
+    if (bold) look.prepend(make(this.doc, "b"));
+    if (raised) look.append(make(this.doc, "vertAlign", { val: "superscript" }));
+  }
+  private reference(text: readonly StyledText[]) {
+    const paragraph = make(this.doc, "p");
+    const properties = make(this.doc, "pPr");
+    properties.append(make(this.doc, "pStyle", { val: referenceStyle }));
+    paragraph.append(properties);
+    for (const { text: words, ...look } of text) {
+      const run = textRun(this.doc, words);
+      this.look(run, look);
+      paragraph.append(run);
+    }
+    return paragraph;
+  }
+  private referenceLook() {
+    if (all(this.styles, "style").some((s) => s.getAttributeNS(W, "styleId") === referenceStyle))
+      return;
+    const style = parse(
+      `<w:style xmlns:w="${W}" w:type="paragraph" w:customStyle="1" w:styleId="${referenceStyle}"><w:name w:val="Kepler reference"/><w:pPr><w:ind w:left="480" w:hanging="480"/></w:pPr></w:style>`,
+    ).documentElement;
+    this.styles.documentElement.append(this.styles.importNode(style, true));
+  }
+
+  /** Sets what is given of the look of the whole document. Text someone formatted by hand keeps its own look. */
+  arrange(layout: Partial<ManuscriptLook>) {
+    const root = this.styles.documentElement;
+    const inside = (parent: Element, name: string, first = false) => {
+      const found = kid(parent, name);
+      if (found) return found;
+      const node = parent.ownerDocument.createElementNS(W, "w:" + name);
+      if (first) parent.prepend(node);
+      else parent.append(node);
+      return node;
+    };
+    const set = (node: Element, values: Record<string, string | number>) => {
+      for (const [key, value] of Object.entries(values))
+        node.setAttributeNS(W, "w:" + key, String(value));
+    };
+    const fonts = (node: Element, font: string) => {
+      for (const name of node.getAttributeNames())
+        if (/Theme$/u.test(name)) node.removeAttribute(name);
+      set(node, { ascii: font, hAnsi: font, cs: font });
+    };
+    const size = (look: Element, points: number) => {
+      const half = Math.round(points * 2);
+      set(inside(look, "sz"), { val: half });
+      const complex = kid(look, "szCs");
+      if (complex) set(complex, { val: half });
+    };
+    const defaults = inside(root, "docDefaults", true);
+    const run = inside(inside(defaults, "rPrDefault", true), "rPr");
+    const paragraph = inside(inside(defaults, "pPrDefault"), "pPr");
+    const font = layout.font;
+    if (font) fonts(inside(run, "rFonts", true), font);
+    if (layout.size) size(run, layout.size);
+    const spacing = {
+      ...(layout.lineSpacing && { line: Math.round(240 * layout.lineSpacing), lineRule: "auto" }),
+      ...(layout.paragraphGap !== undefined && { after: Math.round(layout.paragraphGap * 20) }),
+    };
+    set(inside(paragraph, "spacing"), spacing);
+    const styles = all(this.styles, "style");
+    const named = (name: string) => styles.find((s) => val(kid(s, "name")).toLowerCase() === name);
+    const align = (style: Element, how: string) => {
+      let properties = kid(style, "pPr");
+      if (!properties) {
+        properties = make(this.styles, "pPr");
+        const look = kid(style, "rPr");
+        if (look) look.before(properties);
+        else style.append(properties);
+      }
+      kid(properties, "jc")?.remove();
+      const node = make(this.styles, "jc", { val: how });
+      const outline = kid(properties, "outlineLvl");
+      if (outline) outline.before(node);
+      else properties.append(node);
+    };
+    const normal = named("normal");
+    if (normal) {
+      const look = kid(normal, "rPr");
+      const ownFonts = kid(look, "rFonts");
+      if (ownFonts && font) fonts(ownFonts, font);
+      if (look && layout.size && kid(look, "sz")) size(look, layout.size);
+      const own = kid(kid(normal, "pPr"), "spacing");
+      if (own) set(own, spacing);
+      if (layout.justified !== undefined) align(normal, layout.justified ? "both" : "left");
+    }
+    for (let level = 1; level <= 6; level++) {
+      const heading = named("heading " + level);
+      if (!heading) continue;
+      const look = inside(heading, "rPr");
+      const face = layout.headingFont ?? font;
+      if (face) fonts(inside(look, "rFonts", true), face);
+      if (layout.size) size(look, layout.size + Math.max(0, 5 - 2 * (level - 1)));
+      if (layout.justified) align(heading, "left");
+    }
+    for (const section of all(this.doc, "sectPr")) {
+      if (layout.paper) {
+        const [width, height] = layout.paper === "a4" ? [11906, 16838] : [12240, 15840];
+        const page = inside(section, "pgSz");
+        const wide = page.getAttributeNS(W, "orient") === "landscape";
+        set(page, wide ? { w: height, h: width } : { w: width, h: height });
+      }
+      if (layout.margin) {
+        const edge = Math.round((layout.margin / 2.54) * 1440);
+        set(inside(section, "pgMar"), { top: edge, right: edge, bottom: edge, left: edge });
+      }
+      if (layout.columns || kid(section, "cols")) {
+        let columns = kid(section, "cols");
+        if (!columns) {
+          columns = make(this.doc, "cols");
+          inside(section, "pgMar").after(columns);
+        }
+        const count = layout.columns ?? Math.max(1, Number(columns.getAttributeNS(W, "num")) || 1);
+        const space = 425;
+        const own = (node: Element | undefined, name: string) =>
+          Number(node?.getAttributeNS(W, name)) || 0;
+        const edges = kid(section, "pgMar");
+        const text = own(kid(section, "pgSz"), "w") - own(edges, "left") - own(edges, "right");
+        columns.replaceChildren();
+        columns.removeAttributeNS(W, "equalWidth");
+        set(columns, { num: count, space });
+        // The page view stretches justified lines over all columns unless each width is written.
+        if (count > 1 && text > 0) {
+          set(columns, { equalWidth: 0 });
+          const w = Math.floor((text - space * (count - 1)) / count);
+          for (let i = 1; i <= count; i++) {
+            const column = make(this.doc, "col");
+            set(column, i < count ? { w, space } : { w });
+            columns.append(column);
+          }
+        }
+      }
+    }
+  }
+}

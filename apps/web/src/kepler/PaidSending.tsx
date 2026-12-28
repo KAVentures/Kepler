@@ -20,7 +20,10 @@ import { serverEnvironment } from "../state/server";
 const Limit = Schema.NullOr(Schema.Number);
 const limitKey = (environmentId: EnvironmentId) => "kepler:monthlyLimit:" + environmentId;
 
-async function readSpending(environmentId: EnvironmentId, team: readonly Recipient[]) {
+export const readMonthlyLimit = (environmentId: EnvironmentId) =>
+  readLocalStorageValue(limitKey(environmentId), null, Limit);
+
+export async function readSpending(environmentId: EnvironmentId, team: readonly Recipient[]) {
   const now = new Date();
   const day = (date: number) =>
     UsageDay.make(
@@ -73,7 +76,7 @@ export function usePaidSending(environmentId: EnvironmentId) {
         if (!paid) return true;
         const latest = await readSpending(environmentId, team);
         setSpending(latest);
-        return !spendingBlock(latest, readLocalStorageValue(limitKey(environmentId), null, Limit));
+        return !spendingBlock(latest, readMonthlyLimit(environmentId));
       },
     };
   };
@@ -139,8 +142,7 @@ export function PaidSending({
       <p className="text-xs leading-relaxed text-muted-foreground">
         <T>
           Amounts are estimates from list prices. A reply that is already running can pass your
-          limit, and follow-ups you send in Chat are not checked. For a hard limit, set one in your
-          account with the AI company.
+          limit. For a hard limit, set one in your account with the AI company.
         </T>
       </p>
       <label className="flex items-center gap-2">
