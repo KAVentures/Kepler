@@ -23,9 +23,11 @@ import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
 import type { Draft } from "./manuscriptWorkflow";
+import { ChangeChoices } from "./ChangeChoices";
 import { Differences } from "./RevisionComparison";
 import { StudyStatus, useTime } from "./StudyStatus";
 import { type StudyFileKind, useStudyFile } from "./studyFiles";
+import { chosenText, textChanges } from "./textChanges";
 import { keepDraft } from "./versions";
 
 const useInvites = (project: EnvironmentProject) =>
@@ -233,10 +235,22 @@ function Suggestion({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  // Choices count only for the two texts they were made on.
+  const [each, setEach] = useState<{
+    from: string;
+    to: string;
+    title: boolean;
+    leftOut: ReadonlySet<number>;
+  } | null>(null);
+  const deciding = open && each?.from === draft.body && each.to === value?.body ? each : null;
+  const [from, to] = [deciding?.from, deciding?.to];
+  const pieces = from === undefined || to === undefined ? null : textChanges(from, to);
   if (problem) return <StudyStatus file={file} problem={problem} />;
   if (!value || value.handled) return null;
-  const { title, body, name, at } = value;
-  const next = { ...draft, title, body };
+  const { name, at } = value;
+  const title = deciding && !deciding.title ? draft.title : value.title;
+  const body = deciding && pieces ? chosenText(pieces, deciding.leftOut) : value.body;
+  const nothing = deciding !== null && body === draft.body && title === draft.title;
   async function finish(done: StudySuggestion) {
     // When a newer suggestion replaced this one meanwhile, show that instead.
     if (!(await file.save({ ...done, handled: true }, true))) await file.resolve("file");
@@ -269,8 +283,11 @@ function Suggestion({
           <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
             <T>Compare</T>
           </Button>
-          <Button disabled={busy || !open} onClick={() => void accept(value)}>
-            <T>Use this text</T>
+          <Button
+            disabled={busy || !open || nothing || (deciding !== null && !pieces)}
+            onClick={() => void accept(value)}
+          >
+            {deciding ? gt`Use chosen changes` : gt`Use this text`}
           </Button>
           <Button
             variant="ghost"
@@ -287,16 +304,63 @@ function Suggestion({
       {open && (
         <>
           <p>
-            <T>
-              This replaces the whole title and text, including anything you changed since. Your
-              current text is kept as a version first.
-            </T>
+            {deciding ? (
+              <T>
+                Only the changes you keep selected enter your text. Your current text is kept as a
+                version first.
+              </T>
+            ) : (
+              <T>
+                This replaces the whole title and text, including anything you changed since. Your
+                current text is kept as a version first.
+              </T>
+            )}
           </p>
-          <Differences
-            before={{ body: draft.body, snapshot: draft }}
-            after={{ body, snapshot: next }}
-            wordNotice={false}
-          />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              setEach(
+                deciding
+                  ? null
+                  : { from: draft.body, to: value.body, title: true, leftOut: new Set() },
+              )
+            }
+          >
+            {deciding ? gt`Show all differences` : gt`Decide one by one`}
+          </Button>
+          {deciding && value.title !== draft.title && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={deciding.title}
+                onChange={(e) => setEach({ ...deciding, title: e.target.checked })}
+              />
+              <span className="min-w-0 wrap-anywhere">
+                <T>Use the new title</T> · {value.title}
+              </span>
+            </label>
+          )}
+          {!deciding ? (
+            <Differences
+              before={{ body: draft.body, snapshot: draft }}
+              after={{ body, snapshot: { ...draft, title, body } }}
+              wordNotice={false}
+            />
+          ) : pieces ? (
+            <ChangeChoices
+              pieces={pieces}
+              leftOut={deciding.leftOut}
+              setLeftOut={(leftOut) => setEach({ ...deciding, leftOut })}
+              disabled={busy}
+            />
+          ) : (
+            <p role="alert">
+              <T>These texts differ too much to list each change. Choose one text instead.</T>
+            </p>
+          )}
         </>
       )}
       {notice && <p role="alert">{notice}</p>}

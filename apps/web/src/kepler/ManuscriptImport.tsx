@@ -11,6 +11,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../components/ui/dialog";
+import { ChangeChoices } from "./ChangeChoices";
 import { readLatex } from "./latexFile";
 import type { Draft } from "./manuscriptWorkflow";
 import { readPaper } from "./researchPapers";
@@ -18,6 +19,7 @@ import { Differences } from "./RevisionComparison";
 import { draftFile, shelfFile, wordCount } from "./studyData";
 import { maxFileBytes, studyFile } from "./studyFiles";
 import { FileButton } from "./StudyStatus";
+import { chosenText, textChanges } from "./textChanges";
 import { keepDraft } from "./versions";
 import { inspectWordImport } from "./wordFile";
 
@@ -115,9 +117,16 @@ function Review({
 }) {
   const gt = useGT();
   const data = use(preview.result);
-  const [view, setView] = useState<"original" | "accepted" | null>(null);
-  const [compare, setCompare] = useState(false);
+  const [view, setView] = useState<"original" | "accepted" | "each" | null>(null);
+  const [compare, setCompare] = useState<"read" | "each" | null>(null);
+  const [leftOut, setLeftOut] = useState<ReadonlySet<number>>(new Set());
   const [problem, setProblem] = useState("");
+  const draft = preview.draft;
+  const original = data?.kind === "word" ? data.original : null;
+  const plain = view === "original" && original !== null ? original : (data?.text ?? "");
+  const deciding = view === "each" ? "tracked" : compare === "each" ? "draft" : null;
+  const base = deciding === "tracked" ? original : deciding === "draft" ? draft.body : null;
+  const pieces = base === null ? null : textChanges(base, plain);
   if (!data)
     return (
       <DialogPanel>
@@ -129,10 +138,13 @@ function Review({
         </p>
       </DialogPanel>
     );
-  const draft = preview.draft;
-  const original = data.kind === "word" ? data.original : null;
   const choose = original !== null && view === null;
-  const body = view === "original" && original !== null ? original : data.text;
+  const body = pieces ? chosenText(pieces, leftOut) : plain;
+  const show = (nextView: typeof view, nextCompare: typeof compare) => {
+    setView(nextView);
+    setCompare(nextCompare);
+    setLeftOut(new Set());
+  };
   const latex = data.kind === "latex" ? data : null;
   const title = draft.title || latex?.title || preview.name.replace(/\.\w+$/u, "");
   const linked = new Set(latex?.sources.map((source) => source.id));
@@ -147,8 +159,10 @@ function Review({
     (latex !== null &&
       new TextEncoder().encode(JSON.stringify(latex.shelf, null, 2) + "\n").length > maxFileBytes);
   const unchanged = body === draft.body && title === draft.title;
+  const blocked =
+    choose || empty || tooLarge || unchanged || (deciding !== null && pieces === null);
   async function commit() {
-    if (saving || choose || empty || tooLarge || unchanged) return;
+    if (saving || blocked) return;
     const book = studyFile(project, draftFile);
     const library = studyFile(project, shelfFile);
     const current = () =>
@@ -226,25 +240,26 @@ function Review({
                 <Button
                   variant={view === "original" ? "secondary" : "outline"}
                   aria-pressed={view === "original"}
-                  onClick={() => {
-                    setView("original");
-                    setCompare(false);
-                  }}
+                  onClick={() => show("original", null)}
                 >
                   <T>Original text</T>
                 </Button>
                 <Button
                   variant={view === "accepted" ? "secondary" : "outline"}
                   aria-pressed={view === "accepted"}
-                  onClick={() => {
-                    setView("accepted");
-                    setCompare(false);
-                  }}
+                  onClick={() => show("accepted", null)}
                 >
                   <T>With edits accepted</T>
                 </Button>
+                <Button
+                  variant={view === "each" ? "secondary" : "outline"}
+                  aria-pressed={view === "each"}
+                  onClick={() => show("each", null)}
+                >
+                  <T>Decide one by one</T>
+                </Button>
                 {view && (
-                  <Button variant="ghost" onClick={() => setView(null)}>
+                  <Button variant="ghost" onClick={() => show(null, null)}>
                     <T>Show tracked changes</T>
                   </Button>
                 )}
@@ -263,17 +278,36 @@ function Review({
                 <span>
                   <T>Words</T> · {wordCount(body)}
                 </span>
-                {draft.body.trim() && !empty && !tooLarge && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-pressed={compare}
-                    onClick={() => setCompare(!compare)}
-                  >
-                    {compare ? gt`Show imported text` : gt`Compare with current draft`}
-                  </Button>
+                {draft.body.trim() && plain.trim() && !tooLarge && deciding !== "tracked" && (
+                  <span className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => show(view, compare ? null : "read")}
+                    >
+                      {compare ? gt`Show imported text` : gt`Compare with current draft`}
+                    </Button>
+                    {compare === "read" && plain !== draft.body && (
+                      <Button variant="outline" size="sm" onClick={() => show(view, "each")}>
+                        <T>Decide one by one</T>
+                      </Button>
+                    )}
+                  </span>
                 )}
               </div>
+              {deciding && !pieces && (
+                <p role="alert">
+                  <T>These texts differ too much to list each change. Choose one text instead.</T>
+                </p>
+              )}
+              {pieces && (
+                <ChangeChoices
+                  pieces={pieces}
+                  leftOut={leftOut}
+                  setLeftOut={setLeftOut}
+                  disabled={saving}
+                />
+              )}
               {empty ? (
                 <p role="alert">
                   <T>There is no readable text to import.</T>
@@ -285,7 +319,7 @@ function Review({
                     document.
                   </T>
                 </p>
-              ) : compare ? (
+              ) : deciding ? null : compare ? (
                 <Differences
                   before={{ body: draft.body, snapshot: null }}
                   after={{ body, snapshot: null }}
@@ -318,10 +352,7 @@ function Review({
         <Button variant="outline" disabled={saving} onClick={close}>
           <T>Cancel</T>
         </Button>
-        <Button
-          disabled={saving || choose || empty || tooLarge || unchanged}
-          onClick={() => void commit()}
-        >
+        <Button disabled={saving || blocked} onClick={() => void commit()}>
           {draft.body.trim() ? gt`Replace draft text` : gt`Import text`}
         </Button>
       </DialogFooter>

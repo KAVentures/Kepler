@@ -141,15 +141,20 @@ export async function takeWordEdits(
   study: EnvironmentProject,
   draft: Draft,
   names: { before: string; edits: string },
+  /** What the researcher chose from the Word text they saw. */
+  chosen?: { seen: string; body: string },
 ): Promise<Draft | null> {
   const file = await readStudyFile(study, mainPath, "base64");
   if (!file?.revision || file.truncated) return null;
   const next = { ...draft, body: await markdownFromWord(file.contents) };
+  if (chosen && chosen.seen !== next.body) return null;
   if (draft.body.trim() && !(await keepDraft(study, draft, names.before))) return null;
   const version = await saveVersion(study, next, names.edits, file.contents);
   if (!version) return null;
   const index = studyFile(study, versionsFile);
   const latest = index.getSnapshot().value;
   const main = { number: version.number, revision: file.revision };
-  return (await index.save({ ...latest, main }, true)) ? next : null;
+  return (await index.save({ ...latest, main }, true))
+    ? { ...next, body: chosen?.body ?? next.body }
+    : null;
 }

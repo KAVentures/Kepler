@@ -810,7 +810,13 @@ export function registerResearchWorkspaceTests() {
     const at = "2026-12-20T12:00:00.000Z";
     const draft = { ...emptyDraft, title: "Naps", body: "Naps helped.", notes: "Mine" };
     const file = "Kepler/data/suggestions/i1.json";
-    const suggested = { title: "Naps", body: "Naps may help.", base: "r", name: "Bo", at };
+    const suggested = {
+      title: "Naps",
+      body: "Naps may help.\n\nSleep matters.",
+      base: "r",
+      name: "Bo",
+      at,
+    };
     using folder = installStudyFolder({
       "Kepler/data/draft.json": JSON.stringify(draft),
       [file]: JSON.stringify(suggested),
@@ -845,7 +851,10 @@ export function registerResearchWorkspaceTests() {
     await expect.element(suggestion).toBeVisible();
     await expect.element(suggestion.getByRole("button", { name: "Use this text" })).toBeDisabled();
     await suggestion.getByRole("button", { name: "Compare" }).click();
-    await suggestion.getByRole("button", { name: "Use this text" }).click();
+    await suggestion.getByRole("button", { name: "Decide one by one" }).click();
+    await suggestion.getByRole("button", { name: /^Change 2: add/ }).click();
+    await expect.element(suggestion.getByText("Using 1 of 2 changes")).toBeVisible();
+    await suggestion.getByRole("button", { name: "Use chosen changes" }).click();
     await expect.element(page.getByLabelText("Manuscript text")).toHaveValue("Naps may help.");
     await expect.element(suggestion).not.toBeInTheDocument();
     await expect
@@ -1707,6 +1716,12 @@ export function registerResearchWorkspaceTests() {
     await expect.element(text).toHaveValue(current.body);
     expect(folder.files).toEqual(original);
     await choose.upload([file]);
+    await page.getByRole("button", { name: "Decide one by one" }).click();
+    const oneEdit = page.getByRole("button", { name: "Change 2: replace “[S1]” with “[S2]”" });
+    oneEdit.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(oneEdit).toHaveAttribute("aria-pressed", "false");
+    await expect.element(replace).toBeEnabled();
     await page.getByRole("button", { name: "With edits accepted" }).click();
     await expect.element(page.getByText(/10% after sleep/)).toBeVisible();
     await page.getByRole("button", { name: "Compare with current draft" }).click();
@@ -1883,7 +1898,7 @@ Naps improved recall by 41\\% \\citep[p.~4]{garcia2025,lost}.
     await expect.element(page.getByText("Main.docx now has this draft.")).toBeVisible();
     expect(await markdownFromWord(folder.files.get("Kepler/Main.docx")!)).toBe(first);
 
-    const edited = await wordFromMarkdown("Changed in Word");
+    const edited = await wordFromMarkdown("Also changed in Word");
     folder.files.set("Kepler/Main.docx", edited);
     await text.fill("Changed in Kepler");
     await page.getByRole("button", { name: "Update Main.docx" }).click();
@@ -1896,7 +1911,11 @@ Naps improved recall by 41\\% \\citep[p.~4]{garcia2025,lost}.
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByText("Compare manuscript versions")).not.toBeInTheDocument();
     expect(folder.files).toEqual(beforePreview);
-    await page.getByRole("button", { name: "Bring in Word edits" }).click();
+    await page.getByRole("button", { name: "Decide one by one" }).click();
+    await page
+      .getByRole("button", { name: "Change 1: replace “Changed” with “Also changed”" })
+      .click();
+    await page.getByRole("button", { name: "Use chosen changes" }).click();
     await expect.element(text).toHaveValue("Changed in Word");
     expect(folder.files.get("Kepler/Main.docx")).toBe(edited);
     const versions = folder.json("versions.json").items as { number: number; file: string }[];

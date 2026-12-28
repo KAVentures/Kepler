@@ -1,3 +1,4 @@
+import { ChangeChoices } from "./ChangeChoices";
 import { RevisionComparison } from "./RevisionComparison";
 import { isLatex } from "@t3tools/client-runtime/research-room";
 import { useEffect, useState } from "react";
@@ -8,7 +9,8 @@ import { Input } from "../components/ui/input";
 import type { Draft } from "./manuscriptWorkflow";
 import { StudyStatus, useTime } from "./StudyStatus";
 import { versionsFile } from "./studyData";
-import { studyFolderName, useStudyFile } from "./studyFiles";
+import { readStudyFile, studyFolderName, useStudyFile } from "./studyFiles";
+import { chosenText, textChanges } from "./textChanges";
 import {
   keepDraft,
   mainPath,
@@ -19,6 +21,7 @@ import {
   updateMain,
   type MainState,
 } from "./versions";
+import { markdownFromWord } from "./wordFile";
 
 export function VersionsPanel({
   project,
@@ -38,6 +41,15 @@ export function VersionsPanel({
   const [state, setState] = useState<MainState>("none");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  // Choices count only for the two texts they were made on.
+  const [each, setEach] = useState<{
+    from: string;
+    to: string;
+    leftOut: ReadonlySet<number>;
+  } | null>(null);
+  const deciding = state === "edited" && each?.from === draft.body ? each : null;
+  const [from, to] = [deciding?.from, deciding?.to];
+  const pieces = from === undefined || to === undefined ? null : textChanges(from, to);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Main.docx is edited in Word, so its state is read from disk whenever the researcher comes back to this window.
   useEffect(() => {
     if (status !== "ready") return;
@@ -85,21 +97,60 @@ export function VersionsPanel({
               the Word file are both kept as versions.
             </T>
           </p>
-          <Button
-            onClick={() =>
-              void run(async () => {
-                const next = await takeWordEdits(project, draft, {
-                  before: gt`Before Word edits`,
-                  edits: gt`Word edits`,
-                });
-                if (!next) return failed;
-                replace(next);
-                return gt`Your Word edits are in the draft.`;
-              })
-            }
-          >
-            <T>Bring in Word edits</T>
-          </Button>
+          {deciding &&
+            (pieces ? (
+              <ChangeChoices
+                pieces={pieces}
+                leftOut={deciding.leftOut}
+                setLeftOut={(leftOut) => setEach({ ...deciding, leftOut })}
+              />
+            ) : (
+              <p role="alert">
+                <T>These texts differ too much to list each change. Choose one text instead.</T>
+              </p>
+            ))}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={deciding !== null && !pieces}
+              onClick={() =>
+                void run(async () => {
+                  const next = await takeWordEdits(
+                    project,
+                    draft,
+                    { before: gt`Before Word edits`, edits: gt`Word edits` },
+                    deciding && pieces
+                      ? { seen: deciding.to, body: chosenText(pieces, deciding.leftOut) }
+                      : undefined,
+                  );
+                  if (!next) return failed;
+                  setEach(null);
+                  replace(next);
+                  return gt`Your Word edits are in the draft.`;
+                })
+              }
+            >
+              {deciding ? gt`Use chosen changes` : gt`Bring in Word edits`}
+            </Button>
+            {!empty && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  deciding
+                    ? setEach(null)
+                    : void run(async () => {
+                        const word = await readStudyFile(project, mainPath, "base64");
+                        if (!word?.revision || word.truncated) return failed;
+                        const text = await markdownFromWord(word.contents);
+                        if (text === draft.body) return gt`The manuscript text is identical.`;
+                        setEach({ from: draft.body, to: text, leftOut: new Set() });
+                        return "";
+                      })
+                }
+              >
+                {deciding ? gt`Cancel` : gt`Decide one by one`}
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {state === "large" && !latex && (
