@@ -12,6 +12,8 @@ import { Recipients } from "./Recipients";
 import { ReviewHistory } from "./ReviewHistory";
 import { StudyDashboard } from "./StudyDashboard";
 import { TeamPicker } from "./TeamPicker";
+import { ArchiveCheckPanel } from "./ArchiveCheckPanel";
+import { exportHistory } from "./exportHistory";
 import { Link } from "@tanstack/react-router";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useState, useRef } from "react";
@@ -516,25 +518,25 @@ export function ResearchStudio({
   }
   async function download() {
     try {
-      const history = await Promise.all(
-        reviews.value.items.map(async ({ id }) => {
-          const file = studyFile(project, reviewFile(id));
-          await file.load();
-          return file.getSnapshot().value;
-        }),
-      );
-      const blob = await makeArchive(
-        draft,
-        history.filter((item) => item !== null),
-      );
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = "Kepler-private-review.zip";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      setBusy(true);
+      setNotice("");
+      const history = await exportHistory(project, reviews.value.items);
+      if (!history) {
+        setNotice(
+          gt`Export stopped. A review is missing, has changed or could not be read. Check the study folder and try again.`,
+        );
+      } else {
+        const blob = await makeArchive(draft, history);
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "Kepler-private-review.zip";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      }
     } catch {
       setNotice(gt`Export failed. Try a secure local browser.`);
     }
+    setBusy(false);
   }
   const rows = scan(draft);
   function reveal(target: string) {
@@ -1069,6 +1071,12 @@ export function ResearchStudio({
               notes, reviews, sources and data. Check it before sharing. Nothing is published.
             </T>
           </p>
+          <ArchiveCheckPanel
+            key={scope}
+            draft={draft}
+            latest={study}
+            reviews={reviews.value.items}
+          />
         </>
       )}
     </fieldset>

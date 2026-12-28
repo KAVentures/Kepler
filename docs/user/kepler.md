@@ -93,3 +93,11 @@ In **Draft → Citation check**, compare each marked statement with the original
 Only the first 100 recognized citation occurrences receive wording checks. Grouped markers count individually. The manuscript also checks for missing source passages beyond that limit. Besides numbers, wording and causal claims, the check compares group sizes, which group a number belongs to, and the age group or sex studied. **Statements without a citation** lists sentences outside Methods and Results that state a number or an effect but name no source. An unflagged match, a recorded assessment or local sign-off cannot establish scientific validity.
 
 The private ZIP contains `evidence-record.json` with citation positions, source keys, matched passages, input revisions and current assessments. `findings.json` lists every criticism with its reviewer, severity and your response. `review-progress.json` summarizes the latest review when present. `history.json` retains reported decisions, earlier assessments and review snapshots. Preserve your originals separately. These files contain private research material.
+
+### Check a saved review ZIP
+
+In **Manuscript studio → Export**, choose **Choose review ZIP**. Kepler reads the archive locally without restoring files or sending them to a model. It compares files with the enclosed checksums, compares the archived draft and review IDs with this study, and compares the latest review contents when the IDs match. Earlier review contents are not compared with the study folder.
+
+Kepler recalculates its simple CSV summary from the archived input. This does not run Python or R, reproduce the full analysis or validate scientific conclusions. To check a transfer, compare the ZIP fingerprint with a copy received separately from a trusted source. The enclosed checksums alone cannot establish authorship.
+
+The checker accepts Kepler exports up to 50 MiB, 10 MiB per file and 50 MiB unpacked. Highly compressed or unsupported archives may be refused. If export stops because a review is unavailable, check the study folder and restore the missing review from your backup before retrying.

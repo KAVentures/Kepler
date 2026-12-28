@@ -366,6 +366,80 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText("Unknown source", { exact: false }).first()).toBeVisible();
     expect(calls).toHaveLength(0);
   });
+  it("checks a downloaded archive locally and never drops a missing review on re-export", async () => {
+    using _environment = installFakeEnvironment([]);
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    const draft = {
+      ...emptyDraft,
+      body: "Original manuscript",
+      artifact: "x\n1\n3",
+      filename: "x.csv",
+    };
+    const entry = { id: "audit", at: "2026-01-01T00:00:00Z", task: "Audit my study" };
+    const review = {
+      ...entry,
+      draft,
+      checked: [],
+      decisions: [],
+      rounds: [
+        {
+          at: entry.at,
+          stage: "review",
+          jobs: [
+            {
+              id: "audit",
+              label: "Methods",
+              role: "Methods",
+              key: "test",
+              answer: "Check the inputs.",
+            },
+          ],
+        },
+      ],
+    };
+    const path = "Kepler/data/reviews/audit.json";
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(draft),
+      "Kepler/data/reviews.json": JSON.stringify({ items: [entry] }),
+      [path]: JSON.stringify(review),
+    });
+    await page.viewport(390, 844);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByRole("button", { name: /3 · Export/ }).click();
+    using download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    using urls = vi.spyOn(URL, "createObjectURL");
+    const button = page.getByRole("button", { name: "Export private review ZIP" });
+    await button.click();
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+    const blob = urls.mock.calls.at(-1)?.[0];
+    if (!(blob instanceof Blob)) throw new Error("Missing export");
+    const upload = page.getByLabelText("Choose review ZIP");
+    const files = new Map(folder.files);
+    await upload.upload([new File([blob], "study.zip", { type: "application/zip" })]);
+    await expect.element(page.getByText("Matches the current draft and its inputs.")).toBeVisible();
+    await expect.element(page.getByText("Latest review contents match.")).toBeVisible();
+    await expect.element(page.getByText(/Recalculated CSV summary matches/)).toBeVisible();
+    await page.getByText(/ZIP fingerprint/).click();
+    await expect.element(page.getByText(/^[0-9a-f]{64}$/)).toBeVisible();
+    await upload.upload([new File(["broken"], "study.zip")]);
+    await expect.element(page.getByText(/Cannot read this ZIP/)).toBeVisible();
+    await expect.element(page.getByText(/File checksums match/)).not.toBeInTheDocument();
+    await page.getByRole("button", { name: "Clear result" }).click();
+    await expect.element(page.getByText(/Cannot read this ZIP/)).not.toBeInTheDocument();
+    expect(folder.files).toEqual(files);
+    folder.files.delete(path);
+    await button.click();
+    await expect.element(page.getByText(/Export stopped/)).toBeVisible();
+    folder.files.set(path, JSON.stringify({ ...review, id: "different" }));
+    await button.click();
+    await expect.element(button).toBeEnabled();
+    await expect.element(page.getByText(/Export stopped/)).toBeVisible();
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
   it("switches to the native T3 composer and returns to the research question", async () => {
     using _environment = installFakeEnvironment([]);
     using _folder = installStudyFolder();
