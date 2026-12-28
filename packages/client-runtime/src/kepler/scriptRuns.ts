@@ -1,0 +1,120 @@
+export type ScriptLanguage = "Python" | "R";
+export const scriptLanguage = (name: string): ScriptLanguage | null =>
+  /\.py$/iu.test(name) ? "Python" : /\.r$/iu.test(name) ? "R" : null;
+
+/** The add-on packages a script asks for by name. Ones it builds at run time are not seen. */
+export function scriptPackages(language: ScriptLanguage, script: string): string[] {
+  const code = script.replaceAll(/^\s*#.*$/gmu, "");
+  const names =
+    language === "R"
+      ? Array.from(
+          code.matchAll(
+            /\b(?:library|require|requireNamespace|loadNamespace)\s*\(\s*["']?([A-Za-z][\w.]*)|\b([A-Za-z][\w.]*):::?[\w.]/gu,
+          ),
+          (match) => match[1] ?? match[2]!,
+        )
+      : Array.from(
+          code.matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import\b|import[ \t]+([^\n;#]+))/gmu),
+          (match) =>
+            (match[1] ?? match[2]!).split(",").map((part) => part.trim().split(/[.\s]/u)[0]!),
+        ).flat();
+  return [...new Set(names.filter(Boolean))];
+}
+
+const builtIn = new Set(
+  "R base compiler datasets graphics grDevices grid methods parallel splines stats stats4 tcltk tools utils webr".split(
+    " ",
+  ),
+);
+/** Every add-on R package needed for `wanted`, read from a repository's PACKAGES index. */
+export function rPackages(index: string, wanted: readonly string[]) {
+  const known = new Map<string, { name: string; version: string; needs: string[] }>();
+  for (const record of index.split(/\n\s*\n/u)) {
+    const fields = new Map(
+      record
+        .replaceAll(/\n\s+/gu, " ")
+        .split("\n")
+        .map((line) => [
+          line.slice(0, line.indexOf(":")),
+          line.slice(line.indexOf(":") + 1).trim(),
+        ]),
+    );
+    const name = fields.get("Package");
+    const version = fields.get("Version");
+    if (!name || !version) continue;
+    const needs = [fields.get("Depends"), fields.get("Imports")]
+      .flatMap((list) => list?.split(",") ?? [])
+      .map((item) => item.trim().split(/[\s(]/u)[0]!)
+      .filter((item) => item && !builtIn.has(item));
+    known.set(name, { name, version, needs });
+  }
+  const found = new Map<string, { name: string; version: string }>();
+  const missing: string[] = [];
+  const add = (name: string) => {
+    if (builtIn.has(name) || found.has(name) || missing.includes(name)) return;
+    const item = known.get(name);
+    if (!item) return void missing.push(name);
+    found.set(name, { name, version: item.version });
+    item.needs.forEach(add);
+  };
+  wanted.forEach(add);
+  return { packages: [...found.values()], missing };
+}
+
+type Stated = { text: string; value: number; digits: number; percent: boolean; sentence: string };
+/** Decimals, percentages and group sizes. Thresholds (p < 0.001) and levels (95% CI) are not results. */
+function statedNumbers(manuscript: string): Stated[] {
+  const text = manuscript.replaceAll(/\[[^\]\n]*\]/gu, (cited) => " ".repeat(cited.length));
+  const stated: Stated[] = [];
+  for (const match of text.matchAll(
+    /(?<![\w.,/])((?<!\d)[−-])?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d*\.\d+|\d+)(?:\s?(%))?(?![\w/]|[.,]\d)/gu,
+  )) {
+    const before = text.slice(0, match.index);
+    const whole = !match[2]!.includes(".");
+    const after = text.slice(match.index + match[0].length, match.index + match[0].length + 20);
+    if (/[<>≤≥]\s*$/u.test(before)) continue;
+    if (match[3] && /^\s*(?:CI|confidence|credible|prediction)\b/iu.test(after)) continue;
+    if (whole && !match[3] && !/\bn\s*=\s*$/iu.test(before)) continue;
+    const start = Math.max(
+      before.lastIndexOf("\n"),
+      ...[...before.matchAll(/[.!?]\s/gu)].map((m) => m.index + 1),
+    );
+    const rest = text.slice(match.index).search(/[.!?](?:\s|$)|\n/u);
+    stated.push({
+      text: match[0].trim(),
+      value: Number(match[2]!.replaceAll(",", "")) * (match[1] ? -1 : 1),
+      digits: match[2]!.split(".")[1]?.length ?? 0,
+      percent: Boolean(match[3]),
+      sentence: manuscript.slice(start + 1, rest < 0 ? undefined : match.index + rest + 1).trim(),
+    });
+  }
+  return stated;
+}
+
+/**
+ * Which numbers in the manuscript also occur in a script's output, at the manuscript's precision.
+ * A match shows only that the number was printed, not that it is the right result.
+ */
+export function compareNumbers(manuscript: string, output: string) {
+  const printed = Array.from(
+    output.matchAll(/(?<![\w.])[−-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/giu),
+    (match) => Number(match[0].replace("−", "-")),
+  ).filter(Number.isFinite);
+  const matches = ({ value, digits, percent }: Stated) => {
+    const close = (candidate: number) =>
+      Math.abs(candidate - value) <= 0.5 * 10 ** -digits + 1e-9 * Math.max(1, Math.abs(value));
+    // "Fell by 2.3" states the size of a printed -2.3.
+    return printed.some((number) =>
+      [number, ...(value > 0 ? [Math.abs(number)] : [])].some(
+        (candidate) => close(candidate) || (percent && close(candidate * 100)),
+      ),
+    );
+  };
+  const stated = statedNumbers(manuscript);
+  const missing = stated.filter((item) => !matches(item));
+  return {
+    total: stated.length,
+    found: stated.length - missing.length,
+    missing: missing.map(({ text, sentence }) => ({ text, sentence })),
+  };
+}

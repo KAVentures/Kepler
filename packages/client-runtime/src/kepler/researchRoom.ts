@@ -10,6 +10,7 @@ export { forestPlot, formatEffect } from "./forestPlot.ts";
 export { pool, readEffect, type Effect, type Measure } from "./pooling.ts";
 export * from "./roomSpending.ts";
 export * from "./screening.ts";
+export * from "./scriptRuns.ts";
 export { roomBilling, tightestWindow, type Billing } from "./roomBilling.ts";
 export {
   auditCitations,

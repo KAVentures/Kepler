@@ -112,6 +112,14 @@ Open a dedicated project folder, then **Research room → Manuscript studio**. T
 4. Consolidate and verify in separate supervised stages. Check the original source for each claim. Automatic flags cover up to 100 S markers. Exact quotation matching cannot determine support. Respond to each report, with a source quote if it helps, review the checklist and record a local sign-off. You can edit the draft after a review. The sign-off covers the exact text at that moment, so later edits need a new sign-off but not a new review. This record is editable local data, not a digital signature.
 5. Export the private working ZIP regularly. It includes prior drafts and reports. The exact messages stay in their chats. Only send individually reviewed files to journals or archives. The Zenodo plan is local. There are no remote writes. **Check my analysis without running it** summarizes a simple CSV file and asks a model to read the rest.
 
+### Run a script in a locked space
+
+To check your own numbers without AI, open **Manuscript studio → Review → Run my script in a locked space**. Add a Python or R script and its data files, then choose **Run script**. The script sees only copies of the files you add, side by side in one folder, so refer to them by file name alone. It cannot open your other files, use the internet or change the originals.
+
+Kepler shows the output, plots and new files, and lists the numbers in your manuscript that do not appear in the output. A match only shows that the script printed the same number after rounding. Check yourself that it is the right result. The study keeps the last 10 runs, each with its output, software versions and a fingerprint of every file. Plots and new files are not kept, so download the ones you need.
+
+Nothing needs to be installed. The first run downloads Python or R and the packages your script loads from their public sites (npm, jsDelivr and the R WebAssembly repository). Those sites can see which packages you ask for, but not your script or data. Common packages such as pandas, SciPy, statsmodels, tidyverse packages, lme4 and metafor are available, but not all. Package versions can differ from the ones on your computer, so small differences in results are possible. A run stops after 10 minutes. For other languages, long analyses or missing packages, re-run the analysis on your computer as described below.
+
 ### Re-run an analysis
 
 Keep your scripts and data in the study folder and the results in your draft. In **Manuscript studio → Review**, choose **Re-run my analysis with my scripts** and pick one reviewer. It works with any language already installed on your computer, such as Python or R.

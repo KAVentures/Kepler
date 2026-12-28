@@ -1,0 +1,268 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <!-- No connect-src: nothing in here can reach the network, from the first byte on. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; base-uri 'none'; form-action 'none'"
+    />
+  </head>
+  <body>
+    <script type="text/plain" id="shared">
+      // The runtime asks for its own files by address. They come from memory, or not at all.
+      const runtime = new Map();
+      const nameOf = (address) => String(address.url ?? address).replace(/^https:\/\/run\.invalid\//, "");
+      const typeOf = (name) =>
+        name.endsWith(".wasm")
+          ? "application/wasm"
+          : name.endsWith("js")
+            ? "text/javascript"
+            : "application/octet-stream";
+      const textOf = (name) => new TextDecoder().decode(runtime.get(name));
+      self.fetch = async (address) => {
+        const name = nameOf(address);
+        const bytes = runtime.get(name);
+        return bytes
+          ? new Response(bytes, { headers: { "content-type": typeOf(name) } })
+          : new Response("", { status: 404 });
+      };
+    </script>
+    <script type="text/plain" id="python">
+      const limit = 200000;
+      onmessage = async ({ data: run }) => {
+        onmessage = null;
+        for (const [name, bytes] of run.runtime) runtime.set(name, bytes);
+        const link = (name) =>
+          URL.createObjectURL(new Blob([runtime.get(name)], { type: "text/javascript" }));
+        let output = "";
+        const print = (line) => {
+          if (output.length < limit) output += line + "\n";
+        };
+        const { loadPyodide } = await import(link("pyodide.mjs"));
+        const { default: createPyodideModule } = await import(link("pyodide.asm.mjs"));
+        const python = await loadPyodide({
+          indexURL: "https://run.invalid/",
+          packageBaseUrl: "https://run.invalid/",
+          createPyodideModule,
+          lockFileContents: textOf("pyodide-lock.json"),
+          env: { MPLBACKEND: "agg", HOME: "/study" },
+        });
+        await python.loadPackage(run.packages, { messageCallback() {} });
+        python.setStdout({ batched: print });
+        python.setStderr({ batched: print });
+        python.FS.mkdirTree("/study");
+        python.FS.chdir("/study");
+        for (const { name, bytes } of run.files) python.FS.writeFile(name, bytes);
+        python.runPython(
+          'import warnings; warnings.filterwarnings("ignore", message=".*non-interactive")',
+        );
+        postMessage({ type: "running" });
+        let error = null;
+        try {
+          await python.runPythonAsync(run.script, { filename: run.main });
+        } catch (cause) {
+          // Leave out the lines about how Pyodide started the script.
+          error = String(cause.message ?? cause).replace(
+            / {2}File "\/lib\/python\d+\.zip\/_pyodide[^]*?(?= {2}File "|\n\S)/g,
+            "",
+          );
+        }
+        python.setStdout({ batched() {} });
+        python.setStderr({ batched() {} });
+        const plots = python.runPython(`
+      import sys, io
+      kepler_plots = []
+      if "matplotlib.pyplot" in sys.modules:
+          import matplotlib.pyplot as kepler_plt
+          for kepler_number in kepler_plt.get_fignums()[:20]:
+              kepler_file = io.BytesIO()
+              kepler_plt.figure(kepler_number).savefig(kepler_file, format="png", dpi=150, bbox_inches="tight")
+              kepler_plots.append(kepler_file.getvalue())
+      kepler_plots
+      `.replaceAll("\n      ", "\n"));
+        const given = new Set(run.files.map((file) => file.name));
+        const made = [];
+        for (const name of python.FS.readdir("/study")) {
+          if (given.has(name) || made.length === 50) continue;
+          const path = "/study/" + name;
+          if (python.FS.isFile(python.FS.stat(path).mode))
+            made.push({ name, bytes: python.FS.readFile(path) });
+        }
+        const locked = JSON.parse(textOf("pyodide-lock.json")).packages;
+        postMessage({
+          type: "done",
+          output,
+          error,
+          plots: plots.toJs(),
+          made,
+          versions: [
+            ["Python", python.runPython("import sys; sys.version.split()[0]")],
+            ...Object.keys(python.loadedPackages).map((name) => [name, locked[name.toLowerCase()]?.version ?? ""]),
+          ],
+        });
+      };
+    </script>
+    <script type="text/plain" id="r">
+      // R reads its library with blocking requests.
+      self.XMLHttpRequest = class {
+        open(_method, address) {
+          this.address = address;
+        }
+        setRequestHeader() {}
+        overrideMimeType() {}
+        getAllResponseHeaders() {
+          return "";
+        }
+        getResponseHeader() {
+          return null;
+        }
+        send() {
+          const bytes = runtime.get(nameOf(this.address));
+          const binary = this.responseType === "arraybuffer";
+          this.status = bytes ? 200 : 404;
+          this.response = !bytes
+            ? ""
+            : binary
+              ? bytes.slice().buffer
+              : new TextDecoder("latin1").decode(bytes);
+          if (!binary) this.responseText = this.response;
+          this.readyState = 4;
+          this.onload?.();
+          this.onreadystatechange?.();
+        }
+      };
+      self.importScripts = (address) => (0, eval)(textOf(nameOf(address)));
+      addEventListener(
+        "message",
+        ({ data }) => {
+          for (const [name, bytes] of data) runtime.set(name, bytes);
+          (0, eval)(textOf("webr-worker.js"));
+        },
+        { once: true },
+      );
+    </script>
+    <script type="module">
+      const tell = (message) => parent.postMessage(message, "*");
+      const failed = (cause) => tell({ type: "failed", reason: String(cause?.message ?? cause) });
+      const RealWorker = Worker;
+      const start = (id) =>
+        new RealWorker(
+          URL.createObjectURL(
+            new Blob([
+              document.getElementById("shared").textContent,
+              document.getElementById(id).textContent,
+            ]),
+          ),
+        );
+      addEventListener("unhandledrejection", (event) => failed(event.reason));
+
+      function runPython(run) {
+        const worker = start("python");
+        worker.onmessage = ({ data }) => tell(data);
+        worker.onerror = (event) => failed(event.message);
+        worker.postMessage(run);
+      }
+
+      async function runR(run) {
+        // webR's own page code expects a web address and a worker file. Give it ours instead.
+        globalThis.URL = class extends URL {
+          constructor(address, base) {
+            super(address, /^(?:about:.*|null)$/.test(base) ? undefined : base);
+          }
+        };
+        globalThis.XMLHttpRequest = class {
+          open() {}
+          send() {
+            this.status = 200;
+            this.responseText = "";
+            this.onload();
+          }
+        };
+        globalThis.Worker = function () {
+          const worker = start("r");
+          worker.postMessage(run.runtime);
+          return worker;
+        };
+        const page = run.runtime.find(([name]) => name === "webr.js")[1];
+        const { WebR, ChannelType } = await import(
+          URL.createObjectURL(new Blob([page], { type: "text/javascript" }))
+        );
+        const r = new WebR({
+          baseUrl: "https://run.invalid/",
+          channelType: ChannelType.PostMessage,
+          interactive: false,
+        });
+        await r.init();
+        for (const { name, bytes } of run.addOns) {
+          await r.FS.writeFile("/tmp/" + name, bytes);
+          await r.evalRVoid('untar(file, exdir = .libPaths()[1], tar = "internal"); unlink(file)', {
+            env: { file: "/tmp/" + name },
+          });
+        }
+        await r.evalRVoid('dir.create("/study"); setwd("/study")');
+        for (const { name, bytes } of run.files) await r.FS.writeFile("/study/" + name, bytes);
+        tell({ type: "running" });
+        const shelter = await new r.Shelter();
+        const { output, images } = await shelter.captureR(
+          `tryCatch(
+            withCallingHandlers(
+              source(main, local = globalenv(), print.eval = TRUE, encoding = "UTF-8"),
+              warning = function(w) {
+                cat("Warning: ", conditionMessage(w), "\\n", sep = "")
+                invokeRestart("muffleWarning")
+              },
+              message = function(m) {
+                cat(conditionMessage(m))
+                invokeRestart("muffleMessage")
+              }
+            ),
+            error = function(e) options(kepler.error = conditionMessage(e))
+          )`,
+          { env: { main: run.main }, captureGraphics: { width: 700, height: 500 } },
+        );
+        const plots = [];
+        for (const image of images.slice(0, 20)) {
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const context = canvas.getContext("2d");
+          context.fillStyle = "white";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0);
+          const png = await canvas.convertToBlob({ type: "image/png" });
+          plots.push(new Uint8Array(await png.arrayBuffer()));
+        }
+        const strings = async (code) => (await (await r.evalR(code)).toJs()).values ?? [];
+        const [error] = await strings('getOption("kepler.error", character())');
+        const loaded = await strings(
+          'c("R", as.character(getRversion()), unlist(lapply(setdiff(loadedNamespaces(), rownames(installed.packages(priority = "base"))), function(p) c(p, as.character(packageVersion(p))))))',
+        );
+        const versions = [];
+        for (let i = 0; i < loaded.length; i += 2)
+          if (loaded[i] !== "webr") versions.push([loaded[i], loaded[i + 1]]);
+        const given = new Set(run.files.map((file) => file.name));
+        const made = [];
+        for (const name of await strings(
+          'setdiff(list.files("/study"), list.dirs("/study", full.names = FALSE))',
+        ))
+          if (!given.has(name) && name !== "Rplots.pdf" && made.length < 50)
+            made.push({ name, bytes: await r.FS.readFile("/study/" + name) });
+        tell({
+          type: "done",
+          output: output.map((line) => (typeof line.data === "string" ? line.data : "")).join("\n"),
+          error: error ?? null,
+          plots,
+          made,
+          versions,
+        });
+      }
+
+      addEventListener(
+        "message",
+        ({ data: run }) =>
+          (run.language === "Python" ? Promise.resolve(runPython(run)) : runR(run)).catch(failed),
+        { once: true },
+      );
+      tell({ type: "ready" });
+    </script>
+  </body>
+</html>

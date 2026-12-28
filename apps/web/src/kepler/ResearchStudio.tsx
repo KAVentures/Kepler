@@ -13,6 +13,7 @@ import { CommandLogView, readCommandLog, RunConsent } from "./CommandLogView";
 import { Recipients } from "./Recipients";
 import { ReviewHistory } from "./ReviewHistory";
 import { StudyDashboard } from "./StudyDashboard";
+import { ScriptRuns } from "./ScriptRuns";
 import { Suggestions } from "./StudyInvites";
 import { TeamPicker } from "./TeamPicker";
 import { ArchiveCheckPanel } from "./ArchiveCheckPanel";
@@ -984,6 +985,7 @@ export function ResearchStudio({
               </div>
             )}
           </div>
+          <ScriptRuns key={scope} project={project} manuscript={draft.body} />
           {study && (
             <div className={box}>
               <strong>

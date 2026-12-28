@@ -225,4 +225,48 @@ export const versionsFile: StudyFileKind<Versions> = {
       : null,
 };
 
+export type ScriptRun = {
+  id: string;
+  at: string;
+  main: string;
+  seconds: number;
+  files: { name: string; size: number; sha256: string }[];
+  /** Name and version of the language and every package it loaded. */
+  versions: [string, string][];
+  made: string[];
+  output: string;
+  cut: boolean;
+  error: string | null;
+};
+const isPair = (value: unknown) =>
+  Array.isArray(value) && value.length === 2 && value.every((part) => typeof part === "string");
+export const runsFile: StudyFileKind<{ items: ScriptRun[] }> = {
+  name: "script-runs.json",
+  empty: { items: [] },
+  parse: (data) =>
+    isObject(data) &&
+    Array.isArray(data.items) &&
+    data.items.every(
+      (item) =>
+        isObject(item) &&
+        [item.id, item.at, item.main, item.output].every((part) => typeof part === "string") &&
+        typeof item.seconds === "number" &&
+        (item.error === null || typeof item.error === "string") &&
+        Array.isArray(item.made) &&
+        item.made.every((name) => typeof name === "string") &&
+        Array.isArray(item.versions) &&
+        item.versions.every(isPair) &&
+        Array.isArray(item.files) &&
+        item.files.every(
+          (file) =>
+            isObject(file) &&
+            typeof file.name === "string" &&
+            typeof file.size === "number" &&
+            typeof file.sha256 === "string",
+        ),
+    )
+      ? { items: data.items as ScriptRun[] }
+      : null,
+};
+
 export const wordCount = (text: string) => (text.trim() ? text.trim().split(/\s+/u).length : 0);

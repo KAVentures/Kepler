@@ -610,6 +610,99 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText(/^Not included/)).not.toBeInTheDocument();
     expect(folder.json("screening/data-R1.json").effect.estimate).toBe("0.50");
   });
+  it("runs a script that cannot reach the network and compares its numbers with the manuscript", async () => {
+    using _environment = installFakeEnvironment([]);
+    const draft = {
+      ...emptyDraft,
+      title: "Naps",
+      body: "Recall rose by 2.5 points. The rate was 41%.",
+    };
+    using folder = installStudyFolder({ "Kepler/data/draft.json": JSON.stringify(draft) });
+    // Stands in for Pyodide. It tries each way out that a script would have.
+    const runtime = `
+      const files = new Map();
+      export const loadPyodide = async () => ({
+        loadedPackages: {}, loadPackage: async () => {}, setStderr() {},
+        setStdout: ({ batched }) => (globalThis.print = batched),
+        FS: { mkdirTree() {}, chdir() {}, writeFile: (name, bytes) => files.set(name, bytes), readdir: () => [] },
+        runPython: (code) => (code.includes("sys.version") ? "3" : { toJs: () => [] }),
+        runPythonAsync: async (script) => {
+          delete self.fetch;
+          const tries = {
+            fetch: () => fetch("${window.location.origin}/leak", { mode: "no-cors" }),
+            import: () => import("${window.location.origin}/leak.js"),
+            socket: () => new Promise((ok, no) => {
+              const socket = new WebSocket("${window.location.origin.replace("http", "ws")}/leak");
+              socket.onopen = ok;
+              socket.onerror = no;
+            }),
+            storage: () => new Promise((ok) => ok(indexedDB.open("x"))),
+          };
+          for (const [name, attempt] of Object.entries(tries))
+            print(name + " " + (await attempt().then(() => "REACHED", () => "blocked")));
+          print("sees " + [...files.keys()].join(",") + " difference 2.4983 " + script.length);
+        },
+      });`;
+    const tar = (entries: Record<string, string>) => {
+      const parts = Object.entries(entries).flatMap(([name, text]) => {
+        const bytes = new TextEncoder().encode(text);
+        const head = new Uint8Array(512);
+        const put = (value: string, at: number) => head.set(new TextEncoder().encode(value), at);
+        put("package/" + name, 0);
+        put(bytes.length.toString(8).padStart(11, "0"), 124);
+        put("0", 156);
+        return [head, bytes, new Uint8Array((512 - (bytes.length % 512)) % 512)];
+      });
+      return new Response(
+        new Blob([...parts, new Uint8Array(1024)])
+          .stream()
+          .pipeThrough(new CompressionStream("gzip")),
+      );
+    };
+    const real = window.fetch;
+    const fetching = vi.spyOn(window, "fetch").mockImplementation((input, init) => {
+      if (typeof input !== "string" || !input.startsWith("https://registry.npmjs.org/pyodide/"))
+        return real(input, init);
+      expect(init?.integrity).toMatch(/^sha512-/u);
+      return Promise.resolve(
+        tar({
+          "pyodide.mjs": runtime,
+          "pyodide.asm.mjs": "export default 1;",
+          "pyodide-lock.json": '{"packages":{}}',
+        }),
+      );
+    });
+    try {
+      await page.viewport(1280, 900);
+      await using _app = await openApp("/");
+      await page.getByRole("button", { name: /Manuscript studio/ }).click();
+      await page.getByRole("button", { name: "2 · Review" }).click();
+      await page.getByText("Run my script in a locked space").click();
+      await page
+        .getByLabelText("Script and data files")
+        .upload([new File(["print(1)"], "main.py"), new File(["a,b"], "data.csv")]);
+      await page.getByRole("button", { name: "Run script" }).click();
+      const output = page.getByLabelText("Script output");
+      await expect
+        .element(output)
+        .toHaveTextContent(
+          "fetch blocked import blocked socket blocked storage blocked sees main.py,data.csv difference 2.4983 8",
+        );
+      await expect.element(page.getByText(/^1 of 2 numbers/u)).toBeVisible();
+      expect(folder.json("script-runs.json").items[0]).toMatchObject({
+        main: "main.py",
+        error: null,
+        files: [
+          { name: "main.py", size: 8 },
+          { name: "data.csv", size: 3 },
+        ],
+      });
+      expect(document.querySelector("iframe")).toBeNull();
+    } finally {
+      fetching.mockRestore();
+    }
+  });
+
   it("lets a coauthor suggest text that only the owner can bring into the study", async () => {
     using _environment = installFakeEnvironment([]);
     const at = "2026-12-20T12:00:00.000Z";
