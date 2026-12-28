@@ -8,7 +8,17 @@ Use **Start with papers and notes** to work before connecting AI. Then say what 
 
 ## Switch workspaces
 
-Choose **Chat** in the sidebar for T3 Code’s standard chat composer, Git controls, terminal and developer settings where available. From an open chat this keeps the current conversation. From the research room it opens T3’s normal draft or project landing page. Choose **Research room** to return. Your choice is remembered on this device. Both views use the same Kepler projects, accounts and permissions. This does not open or sync a separate T3 installation.
+Choose **Chat** in the sidebar for T3 Code’s standard chat composer, Git controls, terminal and developer settings where available. From an open chat this keeps the current conversation. From the research room it opens a new chat in the same study. Choose **Research room** to return. Your choice is remembered on this device. Each study is one project, and its chats and files appear in both views.
+
+The link button between them keeps the two views on the same study. While it is on, opening a chat also selects its study in the Research room. When you continue a shared discussion in one of its chats, the latest reply appears on that model’s card, and you choose whether to share it with the group. Turn it off to keep a different study open in each view. The assistant in a chat can read the study folder, but it does not receive your saved sources or draft unless you ask it to read them.
+
+Both views use the same Kepler projects, accounts and permissions. This does not open or sync a separate T3 installation.
+
+## Control what you spend
+
+If a selected account charges for each use or sends to a custom address, Kepler asks before it sends anything from **Ask AI** or a manuscript review. It shows what that AI company’s chats from Kepler cost this month and, when it can, what a chat with that model usually costs. You can set a monthly limit for each AI company. Kepler then stops new messages once it is reached, or if the costs cannot be read.
+
+The limit applies to all studies on this computer, not to one study. Amounts are estimates from list prices. A reply that is already running can pass the limit, and follow-ups you send in **Chat** are not checked. When Kepler cannot tell how an account is charged, it says so but does not ask or apply the limit. For a hard limit, set one in your account with the AI company.
 
 ## Connect existing accounts
 

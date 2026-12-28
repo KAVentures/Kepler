@@ -8,7 +8,8 @@ import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isElectron } from "../env";
-import { useT3Workspace } from "../kepler/useResearchTools";
+import { useCurrentStudy } from "../kepler/currentStudy";
+import { useT3Workspace, useViewsLinked } from "../kepler/useResearchTools";
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { Welcome } from "../kepler/Welcome";
 import { Button } from "../components/ui/button";
@@ -94,13 +95,22 @@ function IndexDraftLanding() {
     expectsPrimaryEnvironment();
   const timedOut = useDeadlinePassed(waitingForPrimary ? deadline : null);
 
-  const homeProject = pickHomeProject({
+  const [linked] = useViewsLinked();
+  const [study] = useCurrentStudy(primary?.environmentId ?? null);
+  const studyProject = projects.find(
+    (project) =>
+      linked &&
+      project.id === study &&
+      project.environmentId === primary?.environmentId &&
+      connected.includes(project.environmentId),
+  );
+  const recentProject = pickHomeProject({
     projects,
     threads,
     connectedEnvironmentIds: connected,
     primary,
   });
-  const mostRecentProject = waitingForPrimary && !timedOut ? null : homeProject;
+  const mostRecentProject = waitingForPrimary && !timedOut ? null : (studyProject ?? recentProject);
   const attempt = startState.retryRequest;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index

@@ -1,10 +1,12 @@
 import { emptyDraft } from "../../src/kepler/manuscriptWorkflow";
+import { MessageId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import { beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import {
+  threadWithHistory,
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,
   ENVIRONMENT_ID,
@@ -718,6 +720,154 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByRole("button", { name: "× model.R" })).not.toBeInTheDocument();
   });
 
+  it("keeps one study across both views and brings later chat replies back to the group", async () => {
+    const other = ProjectId.make("project-other");
+    const thread = threadWithHistory("naps", 2);
+    const messages = thread.runs.map((run, i) => ({
+      id: MessageId.make("naps-assistant-" + i),
+      threadId: thread.id,
+      runId: run.id,
+      nodeId: null,
+      role: "assistant" as const,
+      text: "Answer " + i + " for naps.",
+      attachments: [],
+      streaming: false,
+      createdBy: "agent" as const,
+      creationSource: "provider" as const,
+      createdAt: run.requestedAt,
+      updatedAt: run.requestedAt,
+    }));
+    using _environment = installFakeEnvironment([{ ...thread, messages }], {
+      extraProjects: [{ id: other, title: "Other study" }],
+    });
+    using _folder = installStudyFolder({
+      "Kepler/data/discussion.json": JSON.stringify({
+        current: { history: [], question: "Do naps help?", ids: ["naps"], team: [] },
+      }),
+    });
+    await page.viewport(1280, 850);
+    await using _app = await openApp("/");
+    const study = page.getByLabelText("Research project");
+    const room = page.getByRole("link", { name: "Research room", exact: true });
+    await study.selectOptions(PROJECT_ID);
+    await expect.element(page.getByText("Answer 0 for naps.").first()).toBeVisible();
+    await page.getByText("You continued this in its chat. Latest reply").click();
+    await expect.element(page.getByText("Answer 1 for naps.").first()).toBeVisible();
+    await page.getByLabelText("Share this later reply with the group").click();
+    await page.getByLabelText("Research question").fill("Next?");
+    await page
+      .getByRole("combobox", { name: "Add a model" })
+      .selectOptions(page.getByRole("option", { name: /GPT-5\.4/ }));
+    await page.getByRole("button", { name: "Review message" }).click();
+    await expect.element(page.getByText("Review the exact message")).toBeVisible();
+    expect(document.querySelector("pre")?.textContent).toContain("Answer 1 for naps.");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+
+    await study.selectOptions(other);
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    await expect.element(page.getByText("Other study").first()).toBeVisible();
+    await room.click();
+    await expect.element(study).toHaveValue(other);
+    await page.getByText("Thread naps").first().click();
+    await expect.element(page.getByText("naps: question 1")).toBeVisible();
+    await room.click();
+    await expect.element(study).toHaveValue(PROJECT_ID);
+
+    // Unlinked, the room keeps its own study and the shared discussion stays as it was sent.
+    const link = page.getByRole("button", { name: "Keep Research room and Chat linked" });
+    await link.click();
+    await expect.element(link).toHaveAttribute("aria-pressed", "false");
+    await expect.element(page.getByText(/You continued this in its chat/)).not.toBeInTheDocument();
+    await study.selectOptions(other);
+    await page.getByText("Thread naps").first().click();
+    await expect.element(page.getByText("naps: question 1")).toBeVisible();
+    await room.click();
+    await expect.element(study).toHaveValue(other);
+  });
+  it("asks before a pay-per-use account gets a message and stops at the monthly limit", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [
+        { ...CLAUDE_PROVIDER, auth: { status: "authenticated", type: "apiKey", label: "API key" } },
+      ],
+    });
+    using _folder = installStudyFolder();
+    const calls: unknown[] = [];
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, (input) => {
+      calls.push(input);
+      return Effect.never;
+    });
+    const totals = {
+      uncachedInputTokens: 1,
+      cachedInputTokens: 0,
+      cacheCreationTokens: 0,
+      outputTokens: 1,
+      reasoningTokens: 0,
+    };
+    let spent = 3;
+    using _usage = answerRpc(WS_METHODS.serverGetUsageSummary, () =>
+      Effect.succeed({
+        contractVersion: 6,
+        readAt: "2026-01-02T00:00:00Z",
+        timeZone: "UTC",
+        sinceDay: "2026-01-01",
+        untilDay: "2026-01-02",
+        buckets: [
+          {
+            day: "2026-01-02",
+            provider: "claude",
+            model: "claude-opus-4-6",
+            totals,
+            costUsd: spent,
+            t3CostUsd: spent,
+            cacheSavingsUsd: 0,
+            costSource: "modelPriced",
+            records: 1,
+            unpricedRecords: 0,
+            sessions: 2,
+          },
+        ],
+        sources: [
+          {
+            fingerprint: { hostId: "h", provider: "claude", resolvedHomePath: "/h", volumeId: "" },
+            status: "ok",
+            scannedFiles: 1,
+            skippedFiles: 0,
+            malformedRecords: 0,
+            distinctSessions: 2,
+            message: null,
+          },
+        ],
+        pricing: { status: "fresh", source: "test", fetchedAt: null, knownModels: 1 },
+        scanDurationMs: 1,
+      }),
+    );
+    await using _app = await openApp("/");
+    await page.getByLabelText("Research question").fill("Which estimates disagree?");
+    await page
+      .getByRole("combobox", { name: "Add a model" })
+      .selectOptions(page.getByRole("option", { name: /Claude Opus 4\.6/ }));
+    await page.getByRole("button", { name: "Review message" }).click();
+    const send = page.getByRole("button", { name: "Send to selected models" });
+    const agree = page.getByLabelText("Yes, send this to accounts that charge for each use");
+    const limit = page.getByLabelText(/Monthly limit for each AI company/);
+    await expect.element(page.getByText(/\$3\.00 spent from Kepler this month/)).toBeVisible();
+    await expect.element(page.getByText(/about \$1\.50 on average/)).toBeVisible();
+    await expect.element(send).toBeDisabled();
+    await limit.fill("3");
+    await agree.click();
+    await expect.element(page.getByText(/You reached your monthly limit/)).toBeVisible();
+    await expect.element(send).toBeDisabled();
+    // Another chat spends past the new limit while this message is on screen.
+    await limit.fill("5");
+    spent = 6;
+    await send.click();
+    await expect.element(page.getByText(/^Not sent\./)).toBeVisible();
+    expect(calls).toHaveLength(0);
+    await limit.fill("7");
+    await send.click();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+  });
   it("previews distinct manuscript reviewer roles before launching two independent chats", async () => {
     using _environment = installFakeEnvironment([], {
       providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],

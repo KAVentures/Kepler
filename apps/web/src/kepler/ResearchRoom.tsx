@@ -1,5 +1,6 @@
 import { openCommandPalette } from "../commandPaletteBus";
 import { ResearchNavigation, type Area } from "./ResearchNavigation";
+import { PaidSending, usePaidSending } from "./PaidSending";
 import { Recipients } from "./Recipients";
 import { ScreeningRoom } from "./Screening";
 import { TeamPicker } from "./TeamPicker";
@@ -44,7 +45,7 @@ import { useResearchLaunch } from "./useResearchLaunch";
 import { buildThreadRouteParams } from "../threadRoutes";
 
 import { Button } from "../components/ui/button";
-import { useDeveloperTools } from "./useResearchTools";
+import { useDeveloperTools, useViewsLinked } from "./useResearchTools";
 
 import { useAtomCommand } from "../state/use-atom-command";
 import { threadEnvironment } from "../state/threads";
@@ -186,6 +187,19 @@ function Reply({
   const answer = group
     ? firstGroupAnswer(projection?.runs ?? [], messages)
     : messages.findLast((m) => m.role === "assistant" && m.runId === thread.latestRun?.runId);
+  // What the researcher and this model wrote in the chat after the shared round.
+  const [linked] = useViewsLinked();
+  const later =
+    linked && group && answer
+      ? messages.findLast(
+          (m) =>
+            m.role === "assistant" &&
+            m.runId === thread.latestRun?.runId &&
+            m.runId !== answer.runId &&
+            !m.streaming &&
+            m.text,
+        )
+      : undefined;
   const model =
     projection?.runs.find((r) => r.id === answer?.runId)?.modelSelection ?? thread.modelSelection;
   const name = modelName(useAtomValue(primaryServerProvidersAtom), model);
@@ -229,6 +243,26 @@ function Reply({
           }
           answer={answer.text}
         />
+      )}
+      {later && (
+        <details>
+          <summary className="cursor-pointer text-xs">
+            <T>You continued this in its chat. Latest reply</T>
+          </summary>
+          <div className="mt-2 max-h-72 overflow-auto pr-1">
+            <ChatMarkdown text={later.text} cwd={undefined} className="text-sm" />
+          </div>
+        </details>
+      )}
+      {later && thread.latestRun?.status === "completed" && (
+        <label className="flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={() => toggle({ id: thread.id, title: name, text: later.text })}
+          />
+          <T>Share this later reply with the group</T>
+        </label>
       )}
       {ready && answer.text && !group ? (
         <label className="flex items-center gap-2 text-xs">
@@ -304,6 +338,12 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
   const shelfKey = "kepler:sources:v1:" + project.environmentId + ":" + project.id;
   const shelf = useStudyFile(project, shelfFile);
   const sources = shelf.value.items;
+  const toggleReply = (reply: Source) =>
+    setReplies(
+      replies.some((r) => r.id === reply.id)
+        ? replies.filter((r) => r.id !== reply.id)
+        : [...replies, reply],
+    );
   const [preview, setPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const lock = useRef(false);
@@ -316,6 +356,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
     phase === "group" ? [...history, ...replies] : replies,
   );
   const team = choices.filter((c) => picks.includes(c.key));
+  const paying = usePaidSending(project.environmentId)(team);
   const valid =
     talk.status === "ready" &&
     talk.problem !== "changed" &&
@@ -329,11 +370,17 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
     (!pending || partial) &&
     (phase === "ask" || phase === "group" || replies.length > 0);
   async function send() {
-    if (!valid || !preview || lock.current) return;
+    if (!valid || !preview || !paying.ready || lock.current) return;
     const ids = team.map(() => newThreadId());
     lock.current = true;
     setSending(true);
     setNotice("");
+    if (!(await paying.confirm())) {
+      lock.current = false;
+      setSending(false);
+      setNotice(gt`Not sent. Your spending changed or could not be read. Check it below.`);
+      return;
+    }
     if (!(await attached.check())) {
       lock.current = false;
       setSending(false);
@@ -447,6 +494,12 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
             </p>
             <p className="break-all">{project.workspaceRoot}</p>
             <Recipients team={team} />
+            <PaidSending
+              sending={paying}
+              names={Object.fromEntries(
+                team.map((c) => [c.provider.driver, c.label.split(" · ")[0]!]),
+              )}
+            />
             {!valid && (
               <p role="alert">
                 <T>A selection changed. Go back and check your models.</T>
@@ -464,7 +517,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
               <Button variant="outline" disabled={sending} onClick={() => setPreview(false)}>
                 <T>Back</T>
               </Button>
-              <Button disabled={!valid || sending} onClick={() => void send()}>
+              <Button disabled={!valid || !paying.ready || sending} onClick={() => void send()}>
                 <T>Send to selected models</T>
               </Button>
             </div>
@@ -525,8 +578,8 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                         key={thread.id}
                         thread={thread}
                         group
-                        selected={false}
-                        toggle={() => {}}
+                        selected={replies.some((r) => r.id === thread.id)}
+                        toggle={toggleReply}
                       />
                     ) : (
                       <p className={subtle} key={discussion.ids[i]}>
@@ -748,6 +801,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                   onClick={() => {
                     setNotice("");
                     setReviewed(prompt);
+                    paying.ask();
                     setPreview(true);
                   }}
                 >
@@ -798,13 +852,7 @@ function ProjectRoom({ project }: { project: EnvironmentProject }) {
                       thread={t}
 
                       selected={replies.some((r) => r.id === t.id)}
-                      toggle={(s) =>
-                        setReplies(
-                          replies.some((r) => r.id === s.id)
-                            ? replies.filter((r) => r.id !== s.id)
-                            : [...replies, s],
-                        )
-                      }
+                      toggle={toggleReply}
                     />
                   ))}
                 </div>

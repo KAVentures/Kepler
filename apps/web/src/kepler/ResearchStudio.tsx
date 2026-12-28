@@ -8,6 +8,7 @@ import {
   trackedFindings,
   withoutFindings,
 } from "./findings";
+import { PaidSending, usePaidSending } from "./PaidSending";
 import { Recipients } from "./Recipients";
 import { ReviewHistory } from "./ReviewHistory";
 import { StudyDashboard } from "./StudyDashboard";
@@ -404,6 +405,7 @@ export function ResearchStudio({
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const payFor = usePaidSending(project.environmentId);
   const [by, setBy] = useState("");
   if (!active) return null;
   if ([book, reviews, latest].some((file) => file.status === "loading"))
@@ -433,6 +435,7 @@ export function ResearchStudio({
     stage,
     study && stage !== "review" ? study.rounds : [],
   );
+  const paying = payFor(team.slice(0, jobs.length));
   const fingerprint = JSON.stringify([stage, root, jobs]);
   const valid =
     jobs.length > 0 &&
@@ -455,7 +458,15 @@ export function ResearchStudio({
     setStep("review");
   }
   async function send() {
-    if (lock.current || !valid || preview !== fingerprint) return;
+    if (lock.current || !valid || preview !== fingerprint || !paying.ready) return;
+    lock.current = true;
+    setBusy(true);
+    if (!(await paying.confirm())) {
+      lock.current = false;
+      setBusy(false);
+      setNotice(gt`Not sent. Your spending changed or could not be read. Check it below.`);
+      return;
+    }
     const ids = jobs.map(() => newThreadId());
     const round = {
       at: now(),
@@ -466,8 +477,6 @@ export function ResearchStudio({
       stage === "review"
         ? { id: ids[0]!, at: round.at, task, draft, rounds: [round], checked: [], decisions: [] }
         : { ...study!, checked: [], rounds: [...study!.rounds, round] };
-    lock.current = true;
-    setBusy(true);
     // Recorded before any chat starts, so a launched review is never missing from the study.
     const recorded =
       (await studyFile(project, reviewFile(next.id)).save(next, true)) &&
@@ -898,7 +907,13 @@ export function ResearchStudio({
             </label>
             <TeamPicker review choices={choices} picks={selected} change={setSelected} />
             <div className="flex flex-wrap gap-2">
-              <Button disabled={!valid} onClick={() => setPreview(fingerprint)}>
+              <Button
+                disabled={!valid}
+                onClick={() => {
+                  setPreview(fingerprint);
+                  paying.ask();
+                }}
+              >
                 <T>Check before sending</T>
                 {stage !== "review" && " · " + stageNames[stage]}
               </Button>
@@ -948,7 +963,13 @@ export function ResearchStudio({
                     <pre className="max-h-52 overflow-auto whitespace-pre-wrap">{j.prompt}</pre>
                   </details>
                 ))}
-                <Button onClick={() => void send()}>
+                <PaidSending
+                  sending={paying}
+                  names={Object.fromEntries(
+                    jobs.map((j, i) => [team[i]!.provider.driver, j.label.split(" · ")[0]!]),
+                  )}
+                />
+                <Button disabled={!paying.ready} onClick={() => void send()}>
                   <T>Send to reviewers</T>
                 </Button>
               </div>
