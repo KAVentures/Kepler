@@ -1,3 +1,4 @@
+import { compareDrafts } from "./compareDrafts";
 import { draftRevision } from "./evidenceRecord";
 import { it, expect } from "vite-plus/test";
 import {
@@ -133,4 +134,40 @@ it("allows fixed public routes and checks versioned records", () => {
   });
   expect(parseRecords("Zenodo", "42", raw, "json")[0]?.files[0]?.checksum).toBe("x");
   expect(parseRecords("Zenodo", "41", raw, "json")).toEqual([]);
+});
+
+it("distinguishes unchanged prose from changed analysis data and source text", () => {
+  const before = { ...draft, filename: "data.csv", artifact: "value\n1" };
+  const after = {
+    ...before,
+    artifact: "value\n2",
+    sources: [{ ...draft.sources[0]!, text: "Revised" }],
+  };
+  const result = compareDrafts(
+    { body: before.body, snapshot: before },
+    { body: after.body, snapshot: after },
+  );
+  expect(result.text.kind).toBe("same");
+  expect(result.inputs).toEqual({
+    analysis: true,
+    manuscript: false,
+    added: [],
+    removed: [],
+    changed: ["S1"],
+  });
+  expect(result.citations).toEqual([]);
+});
+
+it("counts grouped and repeated citations even when changes exceed the patch limit", () => {
+  const result = compareDrafts(
+    { body: "[S1, S2]\n" + "deleted\n".repeat(1100), snapshot: null },
+    { body: "[S1] [S1] [S3]", snapshot: null },
+  );
+  expect(result.text.kind).toBe("separate");
+  expect(result.inputs).toBeNull();
+  expect(result.citations).toEqual([
+    { id: "S1", from: 1, to: 2 },
+    { id: "S2", from: 1, to: 0 },
+    { id: "S3", from: 0, to: 1 },
+  ]);
 });

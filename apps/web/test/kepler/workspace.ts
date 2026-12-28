@@ -3,7 +3,7 @@ import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2"
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import { beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import {
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,
@@ -420,6 +420,115 @@ export function registerResearchWorkspaceTests() {
     await expect.element(text).toHaveValue("Theirs");
   });
 
+  it("compares a review with the current draft before the first Word save", async () => {
+    using _environment = installFakeEnvironment([]);
+    const draft = {
+      ...emptyDraft,
+      body: "Results [S1, S2].",
+      filename: "data.csv",
+      artifact: "x\n1",
+    };
+    const entry = { id: "audit", at: "2026-01-01T00:00:00Z", task: "Audit my study" };
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({
+        ...draft,
+        body: "Results [S2].",
+        artifact: "x\n2",
+      }),
+      "Kepler/data/reviews.json": JSON.stringify({ items: [entry] }),
+      "Kepler/data/reviews/audit.json": JSON.stringify({
+        ...entry,
+        draft,
+        checked: [],
+        decisions: [],
+        rounds: [
+          {
+            at: entry.at,
+            stage: "review",
+            jobs: [
+              {
+                id: "methods",
+                label: "Reviewer",
+                key: "test",
+                role: "Methods",
+                answer: "Check the inputs.",
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByRole("button", { name: "Compare versions" }).click();
+    await expect.element(page.getByRole("combobox", { name: "Before" })).toHaveValue("reviewed");
+    await expect.element(page.getByText(/Analysis input changed/)).toBeVisible();
+    await page.getByText(/Changed citation counts/).click();
+    await expect.element(page.getByText("[S1] 1 → 0")).toBeVisible();
+    expect(folder.files.has("Kepler/Main.docx")).toBe(false);
+  });
+
+  it("compares saved versions without overwriting a draft or contacting a model", async () => {
+    using _environment = installFakeEnvironment([]);
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    const current = {
+      ...emptyDraft,
+      title: "Sleep and delayed recall",
+      body: "## Results\n\nRecall improved by 12% after sleep [S1].\n\nThe effect was no longer detectable at 30 days.\n\n## Limitations\n\nThe sample was small.",
+      sources: [{ id: "s", ref: 1, title: "Trial A", text: "Average recall improved by 12%." }],
+    };
+    const old = {
+      ...current,
+      body: "## Results\n\nRecall improved by 20% after sleep [S1].\n\nThe effect persisted at 30 days.",
+      sources: [],
+    };
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify(current),
+      "Kepler/data/versions.json": JSON.stringify({
+        items: [
+          {
+            number: 2,
+            name: "Missing snapshot",
+            at: "2026-12-11T12:00:00Z",
+            words: 42,
+            file: "Kepler/Versions/v002.docx",
+          },
+          {
+            number: 1,
+            name: "First draft",
+            at: "2026-12-10T12:00:00Z",
+            words: 15,
+            file: "Kepler/Versions/v001.docx",
+          },
+        ],
+        main: null,
+      }),
+      "Kepler/data/versions/1.json": JSON.stringify(old),
+    });
+    await page.viewport(1320, 880);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await expect.element(page.getByRole("button", { name: "Open version 1" })).toBeVisible();
+    const original = new Map(folder.files);
+    await page.getByRole("button", { name: "Compare versions" }).click();
+    await expect.element(page.getByText(/A version could not be read/)).toBeVisible();
+    const before = page.getByRole("combobox", { name: "Before" });
+    const after = page.getByRole("combobox", { name: "After" });
+    await before.selectOptions(page.getByRole("option", { name: /v1 · First draft/ }).first());
+    await expect.element(page.getByText(/Added sources · S1/)).toBeVisible();
+    await expect.element(page.getByText(/Changed citation counts/)).not.toBeInTheDocument();
+    await expect.element(page.getByLabelText("Manuscript changes")).toBeVisible();
+    await before.selectOptions(page.getByRole("option", { name: "Current draft" }).first());
+    await expect.element(after).toHaveValue("1");
+    await expect.element(page.getByText(/Removed sources · S1/)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByText("Compare manuscript versions")).not.toBeInTheDocument();
+    await expect.element(page.getByLabelText("Manuscript text")).toHaveValue(current.body);
+    expect(folder.files).toEqual(original);
+    expect(launch).not.toHaveBeenCalled();
+  });
+
   it("keeps Word edits and every earlier draft as versions", async () => {
     using _environment = installFakeEnvironment([], { providers: [] });
     using folder = installStudyFolder();
@@ -436,6 +545,15 @@ export function registerResearchWorkspaceTests() {
     folder.files.set("Kepler/Main.docx", edited);
     await text.fill("Changed in Kepler");
     await page.getByRole("button", { name: "Update Main.docx" }).click();
+    await expect.element(page.getByRole("button", { name: "Preview Word changes" })).toBeVisible();
+    await expect.poll(() => folder.json("draft.json").body).toBe("Changed in Kepler");
+    const beforePreview = new Map(folder.files);
+    await page.getByRole("button", { name: "Preview Word changes" }).click();
+    await expect.element(page.getByText(/Word preview uses extracted text/)).toBeVisible();
+    await expect.element(page.getByLabelText("Manuscript changes")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByText("Compare manuscript versions")).not.toBeInTheDocument();
+    expect(folder.files).toEqual(beforePreview);
     await page.getByRole("button", { name: "Bring in Word edits" }).click();
     await expect.element(text).toHaveValue("Changed in Word");
     expect(folder.files.get("Kepler/Main.docx")).toBe(edited);
