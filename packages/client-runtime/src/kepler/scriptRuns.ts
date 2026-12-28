@@ -121,5 +121,59 @@ export function compareNumbers(manuscript: string, output: string) {
     total: stated.length,
     found: stated.length - missing.length,
     missing: missing.map(({ text, sentence }) => ({ text, sentence })),
+    /** Every sentence with a number that was printed, with those numbers. */
+    printed: [
+      ...stated
+        .filter((item) => !missing.includes(item))
+        .reduce(
+          (found, { text, sentence }) =>
+            found.set(sentence, [...(found.get(sentence) ?? []), text]),
+          new Map<string, string[]>(),
+        ),
+    ].map(([sentence, numbers]) => ({ sentence, numbers })),
   };
+}
+
+type Run = {
+  readonly main: string;
+  readonly output: string;
+  readonly error: string | null;
+  readonly files: readonly { readonly name: string; readonly sha256: string }[];
+};
+/** A person's decision that a sentence states what one version of a script and its data gave. */
+export type ResultCheck = {
+  claim: string;
+  numbers: string[];
+  main: string;
+  files: { name: string; sha256: string }[];
+  at: string;
+};
+export type ResultState =
+  | { kind: "current" }
+  | { kind: "edited" }
+  | { kind: "different"; numbers: string[] }
+  | { kind: "data"; files: string[] };
+
+/**
+ * Whether a check still holds against the draft and the newest finished run of the same script.
+ * `runs` starts with the newest. Kepler sees only files that were run, not later edits on disk.
+ */
+export function resultState(
+  check: ResultCheck,
+  manuscript: string,
+  runs: readonly Run[],
+): ResultState {
+  if (!statedNumbers(manuscript).some(({ sentence }) => sentence === check.claim))
+    return { kind: "edited" };
+  const run = runs.find(({ main, error }) => main === check.main && error === null);
+  if (!run) return { kind: "current" };
+  const missing = new Set(compareNumbers(check.claim, run.output).missing.map(({ text }) => text));
+  const numbers = check.numbers.filter((text) => missing.has(text));
+  if (numbers.length) return { kind: "different", numbers };
+  const before = new Map(check.files.map(({ name, sha256 }) => [name, sha256]));
+  const after = new Map(run.files.map(({ name, sha256 }) => [name, sha256]));
+  const files = [...new Set([...before.keys(), ...after.keys()])].filter(
+    (name) => before.get(name) !== after.get(name),
+  );
+  return files.length ? { kind: "data", files } : { kind: "current" };
 }

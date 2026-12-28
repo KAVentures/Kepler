@@ -1,5 +1,9 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { readableText, type RoomExcerpt } from "@t3tools/client-runtime/research-room";
+import {
+  readableText,
+  type ResultCheck,
+  type RoomExcerpt,
+} from "@t3tools/client-runtime/research-room";
 import {
   checks,
   emptyDraft,
@@ -243,11 +247,21 @@ export type ScriptRun = {
 };
 const isPair = (value: unknown) =>
   Array.isArray(value) && value.length === 2 && value.every((part) => typeof part === "string");
-export const runsFile: StudyFileKind<{ items: ScriptRun[] }> = {
+const isCheck = (value: unknown): value is ResultCheck =>
+  isObject(value) &&
+  [value.claim, value.main, value.at].every((part) => typeof part === "string") &&
+  isStrings(value.numbers) &&
+  Array.isArray(value.files) &&
+  value.files.every(
+    (file) => isObject(file) && typeof file.name === "string" && typeof file.sha256 === "string",
+  );
+export type ScriptRunsFile = { items: ScriptRun[]; checks: ResultCheck[] };
+export const runsFile: StudyFileKind<ScriptRunsFile> = {
   name: "script-runs.json",
-  empty: { items: [] },
+  empty: { items: [], checks: [] },
   parse: (data) =>
     isObject(data) &&
+    (data.checks === undefined || (Array.isArray(data.checks) && data.checks.every(isCheck))) &&
     Array.isArray(data.items) &&
     data.items.every(
       (item) =>
@@ -268,7 +282,7 @@ export const runsFile: StudyFileKind<{ items: ScriptRun[] }> = {
             typeof file.sha256 === "string",
         ),
     )
-      ? { items: data.items as ScriptRun[] }
+      ? { items: data.items as ScriptRun[], checks: data.checks ?? [] }
       : null,
 };
 

@@ -699,6 +699,22 @@ export function registerResearchWorkspaceTests() {
         ],
       });
       expect(document.querySelector("iframe")).toBeNull();
+      // A confirmed result is asked for again once the data behind it changed.
+      await page.getByText(/^Sentences with numbers from this output/u).click();
+      await page.getByRole("button", { name: "I checked this result" }).click();
+      await expect.element(page.getByText(/^You checked this/u)).toBeVisible();
+      await expect.element(page.getByText(/^Results to check again/u)).not.toBeInTheDocument();
+      await page.getByLabelText("Script and data files").upload(new File(["a,c"], "data.csv"));
+      await page.getByRole("button", { name: "Run script" }).click();
+      await expect
+        .element(page.getByText(/prints the same numbers, but these files changed: data\.csv/u))
+        .toBeVisible();
+      await page.getByRole("button", { name: "1 · Draft" }).click();
+      await page.getByRole("button", { name: "Show results" }).click();
+      await page.getByText(/^Sentences with numbers from this output/u).click();
+      await page.getByRole("button", { name: "I checked this result" }).click();
+      await expect.element(page.getByText(/^Results to check again/u)).not.toBeInTheDocument();
+      expect(folder.json("script-runs.json").checks).toHaveLength(1);
     } finally {
       fetching.mockRestore();
     }

@@ -14,6 +14,7 @@ import { CommandLogView, readCommandLog, RunConsent } from "./CommandLogView";
 import { Recipients } from "./Recipients";
 import { ReviewHistory } from "./ReviewHistory";
 import { StudyDashboard } from "./StudyDashboard";
+import { ResultNotice } from "./ResultChecks";
 import { ScriptRuns } from "./ScriptRuns";
 import { Suggestions } from "./StudyInvites";
 import { TeamPicker } from "./TeamPicker";
@@ -662,6 +663,14 @@ export function ResearchStudio({
         <StudyStatus key={item.file.path} file={item.file} problem={item.problem} />
       ))}
       <RevisionNotice record={record} />
+      <ResultNotice
+        project={project}
+        manuscript={draft.body}
+        inspect={() => {
+          setStep("review");
+          reveal("results");
+        }}
+      />
       {study && (
         <StudyDashboard
           progress={reviewProgress(study, draft, rows, record)}

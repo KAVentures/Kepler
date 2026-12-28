@@ -135,6 +135,8 @@ To check your own numbers without AI, open **Manuscript studio → Review → Ru
 
 Kepler shows the output, plots and new files, and lists the numbers in your manuscript that do not appear in the output. A match only shows that the script printed the same number after rounding. Check yourself that it is the right result. The study keeps the last 10 runs, each with its output, software versions and a fingerprint of every file. Plots and new files are not kept, so download the ones you need.
 
+Open **Sentences with numbers from this output** and choose **I checked this result** once you have compared a sentence with the output. Kepler remembers the script and data versions you checked it against. If you edit the sentence, or run the script again with other files or other results, the study lists it under **Results to check again**. Kepler notices changed data only when you run the script again.
+
 Nothing needs to be installed. The first run downloads Python or R and the packages your script loads from their public sites (npm, jsDelivr and the R WebAssembly repository). Those sites can see which packages you ask for, but not your script or data. Common packages such as pandas, SciPy, statsmodels, tidyverse packages, lme4 and metafor are available, but not all. Package versions can differ from the ones on your computer, so small differences in results are possible. A run stops after 10 minutes. For other languages, long analyses or missing packages, re-run the analysis on your computer as described below.
 
 ### Re-run an analysis

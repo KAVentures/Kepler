@@ -2,6 +2,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   compareNumbers,
   scriptLanguage,
+  type ResultCheck,
   type ScriptLanguage,
 } from "@t3tools/client-runtime/research-room";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
@@ -14,6 +15,7 @@ import { Button } from "../components/ui/button";
 import { LockedRunProblem } from "./lockedFrame";
 import { lockedRun, type LockedResult } from "./lockedRun";
 import { downloadBlob } from "./referenceExchange";
+import { OutdatedResults, PrintedResults } from "./ResultChecks";
 import { FileButton, StudyStatus, useTime } from "./StudyStatus";
 import { runsFile, type ScriptRun } from "./studyData";
 import { useStudyFile } from "./studyFiles";
@@ -165,12 +167,19 @@ export function ScriptRuns({
     } else {
       setFresh({ id: outcome.run.id, result: outcome.result });
       setShown(outcome.run.id);
-      await file.save({ items: [outcome.run, ...value.items].slice(0, keptRuns) }, true);
+      // A check made while the script ran is kept.
+      const saved = file.getSnapshot().value;
+      await file.save({ ...saved, items: [outcome.run, ...saved.items].slice(0, keptRuns) }, true);
     }
     setPhase("idle");
   }
+  const check = (checks: ResultCheck[]) => void file.save({ ...value, checks }, true);
   return (
-    <details className="min-w-0 space-y-3 rounded-xl border p-3 text-sm">
+    <details
+      id="kepler-report-results"
+      tabIndex={-1}
+      className="min-w-0 space-y-3 rounded-xl border p-3 text-sm"
+    >
       <summary className="cursor-pointer font-medium">
         <T>Run my script in a locked space</T>
       </summary>
@@ -245,6 +254,7 @@ export function ScriptRuns({
         </p>
       )}
       {notice && <p role="alert">{notice}</p>}
+      <OutdatedResults value={value} manuscript={manuscript} save={check} />
       {run && numbers && (
         <section aria-label={gt`Script result`} className="space-y-3 border-t pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -323,6 +333,13 @@ export function ScriptRuns({
                   because it comes from a paper or another script.
                 </T>
               </p>
+              <PrintedResults
+                value={value}
+                run={run}
+                printed={numbers.printed}
+                manuscript={manuscript}
+                save={check}
+              />
               {numbers.missing.length > 0 && (
                 <details>
                   <summary className="cursor-pointer">

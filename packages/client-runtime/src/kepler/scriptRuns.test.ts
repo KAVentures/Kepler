@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { compareNumbers, rPackages, scriptPackages } from "./scriptRuns.ts";
+import { compareNumbers, resultState, rPackages, scriptPackages } from "./scriptRuns.ts";
 
 it("finds the packages a script loads", () => {
   expect(
@@ -41,4 +41,37 @@ it("compares stated results with printed ones at the stated precision", () => {
     { text: "0.31", sentence: "The ratio was 0.31." },
   ]);
   expect(result.total).toBe(7);
+});
+
+it("reopens a checked result when its sentence, its numbers or its data change", () => {
+  const text = "We ran it. The ratio was 0.31 and 0.99 before.";
+  const run = (output: string, data: string, error: string | null = null) => ({
+    main: "a.R",
+    output,
+    error,
+    files: [
+      { name: "a.R", sha256: "1" },
+      { name: "d.csv", sha256: data },
+    ],
+  });
+  const first = run("0.3071", "2");
+  const [printed] = compareNumbers(text, first.output).printed;
+  expect(printed).toEqual({
+    sentence: "The ratio was 0.31 and 0.99 before.",
+    numbers: ["0.31"],
+  });
+  const check = {
+    claim: printed!.sentence,
+    numbers: printed!.numbers,
+    main: "a.R",
+    files: first.files,
+    at: "",
+  };
+  const state = (body: string, ...runs: ReturnType<typeof run>[]) => resultState(check, body, runs);
+  expect(state(text, first)).toEqual({ kind: "current" });
+  expect(state(text)).toEqual({ kind: "current" });
+  expect(state("New start. " + text, run("", "9", "failed"), first)).toEqual({ kind: "current" });
+  expect(state(text.replace("0.31", "0.32"), first)).toEqual({ kind: "edited" });
+  expect(state(text, run("0.4", "3"), first)).toEqual({ kind: "different", numbers: ["0.31"] });
+  expect(state(text, run("0.31", "3"), first)).toEqual({ kind: "data", files: ["d.csv"] });
 });
