@@ -1,4 +1,5 @@
 import { RevisionComparison } from "./RevisionComparison";
+import { isLatex } from "@t3tools/client-runtime/research-room";
 import { useEffect, useState } from "react";
 import { T, useGT } from "gt-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -7,7 +8,7 @@ import { Input } from "../components/ui/input";
 import type { Draft } from "./manuscriptWorkflow";
 import { StudyStatus, useTime } from "./StudyStatus";
 import { versionsFile } from "./studyData";
-import { useStudyFile } from "./studyFiles";
+import { studyFolderName, useStudyFile } from "./studyFiles";
 import {
   keepDraft,
   mainPath,
@@ -62,6 +63,7 @@ export function VersionsPanel({
   }
   const failed = gt`That did not work. Nothing was replaced. If the file is open in Word, close it and try again.`;
   const empty = !draft.body.trim();
+  const latex = isLatex(draft.body);
   return (
     <fieldset disabled={busy || status !== "ready"} className="min-w-0 space-y-3">
       <strong>
@@ -75,7 +77,7 @@ export function VersionsPanel({
         versions={value.items}
         word={state === "edited"}
       />
-      {state === "edited" && (
+      {state === "edited" && !latex && (
         <div className="space-y-2 rounded-lg bg-muted p-3">
           <p>
             <T>
@@ -100,7 +102,7 @@ export function VersionsPanel({
           </Button>
         </div>
       )}
-      {state === "large" && (
+      {state === "large" && !latex && (
         <p className="rounded-lg bg-muted p-3">
           <T>
             Main.docx is over 1 MB, usually because of pictures. Use Import to bring in its text. To
@@ -130,21 +132,23 @@ export function VersionsPanel({
         >
           <T>Save version</T>
         </Button>
-        <Button
-          variant="outline"
-          disabled={empty || state === "edited" || state === "large" || state === "unreadable"}
-          onClick={() =>
-            void run(async () => {
-              const outcome = await updateMain(project, draft, name || gt`Main`);
-              if (outcome === "failed") return failed;
-              if (outcome === "edited") return "";
-              setName("");
-              return gt`Main.docx now has this draft.`;
-            })
-          }
-        >
-          {state === "none" ? gt`Create Main.docx` : gt`Update Main.docx`}
-        </Button>
+        {!latex && (
+          <Button
+            variant="outline"
+            disabled={empty || state === "edited" || state === "large" || state === "unreadable"}
+            onClick={() =>
+              void run(async () => {
+                const outcome = await updateMain(project, draft, name || gt`Main`);
+                if (outcome === "failed") return failed;
+                if (outcome === "edited") return "";
+                setName("");
+                return gt`Main.docx now has this draft.`;
+              })
+            }
+          >
+            {state === "none" ? gt`Create Main.docx` : gt`Update Main.docx`}
+          </Button>
+        )}
       </div>
       {notice && (
         <p role="status" className="text-xs break-words">
@@ -192,7 +196,7 @@ export function VersionsPanel({
         </ul>
       )}
       <p className="text-xs break-all text-muted-foreground">
-        {project.workspaceRoot}/{mainPath}
+        {project.workspaceRoot}/{latex ? studyFolderName + "/Versions" : mainPath}
       </p>
     </fieldset>
   );

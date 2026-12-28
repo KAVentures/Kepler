@@ -42,6 +42,7 @@ function fromFields(format: Format, fields: Fields, at: string): Citation | unde
     files: [],
     via: format,
     imported: at,
+    ...(format === "BibTeX" && fields.id?.[0] && { key: fields.id[0] }),
   };
 }
 
@@ -420,7 +421,7 @@ function escapeTex(value: string) {
   };
   return line(value).replace(/[\\{}$%&#_^~]/gu, (c) => replacements[c] ?? "\\" + c);
 }
-export function asBib(records: readonly Citation[]) {
+export function asBib(records: readonly Citation[], keys?: readonly string[]) {
   return (
     records
       .map((item, i) => {
@@ -437,8 +438,8 @@ export function asBib(records: readonly Citation[]) {
           ["abstract", item.abstract],
         ] as const;
         return (
-          "@misc{kepler" +
-          (i + 1) +
+          (keys && item.journal ? "@article{" : "@misc{") +
+          (keys?.[i] ?? "kepler" + (i + 1)) +
           ",\n" +
           fields
             .filter(([, value]) => value)

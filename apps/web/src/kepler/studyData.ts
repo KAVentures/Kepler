@@ -1,5 +1,5 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { RoomExcerpt } from "@t3tools/client-runtime/research-room";
+import { readableText, type RoomExcerpt } from "@t3tools/client-runtime/research-room";
 import {
   checks,
   emptyDraft,
@@ -269,4 +269,4 @@ export const runsFile: StudyFileKind<{ items: ScriptRun[] }> = {
       : null,
 };
 
-export const wordCount = (text: string) => (text.trim() ? text.trim().split(/\s+/u).length : 0);
+export const wordCount = (text: string) => readableText(text).match(/\S+/gu)?.length ?? 0;

@@ -1,7 +1,9 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { isLatex } from "@t3tools/client-runtime/research-room";
 import { base64Bytes } from "../lib/base64";
 import { exportHistory, fresh } from "./exportHistory";
 import { exportScreening } from "./exportScreening";
+import { exportLatex } from "./latexExport";
 import type { Draft, StudioSource } from "./manuscriptWorkflow";
 import { draftFile, reviewFile, reviewsFile, shelfFile } from "./studyData";
 import { studyFolderName } from "./studyFiles";
@@ -33,6 +35,7 @@ const cleanSource = (
       abstract: passages ? record.abstract : "",
       imported: record.imported,
       via: record.via,
+      ...(record.key !== undefined && { key: record.key }),
       ...(record.journal !== undefined && { journal: record.journal }),
       ...(record.volume !== undefined && { volume: record.volume }),
       ...(record.pages !== undefined && { pages: record.pages }),
@@ -80,7 +83,11 @@ export async function coauthorCopy(
       typeof data === "string" ? data : JSON.stringify(data, null, 2) + "\n",
     );
   zip.file("READ ME.txt", readMe);
-  if (draft.body.trim())
+  const latex = isLatex(draft.body) ? exportLatex(draft) : null;
+  if (latex) {
+    zip.file((fileName(draft.title) || "Manuscript") + ".tex", latex.tex);
+    if (latex.bib) zip.file(latex.bibName, latex.bib);
+  } else if (draft.body.trim())
     zip.file(
       (fileName(draft.title) || "Manuscript") + ".docx",
       base64Bytes(await wordFromMarkdown(draft.body)),

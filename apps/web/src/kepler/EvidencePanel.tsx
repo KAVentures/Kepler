@@ -146,7 +146,7 @@ export function EvidencePanel(props: Props & { show: (quote: string) => void }) 
                 <button
                   type="button"
                   className="text-left hover:underline"
-                  onClick={() => show(claim.text)}
+                  onClick={() => show(claim.source)}
                 >
                   {claim.text}
                 </button>

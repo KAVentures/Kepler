@@ -6,11 +6,13 @@ import {
   type CommandLog,
   archiveChecksum,
   auditCitations,
+  isLatex,
   roomPrompt,
   sourceId,
   type RoomExcerpt,
   type roomChoices,
 } from "@t3tools/client-runtime/research-room";
+import { exportLatex } from "./latexExport";
 import type { Citation } from "./researchPlatforms";
 
 export type StudioSource = RoomExcerpt & { id: string; record?: Citation };
@@ -385,6 +387,7 @@ export async function makeArchive(
   const current = history[0];
   const approval = current && isApproved(current, draft) ? current.approval : undefined;
   await put("manuscript.md", draft.body);
+  if (isLatex(draft.body)) await put("manuscript.tex", exportLatex(draft).tex);
   await put("revision.json", json(draft));
   await put(
     "sources.json",

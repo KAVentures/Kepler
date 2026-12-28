@@ -1,3 +1,4 @@
+import { readableText } from "./latex.ts";
 export type ScriptLanguage = "Python" | "R";
 export const scriptLanguage = (name: string): ScriptLanguage | null =>
   /\.py$/iu.test(name) ? "Python" : /\.r$/iu.test(name) ? "R" : null;
@@ -63,7 +64,8 @@ export function rPackages(index: string, wanted: readonly string[]) {
 
 type Stated = { text: string; value: number; digits: number; percent: boolean; sentence: string };
 /** Decimals, percentages and group sizes. Thresholds (p < 0.001) and levels (95% CI) are not results. */
-function statedNumbers(manuscript: string): Stated[] {
+function statedNumbers(source: string): Stated[] {
+  const manuscript = readableText(source);
   const text = manuscript.replaceAll(/\[[^\]\n]*\]/gu, (cited) => " ".repeat(cited.length));
   const stated: Stated[] = [];
   for (const match of text.matchAll(
@@ -85,7 +87,10 @@ function statedNumbers(manuscript: string): Stated[] {
       value: Number(match[2]!.replaceAll(",", "")) * (match[1] ? -1 : 1),
       digits: match[2]!.split(".")[1]?.length ?? 0,
       percent: Boolean(match[3]),
-      sentence: manuscript.slice(start + 1, rest < 0 ? undefined : match.index + rest + 1).trim(),
+      sentence: manuscript
+        .slice(start + 1, rest < 0 ? undefined : match.index + rest + 1)
+        .replaceAll(/\s+/gu, " ")
+        .trim(),
     });
   }
   return stated;

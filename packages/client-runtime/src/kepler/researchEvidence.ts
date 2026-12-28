@@ -1,3 +1,4 @@
+import { readableText } from "./latex.ts";
 import type { RoomExcerpt } from "./researchRoom.ts";
 
 const normalize = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
@@ -123,12 +124,13 @@ const otherSubgroup = (claim: string, source: string) =>
   );
 /** Enumerate every recognized citation, including grouped markers outside the wording scan. */
 export function* citationMarkers(answer: string) {
-  for (const match of answer.matchAll(/\[(S\d+(?:\s*[,;]\s*S\d+)*)\]/giu)) {
+  for (const match of readableText(answer).matchAll(/\[(S\d+(?:\s*[,;]\s*S\d+)*)\]/giu)) {
     for (const id of match[1]!.toUpperCase().split(/\s*[,;]\s*/u))
       yield { id, offset: match.index };
   }
 }
-export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) {
+export function auditCitations(text: string, sources: readonly RoomExcerpt[]) {
+  const answer = readableText(text);
   const rows: {
     id: string;
     claim: string;
@@ -152,7 +154,8 @@ export function auditCitations(answer: string, sources: readonly RoomExcerpt[]) 
         .replace(/[.!?]$/u, "")
         .split(/(?<=[.!?])\s+|\n/u)
         .at(-1)
-        ?.trim() ?? "";
+        ?.replace(/\s+/gu, " ")
+        .trim() ?? "";
     const words = terms(claim);
     const index = sources.findIndex((s, i) => sourceId(s, i) === id);
     const source = sources[index];
@@ -246,10 +249,10 @@ const states =
  * author's own, and a reference list is not a claim, so those sections are left out.
  */
 export function uncitedClaims(body: string) {
-  const found: { text: string; offset: number }[] = [];
+  const found: { text: string; source: string; offset: number }[] = [];
   let own = false;
   let start = 0;
-  for (const line of body.split("\n")) {
+  for (const line of readableText(body, false).split("\n")) {
     const heading = /^#{1,6}\s+(.*)$/u.exec(line);
     if (heading)
       own = /\b(?:methods?|materials|results?|references|bibliography|acknowledge?ments?)\b/iu.test(
@@ -260,8 +263,14 @@ export function uncitedClaims(body: string) {
       // A marker after the full stop still belongs to the sentence before it.
       for (const part of line.split(/((?<=[.!?][)"”]?)\s+(?!\[S\d))/iu)) {
         const text = part.trim();
-        if (text.split(/\s+/u).length > 3 && states.test(text) && !/\[S\d+/iu.test(text))
-          found.push({ text, offset: offset + part.indexOf(text) });
+        if (text.split(/\s+/u).length > 3 && states.test(text) && !/\[(?:S\d+|\?)/iu.test(text)) {
+          const at = offset + part.indexOf(text);
+          found.push({
+            text: text.replace(/\s+/gu, " "),
+            source: body.slice(at, at + text.length),
+            offset: at,
+          });
+        }
         offset += part.length;
       }
     }

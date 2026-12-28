@@ -61,6 +61,7 @@ const allowed = new Set([
   "analysis/summary.json",
   "review-progress.json",
   "findings.json",
+  "manuscript.tex",
   "zenodo-version-plan.json",
 ]);
 const screeningFiles =

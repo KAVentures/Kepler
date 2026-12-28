@@ -171,7 +171,7 @@ function SharedStudy({ view, reload }: { view: StudyInviteView; reload: () => Pr
           />
           <Textarea
             aria-label={gt`Manuscript text`}
-            className="min-h-96"
+            style={{ minHeight: "24rem", maxHeight: "70vh" }}
             value={text.body}
             disabled={busy}
             onChange={(event) => setText({ ...text, body: event.target.value })}

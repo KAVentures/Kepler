@@ -11,10 +11,11 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../components/ui/dialog";
+import { readLatex } from "./latexFile";
 import type { Draft } from "./manuscriptWorkflow";
 import { readPaper } from "./researchPapers";
 import { Differences } from "./RevisionComparison";
-import { draftFile, wordCount } from "./studyData";
+import { draftFile, shelfFile, wordCount } from "./studyData";
 import { maxFileBytes, studyFile } from "./studyFiles";
 import { FileButton } from "./StudyStatus";
 import { keepDraft } from "./versions";
@@ -34,7 +35,12 @@ export async function readPlainText(file: File) {
   return text;
 }
 
-async function read(scope: string, file: File) {
+const latexFile = /\.(?:tex|bib|zip)$/iu;
+
+async function read(scope: string, project: EnvironmentProject, files: File[]) {
+  if (files.some((item) => latexFile.test(item.name)))
+    return { kind: "latex", ...(await readLatex(project, files)) } as const;
+  const file = files[0]!;
   if (file.size > 64000000) throw new Error();
   if (/\.docx$/iu.test(file.name))
     return { kind: "word", ...(await inspectWordImport(file)) } as const;
@@ -48,6 +54,43 @@ async function read(scope: string, file: File) {
   }
   if (!/\.(?:md|txt)$/iu.test(file.name)) throw new Error();
   return { kind: "text", text: await readPlainText(file) } as const;
+}
+
+function LatexNotes({ data }: { data: Awaited<ReturnType<typeof readLatex>> }) {
+  const gt = useGT();
+  const list = (names: readonly string[]) =>
+    names.slice(0, 12).join(", ") + (names.length > 12 ? " …" : "");
+  return (
+    <div className="space-y-1 rounded-lg bg-muted p-3 break-words">
+      <p>
+        <T>
+          Your LaTeX stays as written. Only the citation keys change to source numbers, and Download
+          LaTeX in Export changes them back.
+        </T>
+      </p>
+      <p>
+        {gt`Cited papers found: ${{ found: data.sources.length }}. New in your sources: ${{ added: data.added }}.`}
+      </p>
+      {data.others > 0 && (
+        <p className="font-medium">{gt`Several main files were found. This is ${{ name: data.main }}.`}</p>
+      )}
+      {data.missing.length > 0 && (
+        <p className="font-medium">
+          <T>Parts that were not included</T> · {list(data.missing)}
+        </p>
+      )}
+      {data.unreadable.length > 0 && (
+        <p className="font-medium">
+          <T>Reference files that could not be read</T> · {list(data.unreadable)}
+        </p>
+      )}
+      {data.unknown.length > 0 && (
+        <p className="font-medium">
+          <T>Citations without a matching reference</T> · {list(data.unknown)}
+        </p>
+      )}
+    </div>
+  );
 }
 
 type Preview = {
@@ -82,7 +125,7 @@ function Review({
         <p role="alert">
           <T>
             Could not read the full manuscript. Try a smaller Word file, searchable PDF or plain
-            text.
+            text. A LaTeX project needs its main .tex file.
           </T>
         </p>
       </DialogPanel>
@@ -91,17 +134,28 @@ function Review({
   const original = data.kind === "word" ? data.original : null;
   const choose = original !== null && view === null;
   const body = view === "original" && original !== null ? original : data.text;
-  const title = draft.title || preview.name.replace(/\.\w+$/u, "");
+  const latex = data.kind === "latex" ? data : null;
+  const title = draft.title || latex?.title || preview.name.replace(/\.\w+$/u, "");
+  const linked = new Set(latex?.sources.map((source) => source.id));
+  const sources = latex
+    ? [...draft.sources.filter((source) => !linked.has(source.id)), ...latex.sources]
+    : draft.sources;
   const empty = !body.trim();
   const tooLarge =
     body.length > 500000 ||
-    new TextEncoder().encode(JSON.stringify({ ...draft, title, body }, null, 2) + "\n").length >
-      maxFileBytes;
+    new TextEncoder().encode(JSON.stringify({ ...draft, title, body, sources }, null, 2) + "\n")
+      .length > maxFileBytes ||
+    (latex !== null &&
+      new TextEncoder().encode(JSON.stringify(latex.shelf, null, 2) + "\n").length > maxFileBytes);
   const unchanged = body === draft.body && title === draft.title;
   async function commit() {
     if (saving || choose || empty || tooLarge || unchanged) return;
     const book = studyFile(project, draftFile);
-    const current = () => book.getSnapshot().value === draft && !book.getSnapshot().problem;
+    const library = studyFile(project, shelfFile);
+    const current = () =>
+      book.getSnapshot().value === draft &&
+      !book.getSnapshot().problem &&
+      (!latex || library.getSnapshot().value === latex.base);
     const stale = gt`The draft changed or could not be saved. Close this preview and check your draft before importing again.`;
     setSaving(true);
     setProblem("");
@@ -118,8 +172,10 @@ function Review({
       setProblem(gt`Could not keep the previous version. Nothing was replaced.`);
     } else if (!current()) {
       setProblem(stale);
+    } else if (latex?.added && !(await library.save(latex.shelf, true))) {
+      setProblem(gt`Could not add the cited papers to your sources. Nothing was replaced.`);
     } else {
-      apply({ title, body });
+      apply({ title, body, sources });
       close();
     }
     setSaving(false);
@@ -161,6 +217,7 @@ function Review({
               )}
             </div>
           )}
+          {latex && <LatexNotes data={latex} />}
           {original !== null && (
             <fieldset className="space-y-2" disabled={saving}>
               <legend className="font-medium">
@@ -281,14 +338,18 @@ export function ManuscriptImport({ scope, project, draft, apply }: Props) {
   return (
     <>
       <FileButton
-        accept=".docx,.pdf,.md,.txt"
+        multiple
+        accept=".docx,.pdf,.md,.txt,.tex,.bib,.zip"
         label={gt`Import manuscript`}
-        choose={([file]) => {
-          if (file)
-            setPreview({ name: file.name, draft, result: read(scope, file).catch(() => null) });
-        }}
+        choose={(files) =>
+          setPreview({
+            name: files.map((file) => file.name).join(", "),
+            draft,
+            result: read(scope, project, files).catch(() => null),
+          })
+        }
       >
-        <T>Import Word, PDF or text</T>
+        <T>Import Word, PDF, LaTeX or text</T>
       </FileButton>
       <Dialog
         open={preview !== null}

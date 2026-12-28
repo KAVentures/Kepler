@@ -27,6 +27,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   firstGroupAnswer,
+  isLatex,
   maxRoomCharacters,
   modelName,
   sourceId,
@@ -39,6 +40,8 @@ import { FileButton, StudyStatus, useTime } from "./StudyStatus";
 import { draftFile, reviewFile, reviewsFile, wordCount } from "./studyData";
 import { studyFile, useStudyFile } from "./studyFiles";
 import { VersionsPanel } from "./VersionsPanel";
+import { LatexEquations } from "./LatexEquations";
+import { LatexDownload } from "./LatexDownload";
 import { ManuscriptImport, readPlainText } from "./ManuscriptImport";
 import { useThreadHistory, useThreadProjection } from "../state/entities";
 import { newThreadId } from "../lib/utils";
@@ -689,7 +692,7 @@ export function ResearchStudio({
                 onChange={(e) => edit({ title: e.target.value })}
               />
               <Textarea
-                className="min-h-96"
+                style={{ minHeight: "24rem", maxHeight: "70vh" }}
                 id="kepler-manuscript"
                 aria-label={gt`Manuscript text`}
                 value={draft.body}
@@ -708,54 +711,58 @@ export function ResearchStudio({
                   apply={edit}
                 />
               </div>
-              <details className={box}>
-                <summary className="cursor-pointer font-medium">
-                  <T>Start from a template</T>
-                </summary>
-                <select
-                  className={field}
-                  aria-label={gt`Manuscript template`}
-                  value={draft.template}
-                  onChange={(e) => {
-                    edit({ template: e.target.value });
-                    setOutline("");
-                  }}
-                >
-                  {Object.keys(outlines).map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
-                <Textarea
-                  aria-label={gt`Headings`}
-                  rows={6}
-                  value={outline || headings}
-                  onChange={(e) => setOutline(e.target.value)}
-                />
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={!outline.trim() && !headings}
-                    onClick={() => {
-                      if (!draft.body || window.confirm(gt`Replace draft with these headings?`))
-                        edit({ body: scaffold(outline.trim() || headings) });
+              {isLatex(draft.body) ? (
+                <LatexEquations key={scope} body={draft.body} />
+              ) : (
+                <details className={box}>
+                  <summary className="cursor-pointer font-medium">
+                    <T>Start from a template</T>
+                  </summary>
+                  <select
+                    className={field}
+                    aria-label={gt`Manuscript template`}
+                    value={draft.template}
+                    onChange={(e) => {
+                      edit({ template: e.target.value });
+                      setOutline("");
                     }}
                   >
-                    <T>Use template</T>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => setOutline(outlineFrom(outline || draft.body))}
-                  >
-                    <T>Take headings from pasted text</T>
-                  </Button>
-                </div>
-                <p className={note}>
-                  <T>
-                    Paste a paper you like above to copy its structure. Check the journal's current
-                    instructions yourself.
-                  </T>
-                </p>
-              </details>
+                    {Object.keys(outlines).map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                  <Textarea
+                    aria-label={gt`Headings`}
+                    rows={6}
+                    value={outline || headings}
+                    onChange={(e) => setOutline(e.target.value)}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={!outline.trim() && !headings}
+                      onClick={() => {
+                        if (!draft.body || window.confirm(gt`Replace draft with these headings?`))
+                          edit({ body: scaffold(outline.trim() || headings) });
+                      }}
+                    >
+                      <T>Use template</T>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={() => setOutline(outlineFrom(outline || draft.body))}
+                    >
+                      <T>Take headings from pasted text</T>
+                    </Button>
+                  </div>
+                  <p className={note}>
+                    <T>
+                      Paste a paper you like above to copy its structure. Check the journal's
+                      current instructions yourself.
+                    </T>
+                  </p>
+                </details>
+              )}
               <details className={box}>
                 <summary className="cursor-pointer font-medium">
                   <T>Notes and reviewer comments</T>
@@ -1106,10 +1113,16 @@ export function ResearchStudio({
           <Button onClick={() => void download()}>
             <T>Export private review ZIP</T>
           </Button>
+          {isLatex(draft.body) && <LatexDownload draft={draft} />}
           <p className={note}>
+            {!isLatex(draft.body) && (
+              <>
+                <T>For a Word copy use Versions in Draft.</T>{" "}
+              </>
+            )}
             <T>
-              For a Word copy use Versions in Draft. The ZIP holds everything for your records:
-              notes, reviews, sources and data. Check it before sharing. Nothing is published.
+              The ZIP holds everything for your records: notes, reviews, sources and data. Check it
+              before sharing. Nothing is published.
             </T>
           </p>
           <ArchiveCheckPanel

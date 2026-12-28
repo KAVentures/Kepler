@@ -1624,6 +1624,54 @@ export function registerResearchWorkspaceTests() {
     expect(launch).not.toHaveBeenCalled();
   });
 
+  it("imports a LaTeX project with numbered citations and gives back the author's own keys", async () => {
+    using _environment = installFakeEnvironment([]);
+    using folder = installStudyFolder();
+    const main = String.raw`\\documentclass{article}
+\\title{Naps and memory}
+\\begin{document}
+\\section{Introduction}
+Naps improved recall by 41\\% \\citep[p.~4]{garcia2025,lost}.
+\\input{methods} The mean $\frac{a}{b}$ and $\frac{a$ differ.
+\\bibliography{refs}
+\\end{document}`;
+    const { default: JSZip } = await import("jszip");
+    const zip = new JSZip();
+    zip.file("paper/main.tex", main);
+    zip.file(
+      "paper/refs.bib",
+      "@article{garcia2025, title={Naps help}, doi={10.1/nap}, year=2025}\n@book{unused, title={Not cited}}",
+    );
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page
+      .getByLabelText("Import manuscript")
+      .upload([new File([await zip.generateAsync({ type: "blob" })], "paper.zip")]);
+    await expect
+      .element(page.getByText("Cited papers found: 1. New in your sources: 1."))
+      .toBeVisible();
+    await expect.element(page.getByText(/Parts that were not included · methods/u)).toBeVisible();
+    await expect
+      .element(page.getByText(/Citations without a matching reference · lost/u))
+      .toBeVisible();
+    page.getByRole("button", { name: "Import text" }).element().focus();
+    await userEvent.keyboard("{Enter}");
+    const body = main.replace("{garcia2025,", "{[S1],");
+    await expect.element(page.getByLabelText("Manuscript text")).toHaveValue(body);
+    await expect.element(page.getByLabelText("Study title")).toHaveValue("Naps and memory");
+    await expect.poll(() => folder.json("draft.json")?.body).toBe(body);
+    expect(folder.json("sources.json").items).toHaveLength(1);
+    await expect
+      .element(page.getByRole("button", { name: "Create Main.docx" }))
+      .not.toBeInTheDocument();
+    await page.getByText("Equations", { exact: true }).click();
+    await page.getByRole("button", { name: "Show equations" }).click();
+    await expect.element(page.getByText(/could not show: 1/u)).toBeVisible();
+    expect(document.querySelectorAll("mfrac")).toHaveLength(1);
+    await page.getByRole("button", { name: "Save version" }).click();
+    await expect.poll(() => folder.files.get("Kepler/Versions/v001.tex")).toBe(main);
+  });
+
   it("blocks manuscript replacement if the study cannot store a recovery version", async () => {
     using _environment = installFakeEnvironment([]);
     const current = { ...emptyDraft, body: "Only copy" };

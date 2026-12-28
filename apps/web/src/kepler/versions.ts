@@ -1,4 +1,6 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { isLatex } from "@t3tools/client-runtime/research-room";
+import { exportLatex } from "./latexExport";
 import type { Draft } from "./manuscriptWorkflow";
 import { isDraft, versionsFile, wordCount, type Version } from "./studyData";
 import { readStudyFile, studyFile, studyFolderName, writeStudyFile } from "./studyFiles";
@@ -28,7 +30,7 @@ export async function readVersion(study: EnvironmentProject, number: number) {
   }
 }
 
-/** Adds a numbered Word copy. Existing files are never written over. Null when it did not save. */
+/** Adds a numbered Word or LaTeX copy. Existing files are never written over. Null when it did not save. */
 export async function saveVersion(
   study: EnvironmentProject,
   draft: Draft,
@@ -40,8 +42,9 @@ export async function saveVersion(
   const { value, status, problem } = index.getSnapshot();
   if (status !== "ready" || problem) return null;
   let number = Math.max(0, ...value.items.map((item) => item.number)) + 1;
+  const latex = !word && isLatex(draft.body);
   const path = () =>
-    `${studyFolderName}/Versions/${["v" + String(number).padStart(3, "0"), fileName(name)].filter(Boolean).join(" ")}.docx`;
+    `${studyFolderName}/Versions/${["v" + String(number).padStart(3, "0"), fileName(name)].filter(Boolean).join(" ")}${latex ? ".tex" : ".docx"}`;
   // The list can be missing versions whose files are still in the folder.
   for (let tries = 0; tries < 50; tries++) {
     const [copy, data] = await Promise.all([
@@ -60,9 +63,16 @@ export async function saveVersion(
     words: wordCount(draft.body),
     file: path(),
   };
-  const contents = word ?? (await wordFromMarkdown(draft.body));
-  if ((await writeStudyFile(study, version.file, contents, null, "base64")) !== "saved")
-    return null;
+  const written = latex
+    ? await writeStudyFile(study, version.file, exportLatex(draft).tex, null)
+    : await writeStudyFile(
+        study,
+        version.file,
+        word ?? (await wordFromMarkdown(draft.body)),
+        null,
+        "base64",
+      );
+  if (written !== "saved") return null;
   const data = JSON.stringify(draft, null, 2) + "\n";
   if ((await writeStudyFile(study, versionData(number), data, null)) !== "saved") return null;
   const latest = index.getSnapshot().value;

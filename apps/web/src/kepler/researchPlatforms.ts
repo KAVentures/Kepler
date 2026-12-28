@@ -15,6 +15,8 @@ export type Citation = {
   volume?: string;
   pages?: string;
   issue?: string;
+  /** What the author's BibTeX file calls this record. */
+  key?: string;
   identifier: string;
   url: string;
   title: string;
