@@ -3,6 +3,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { sourceId } from "./researchEvidence.ts";
 export { indexSources, searchSources } from "./sourceSearch.ts";
 
+export * from "./extraction.ts";
 export * from "./screening.ts";
 export { roomBilling, tightestWindow, type Billing } from "./roomBilling.ts";
 export {

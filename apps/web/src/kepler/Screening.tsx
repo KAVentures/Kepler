@@ -16,6 +16,7 @@ import { Input } from "../components/ui/input";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { ScreeningCard } from "./ScreeningCard";
 import { ScreeningConflict } from "./ScreeningConflict";
+import { ScreeningData } from "./ScreeningData";
 import { ScreeningFlowPanel } from "./ScreeningFlowPanel";
 import { ScreeningRecords } from "./ScreeningRecords";
 import { ScreeningSetup } from "./ScreeningSetup";
@@ -24,7 +25,7 @@ import { ballotFile, papersFile, screeningFile, type Paper, type Screening } fro
 import type { Shelf } from "./studyData";
 import { useStudyFile, useStudyFiles } from "./studyFiles";
 
-type Tab = "setup" | ScreenStage | "conflicts" | "records" | "flow";
+type Tab = "setup" | ScreenStage | "conflicts" | "records" | "flow" | "data";
 const Reviewer = Schema.NullOr(Schema.String);
 
 export function ScreeningRoom({
@@ -155,6 +156,7 @@ export function ScreeningRoom({
     { id: "conflicts", label: gt`Disagreements`, count: open.length },
     { id: "records", label: gt`All records` },
     { id: "flow", label: gt`Study flow` },
+    { id: "data", label: gt`Data and bias` },
   ];
   function vote(stage: ScreenStage, id: string, next: Omit<Vote, "at"> | null) {
     const cast = next && { ...next, at: new Date().toISOString() };
@@ -263,6 +265,17 @@ export function ScreeningRoom({
             const items = library.states[index]?.value.items;
             if (items) void library.files[index]!.save({ items: items.map(change) }, true);
           }}
+        />
+      )}
+      {shown === "data" && (
+        <ScreeningData
+          project={project}
+          plan={plan}
+          included={flow.rows.flatMap(({ item, full }) =>
+            full?.state === "decided" && full.choice === "include" ? [item] : [],
+          )}
+          me={plan.reviewers[reviewer]!}
+          save={(next) => void save(next)}
         />
       )}
       {shown === "flow" && (

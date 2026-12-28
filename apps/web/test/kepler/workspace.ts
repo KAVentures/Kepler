@@ -408,6 +408,82 @@ export function registerResearchWorkspaceTests() {
     });
     expect(launch).not.toHaveBeenCalled();
   });
+  it("collects data and bias judgements and needs a second person to check them", async () => {
+    using _environment = installFakeEnvironment([]);
+    const record = { title: "Naps", doi: "", date: "2021", abstract: "", url: "", authors: [] };
+    const vote = { R1: { choice: "include", at: "t" } };
+    using folder = installStudyFolder({
+      "Kepler/data/screening.json": JSON.stringify({
+        nextRecord: 2,
+        nextFile: 2,
+        criteria: "",
+        reasons: ["Wrong population"],
+        needed: 2,
+        reviewers: ["Ada", "Bo"],
+        searches: [
+          {
+            id: "s",
+            source: "PubMed",
+            query: "",
+            date: "2026-01-01",
+            found: 1,
+            files: [1],
+            skipped: 0,
+          },
+        ],
+        settled: { title: {}, full: {} },
+        fields: ["Sample size"],
+      }),
+      "Kepler/data/screening/records-1.json": JSON.stringify({
+        items: [{ id: "R1", search: "s", record }],
+      }),
+      "Kepler/data/screening/votes-1.json": JSON.stringify({ title: vote, full: vote }),
+      "Kepler/data/screening/votes-2.json": JSON.stringify({ title: vote, full: vote }),
+    });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: /^Sources/ }).click();
+    await button("Screen papers for a systematic review").click();
+    await button("Ada").click();
+    await button("Data and bias").click();
+    await expect.element(page.getByText("Not started")).toBeVisible();
+    await button("Open").click();
+    await page.getByLabelText("Sample size", { exact: true }).fill("84");
+    await page.getByLabelText("Quote and page for Sample size").fill("84 adults, p. 2");
+    const domains = [
+      "Randomization process",
+      "Deviations from intended interventions",
+      "Missing outcome data",
+      "Measurement of the outcome",
+      "Selection of the reported result",
+      "Overall",
+    ];
+    for (const domain of domains) {
+      await page
+        .getByRole("combobox", { name: domain, exact: true })
+        .selectOptions(domain === "Missing outcome data" ? "High" : "Low");
+      await page.getByLabelText("Reason for " + domain).fill("p. 4");
+    }
+    await expect.element(page.getByText(/milder than the worst domain/)).toBeVisible();
+    await page.getByRole("combobox", { name: "Overall", exact: true }).selectOptions("High");
+    await expect.element(page.getByText(/milder than the worst/)).not.toBeInTheDocument();
+    await expect.element(button("I compared this with the paper")).toBeDisabled();
+    await button("Change").click();
+    await button("Bo").click();
+    await button("Data and bias").click();
+    await expect.element(page.getByText("Ready for a second person to check")).toBeVisible();
+    await button("Open").click();
+    await button("I compared this with the paper").click();
+    await vi.waitFor(() =>
+      expect(folder.json("screening/data-R1.json")).toMatchObject({
+        by: "Ada",
+        checked: { by: "Bo" },
+        values: { "Sample size": { value: "84", quote: "84 adults, p. 2" } },
+      }),
+    );
+    await page.getByLabelText("Sample size", { exact: true }).fill("85");
+    await vi.waitFor(() => expect(folder.json("screening/data-R1.json").checked).toBeUndefined());
+  });
   it("resumes saved findings without contacting a reviewer", async () => {
     using _environment = installFakeEnvironment([]);
     const draft = { ...emptyDraft, body: "Results [S1]." };

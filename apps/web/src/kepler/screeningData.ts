@@ -1,8 +1,12 @@
 import {
+  biasTools,
+  emptyExtraction,
   markDuplicates,
   uniqueRecords,
   votesOn,
   type Ballot,
+  type BiasTool,
+  type Extraction,
   type ScreenRecord,
   type ScreeningFlow,
   type Settled,
@@ -31,6 +35,9 @@ export type Screening = {
   reviewers: string[];
   searches: Search[];
   settled: Settled;
+  /** What to collect from included papers. Absent until somebody changes the defaults. */
+  fields?: string[];
+  tool?: BiasTool;
 };
 type Loose = Record<string, unknown>;
 const isObject = (value: unknown): value is Loose =>
@@ -66,6 +73,9 @@ export const screeningFile: StudyFileKind<Screening> = {
     (data.needed === 1 || data.needed === 2) &&
     strings(data.reasons) &&
     strings(data.reviewers) &&
+    (data.fields === undefined || strings(data.fields)) &&
+    (data.tool === undefined ||
+      (typeof data.tool === "string" && Object.hasOwn(biasTools, data.tool))) &&
     Array.isArray(data.searches) &&
     data.searches.every(
       (item) =>
@@ -111,6 +121,25 @@ export const papersFile = (number: number) =>
 export const ballotFile = (reviewer: number) =>
   kind<Ballot>("screening/votes-" + (reviewer + 1) + ".json", { title: {}, full: {} }, (data) =>
     isObject(data) && isVotes(data.title) && isVotes(data.full) ? (data as Ballot) : null,
+  );
+
+const isEntries = (value: unknown, keys: readonly string[]) =>
+  isObject(value) &&
+  Object.values(value).every(
+    (entry) => isObject(entry) && keys.every((key) => typeof entry[key] === "string"),
+  );
+/** One file per paper, so two people can work on different papers at once. */
+export const extractionFile = (record: string) =>
+  kind<Extraction>("screening/data-" + record + ".json", emptyExtraction, (data) =>
+    isObject(data) &&
+    typeof data.by === "string" &&
+    typeof data.at === "string" &&
+    isEntries(data.values, ["value", "quote"]) &&
+    isObject(data.bias) &&
+    Object.values(data.bias).every((tool) => isEntries(tool, ["level", "reason"])) &&
+    (data.checked === undefined || (isObject(data.checked) && typeof data.checked.by === "string"))
+      ? (data as Extraction)
+      : null,
   );
 
 const fileBytes = 900_000;
@@ -237,5 +266,45 @@ export function flowCsv(plan: Screening, flow: ScreeningFlow, papers: readonly P
     ...counts.reasons.map(({ reason, total }) => ["Reports excluded: " + reason, total]),
     ["Reports included", counts.included],
     ["Eligibility criteria", plan.criteria],
+  ]);
+}
+
+export function extractionCsv(
+  rows: readonly { paper: Paper; extraction: Extraction; state: { done: boolean } }[],
+  fields: readonly string[],
+  tool: BiasTool,
+) {
+  const { domains } = biasTools[tool];
+  return csv([
+    [
+      "Record",
+      "Title",
+      "Authors",
+      "Date",
+      "DOI",
+      ...fields.flatMap((field) => [field, field + " (quote)"]),
+      ...domains.flatMap((domain) => [tool + ": " + domain, tool + ": " + domain + " (reason)"]),
+      "Last edited by",
+      "Checked by",
+      "Finished",
+    ],
+    ...rows.map(({ paper, extraction, state }) => [
+      paper.id,
+      paper.record.title,
+      paper.record.authors.join("; "),
+      paper.record.date,
+      paper.record.doi,
+      ...fields.flatMap((field) => [
+        extraction.values[field]?.value ?? "",
+        extraction.values[field]?.quote ?? "",
+      ]),
+      ...domains.flatMap((domain) => [
+        extraction.bias[tool]?.[domain]?.level ?? "",
+        extraction.bias[tool]?.[domain]?.reason ?? "",
+      ]),
+      extraction.by,
+      extraction.checked?.by ?? "",
+      state.done ? "Yes" : "No",
+    ]),
   ]);
 }
