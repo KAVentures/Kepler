@@ -278,6 +278,7 @@ import {
   ComposerCommandMenu,
   composerSuggestionOptionId,
 } from "./ComposerCommandMenu";
+import { AskSeveral } from "../../kepler/AskSeveral";
 import {
   ComposerAttachButton,
   ComposerAttachInput,
@@ -5535,6 +5536,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {composerAttachButton && activeThreadId ? (
+                  <AskSeveral
+                    threadId={activeThreadId}
+                    entries={providerInstanceEntries}
+                    options={modelOptionsByInstance}
+                    writer={selectedModelSelection}
+                  />
+                ) : null}
                 {keys.length > 0 ? (
                   <Button
                     type="button"

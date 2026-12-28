@@ -570,6 +570,12 @@ it.effect("starts a named project as a committed repository, and suffixes a take
         const third = yield* folders.createNamedProject({ name: "Pinball Stats" });
         assert.equal(third.workspaceRoot, path.join(root, "pinball-stats-3"));
         assert.isFalse(yield* fileSystem.exists(first.workspaceRoot));
+
+        const plain = yield* folders.createNamedProject({
+          name: "Nap Study",
+          createRepository: false,
+        });
+        assert.deepEqual(yield* fileSystem.readDirectory(plain.workspaceRoot), []);
       }),
     ),
   ),

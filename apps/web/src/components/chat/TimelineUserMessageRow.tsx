@@ -107,6 +107,8 @@ import {
 import { loneVideoFrame } from "@t3tools/client-runtime/lone-video-frame";
 import { linkPastedSecretReferences } from "@t3tools/client-runtime/secret-request";
 import { SavedSecretChip } from "./SavedSecretChip";
+import { splitAskTogether } from "@t3tools/client-runtime/research-room";
+import { AskedModels } from "../../kepler/AskSeveral";
 import { UserMessageContextReferenceChip } from "./UserMessageContextChips";
 import {
   LONE_IMAGE_MIN_SIDE_PX,
@@ -758,7 +760,8 @@ function UserTimelineRow({
     sender?.title?.trim();
   const senderLabel =
     senderTitle || gt({ context: "sender of a message from another agent" })`Agent`;
-  const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
+  const { question, models: askedModels } = splitAskTogether(userMessage.text);
+  const resolvedContext = resolveUserMessageContext({ ...row.message, text: question });
   const body = splitUserMessageFileQuotes(resolvedContext.text, resolvedContext.records);
   const annotationImages = new Map(
     resolvedContext.records.flatMap((candidate) => {
@@ -1174,6 +1177,10 @@ function UserTimelineRow({
       </div>
     </div>
   );
+  const askedLine =
+    askedModels.length > 0 ? (
+      <AskedModels environmentId={ctx.activeThreadEnvironmentId} models={askedModels} />
+    ) : null;
   const footerActions =
     !folded || expanded ? (
       <div
@@ -1425,6 +1432,7 @@ function UserTimelineRow({
           </div>
         ) : null}
       </div>
+      {askedLine}
       {note ? (
         <div className="flex w-full max-w-[80%] min-w-0 flex-wrap-reverse items-center justify-end gap-x-2 pe-1">
           {footerActions}

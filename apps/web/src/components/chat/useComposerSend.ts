@@ -125,6 +125,7 @@ import {
   multipleModelSendBlock,
   referencedThreadContexts,
 } from "./composerSend.logic";
+import { withAskedModels } from "../../kepler/askedModels";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import {
@@ -1234,7 +1235,10 @@ export function useComposerSend(input: ComposerSendInput) {
       model: ctxSelectedModel,
       models: ctxSelectedProviderModels,
       effort: ctxSelectedPromptEffort,
-      text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+      text: withAskedModels(
+        threadIdForSend,
+        messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+      ),
     });
     if (
       isCurrentRouteThread() &&

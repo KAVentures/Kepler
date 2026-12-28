@@ -6,6 +6,18 @@ How to use the Research room. For installation and common questions, start with 
 
 Use **Start with papers and notes** to work before connecting AI. Then say what you are starting with: a question, papers, or data or a draft. You can also select a dedicated study folder. In **Sources**, you can search by topic, look up an identifier, index a local PDF or save a passage with its page number. Only checked passages join the next chat. In the studio, attach sources to the manuscript separately.
 
+## Ask several AIs in Chat
+
+1. In **Chat**, choose **Ask several AIs** under the message box and tick two or more. The list starts with one model for each account; search to find others.
+2. Send your question as usual. Each AI gets your exact words in a separate subagent, without seeing the others' answers.
+3. The model chosen for the chat waits for all of them and writes one combined answer. Open a subagent to read what that AI said by itself.
+
+It stays on in that chat until you turn it off, and every message then uses each account you ticked. Ask about a file by attaching it or naming it: the AIs read it from your project folder.
+
+## Start a project
+
+**New project** makes a plain, empty folder. Tick **Create a Git repository** if you also want version history for code.
+
 ## Switch workspaces
 
 Choose **Chat** in the sidebar for T3 Code’s standard chat composer, Git controls, terminal and developer settings where available. From an open chat this keeps the current conversation. From the research room it opens a new chat in the same study. Choose **Research room** to return. Your choice is remembered on this device. Each study is one project, and its chats and files appear in both views.
