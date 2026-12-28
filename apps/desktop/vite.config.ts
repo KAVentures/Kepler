@@ -49,7 +49,7 @@ const rawAssets: Rolldown.Plugin = {
 
 // These find folders, commands and files by the name T3 Code gave them.
 const RENAMED =
-  /\/(?:packages\/[^/]+|apps\/desktop)\/src\/(?!app\/Desktop(?:UserData|LegacyLocalStorage|CliShim|CliCommand|LinuxUrlHandler|Environment)\.ts)/u;
+  /\/(?:packages\/[^/]+|apps\/desktop)\/src\/(?!app\/Desktop(?:UserData|LegacyLocalStorage|LinuxUrlHandler|Environment)\.ts)/u;
 
 const PAGE_WORLD_MODULE = /[\\/]src[\\/]preview[\\/]PageWorld\.ts$/;
 

@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
+import { keplerName } from "../../packages/shared/src/kepler/productName.ts";
 import { keplerNamePlugin } from "../../scripts/lib/kepler-name.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version.ts";
@@ -22,17 +23,21 @@ import {
 
 export { shouldBundleCliDependency };
 
-// Server text that people read. What agents, other computers and Git are told keeps T3 Code's name.
+// Server text that people can read. What other computers, Git and system services are told keeps T3
+// Code's name, because they compare it.
 const RENAMED =
-  /\/(?:packages\/[^/]+\/src\/|apps\/server\/src\/(?:auth|desktopUpdate|feedback|mcpApps|persistence|policy|project|provider|speech|usage)\/(?!acp\/|CodexChatGptAuth|DatabaseMigrat)|apps\/server\/src\/(?:httpResponseErrorGuard|serverOwnership|startupAccess)\.ts)/u;
+  /\/(?:packages\/[^/]+\/src\/|apps\/server\/src\/(?:auth|cloud|desktopUpdate|device|environment|feedback|issue|mcp|mcpApps|orchestration-v2|peer|persistence|policy|preview|project|provider|speech|textGeneration|usage|vcs|workflows)\/(?!acp\/|CodexChatGptAuth|DatabaseMigrat|bootService|EasDeviceHost|McpHttpServer|GitVcsDriver|handoff\/HandoffGit|Adapters\/claudePreparedCompaction)|apps\/server\/src\/(?:httpResponseErrorGuard|serverOwnership|startupAccess)\.ts)/u;
 
 const sourceDir = NodePath.join(import.meta.dirname, "src");
+/** Pages people see, such as the one after signing in to an AI account. */
+const keplerRaw = (file: string, text: string) =>
+  file.endsWith(".html") ? keplerName(text) : text;
 const serverAssets = Object.fromEntries(
   NodeFS.globSync("**/*.raw.{html,js,mjs,cjs}", { cwd: sourceDir })
     .sort()
     .map((file) => [
       file.replaceAll("\\", "/"),
-      NodeFS.readFileSync(NodePath.join(sourceDir, file), "utf8"),
+      keplerRaw(file, NodeFS.readFileSync(NodePath.join(sourceDir, file), "utf8")),
     ]),
 );
 

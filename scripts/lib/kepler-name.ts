@@ -20,8 +20,9 @@ type Plugin = {
 };
 
 // A context tells the same words apart in translations, so changing one would lose them.
+// The desktop app finds what it added to a shell by the line it wrote there.
 // Providers know this app by the client name T3 Code registered with them.
-const KEPT = /(\bcontext(?:=|:\s*)"[^"]*"|\bCLIENT_NAME = "[^"]*")/u;
+const KEPT = /(\bcontext(?:=|:\s*)"[^"]*"|\bCLIENT_NAME = "[^"]*"|\b(?:Written|Added) by T3 Code)/u;
 
 const renameSource = (code: string) =>
   code
@@ -74,7 +75,11 @@ export function keplerNamePlugin(files: RegExp): Plugin {
       filter: { id: /\.(?:tsx?|json|html)(?:\?|$)/u },
       handler(code, id) {
         const path = id.replaceAll("\\", "/").replace(/\?.*$/u, "");
-        if (!code.includes("T3") || path.includes("/node_modules/") || path.includes("/kepler/"))
+        if (
+          !/T3|t3code|t3\.codes/u.test(code) ||
+          path.includes("/node_modules/") ||
+          path.includes("/kepler/")
+        )
           return null;
         if (/\/i18n\/translations\/[^/]+\.json$/u.test(path)) {
           return { code: renameCatalog(path, code, (message) => this.error(message)), map: null };
