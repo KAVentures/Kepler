@@ -1,7 +1,11 @@
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { STUDY_INVITE_HEADER, STUDY_INVITE_ROUTE } from "@t3tools/contracts/studyInvite";
+import {
+  LOCKED_SPACE_ROUTE,
+  STUDY_INVITE_HEADER,
+  STUDY_INVITE_ROUTE,
+} from "@t3tools/contracts/studyInvite";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -88,12 +92,26 @@ const setup = Effect.gen(function* () {
           ...(body !== undefined && { body: JSON.stringify(body) }),
         }),
       );
-      return { status: response.status, text: await response.text() };
+      return {
+        status: response.status,
+        text: await response.text(),
+        policy: response.headers.get("content-security-policy") ?? "",
+      };
     });
   return { fs, path, cwd, data, invites, send };
 });
 
 it.layer(layerTest)("StudyInvites", (it) => {
+  it.effect("serves the locked space sealed off from the network and from Kepler", () =>
+    Effect.gen(function* () {
+      const { send } = yield* setup;
+      const { status, policy } = yield* send(null, undefined, LOCKED_SPACE_ROUTE);
+      assert.equal(status, 200);
+      assert.include(policy, "sandbox allow-scripts; default-src 'none'");
+      assert.notMatch(policy, /allow-same-origin|connect-src|https?:/u);
+    }),
+  );
+
   it.effect("shows only the manuscript and citations, and passages only when chosen", () =>
     Effect.gen(function* () {
       const { cwd, invites, send, fs, path } = yield* setup;

@@ -1,3 +1,4 @@
+import { LOCKED_SPACE_ROUTE } from "@t3tools/contracts/studyInvite";
 import * as Schema from "effect/Schema";
 
 export class LockedRunProblem extends Schema.TaggedError<LockedRunProblem>()("LockedRunProblem", {
@@ -42,14 +43,18 @@ export async function inLockedFrame<T>(
   const frame = document.createElement("iframe");
   frame.sandbox.add("allow-scripts");
   frame.hidden = true;
-  frame.srcdoc = template;
+  // The desktop app's own policy would also bind a page made here, so it opens an empty one instead.
+  const desktop = window.desktopBridge?.getLocalEnvironmentBootstraps()[0]?.httpBaseUrl;
+  if (desktop) frame.src = new URL(LOCKED_SPACE_ROUTE, desktop).href;
+  else frame.srcdoc = template;
   const { promise, resolve, reject } = Promise.withResolvers<T>();
   const post = (message: unknown, transfer: Transferable[] = []) =>
     frame.contentWindow?.postMessage(message, "*", transfer);
   const stop = () => reject(signal.reason);
   const listen = ({ source, data }: MessageEvent) => {
-    if (source === frame.contentWindow && typeof data === "object" && data)
-      answer(data, { post, resolve, reject });
+    if (source !== frame.contentWindow || typeof data !== "object" || !data) return;
+    if (data.type === "empty") post(template);
+    else answer(data, { post, resolve, reject });
   };
   window.addEventListener("message", listen);
   signal.addEventListener("abort", stop);

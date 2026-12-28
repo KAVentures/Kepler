@@ -1,4 +1,5 @@
 import {
+  LOCKED_SPACE_ROUTE,
   STUDY_INVITE_HEADER,
   STUDY_INVITE_ROUTE,
   STUDY_SUGGESTION_MAX_BYTES,
@@ -74,4 +75,24 @@ const suggestRoute = HttpRouter.add(
   }).pipe(Effect.catchTags({ StudyInviteError: errorResponse })),
 );
 
-export const layer = Layer.mergeAll(viewRoute, suggestRoute);
+// A page built inside the desktop window inherits that window's policy, which forbids the code
+// loading Python and R need. A page from here has only this one: scripts, no network, no origin.
+// It holds nothing and becomes the document its opener posts to it.
+const lockedSpaceRoute = HttpRouter.add(
+  "GET",
+  LOCKED_SPACE_ROUTE,
+  HttpServerResponse.html(
+    `<!doctype html><script>addEventListener("message", ({ source, data }) => {
+      if (source !== parent) return;
+      document.open(); document.write(data); document.close();
+    }, { once: true }); parent.postMessage({ type: "empty" }, "*")</script>`,
+  ).pipe(
+    HttpServerResponse.setHeaders({
+      ...NO_STORE,
+      "content-security-policy":
+        "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; base-uri 'none'; form-action 'none'",
+    }),
+  ),
+);
+
+export const layer = Layer.mergeAll(viewRoute, suggestRoute, lockedSpaceRoute);

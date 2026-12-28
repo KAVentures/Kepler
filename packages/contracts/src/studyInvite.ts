@@ -7,6 +7,8 @@ import { GuestRedeemRequest } from "./guestShare.ts";
  * A study invite lets one person outside this environment read a Kepler study's manuscript and
  * sources, and optionally suggest a new text. It is not a session: no other route or RPC takes it.
  */
+/** An empty sealed page. The desktop app opens it to run scripts and read scans. */
+export const LOCKED_SPACE_ROUTE = "/api/kepler/locked-space";
 export const STUDY_INVITE_ROUTE = "/api/kepler/study";
 /** Not a cookie or a query value, so another site cannot send it and it stays out of logs. */
 export const STUDY_INVITE_HEADER = "x-kepler-invite";
