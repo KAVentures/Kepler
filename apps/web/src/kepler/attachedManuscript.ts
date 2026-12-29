@@ -16,7 +16,7 @@ const parts = [
   /^(?:references|bibliography|literatur(?:verzeichnis)?|referencias|références|referências|referenser|bibliografia|литература|参考文献|참고문헌)$/iu,
 ];
 /** Whether a text has the parts of a paper, each under its own heading. */
-export function readsLikePaper(text: string) {
+function readsLikePaper(text: string) {
   const lines = text
     .split("\n")
     .filter((line) => line.length < 80)

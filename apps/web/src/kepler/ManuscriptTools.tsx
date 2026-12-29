@@ -36,6 +36,9 @@ import { draftFile, shelfFile } from "./studyData";
 import { studyFile, useStudyFile } from "./studyFiles";
 import { VersionsPanel } from "./VersionsPanel";
 
+// Loaded when needed. The React Compiler skips components that import inside themselves.
+const loadFormats = () => import("./manuscriptFormats");
+
 const submission: ManuscriptLook = {
   font: "Times New Roman",
   size: 12,
@@ -176,7 +179,7 @@ export function ManuscriptTools({
   const save = (format: ManuscriptFormat) => {
     const failed = gt`The file could not be made. Try again.`;
     tell("");
-    void Promise.all([import("./manuscriptFormats"), session.download()])
+    void Promise.all([loadFormats(), session.download()])
       .then(async ([{ downloadManuscript }, word]) => {
         if (!word) return tell(failed);
         const { value } = studyFile(project, draftFile).getSnapshot();

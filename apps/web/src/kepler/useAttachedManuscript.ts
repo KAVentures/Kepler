@@ -7,6 +7,9 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { readProject } from "../state/entities";
 import { draftProject } from "./manuscriptTarget";
 
+// Loaded when needed. The React Compiler skips components that import inside themselves.
+const loadManuscripts = () => import("./attachedManuscript");
+
 const readable = /\.(?:docx|pdf|md|txt|tex|bib|zip)$/iu;
 
 /**
@@ -24,7 +27,7 @@ export function useAttachedManuscript(
       draftProject(threadRef) ??
       (projectId ? readProject(scopeProjectRef(threadRef.environmentId, projectId)) : null);
     if (!project || !files.some(({ name }) => readable.test(name))) return;
-    const { manuscriptAmong, saveAsManuscript } = await import("./attachedManuscript");
+    const { manuscriptAmong, saveAsManuscript } = await loadManuscripts();
     const attached = await manuscriptAmong(project, files);
     if (!attached) return;
     const { file, found, replaces, sure } = attached;
