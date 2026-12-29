@@ -307,7 +307,7 @@ function AssistantMessageMeta({
         <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />
       ) : null}
       {!copyStreaming && ctx.threadRef && message.text?.trim() ? (
-        <ReplyActions threadRef={ctx.threadRef} text={message.text} />
+        <ReplyActions threadRef={ctx.threadRef} text={message.text} runId={message.runId} />
       ) : null}
       {!copyStreaming && message.text?.trim() && (
         <ReadAloudButton

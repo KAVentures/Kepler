@@ -14,6 +14,9 @@ export function useIssueLabels(): Record<CitationIssue, string> {
     causal: gt`Check whether association supports causation.`,
     population: gt`Check whether the source studied humans.`,
     subgroup: gt`Check the age group or sex that was studied.`,
+    duration: gt`Check the follow-up period and time unit.`,
+    statistic: gt`Check mean versus median.`,
+    endpoint: gt`Check primary versus secondary outcome.`,
     weak: gt`Little wording in common`,
   };
 }
