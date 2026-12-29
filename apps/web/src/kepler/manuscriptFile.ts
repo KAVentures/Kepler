@@ -18,7 +18,7 @@ import { picturesOf } from "./wordPictures";
 export const mainPath = studyFolderName + "/Main.docx";
 
 /** Search results kept before Kepler stored full records only have "Title · Authors · Year · link". */
-function workOf(source: StudioSource): CitedWork {
+export function workOf(source: StudioSource): CitedWork {
   if (source.record) return source.record;
   const parts = source.title.split(" · ");
   const url = parts.length > 1 && /^https?:\/\//u.test(parts.at(-1)!) ? parts.pop()! : "";

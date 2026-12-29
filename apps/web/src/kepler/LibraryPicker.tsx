@@ -1,5 +1,5 @@
 import { indexSources, searchSources } from "@t3tools/client-runtime/research-room";
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 import { T, useGT } from "gt-react";
 import {
   useVirtualizedCombobox,
@@ -20,15 +20,23 @@ export function LibraryPicker({
   sources,
   attach,
   label,
+  menu,
 }: {
   sources: StudioSource[];
   attach: (source: StudioSource) => void;
   label?: string;
+  /** Opened from a menu, below whose button the list appears. */
+  menu?: {
+    anchor: RefObject<HTMLElement | null>;
+    open: boolean;
+    setOpen: (open: boolean) => void;
+  };
 }) {
   const gt = useGT();
   const controller = useVirtualizedCombobox();
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(false);
+  const { open, setOpen } = menu ?? { open: shown, setOpen: setShown };
   const index = indexSources(open ? sources : []);
   const matches = searchSources(index, query);
   const rows = new Map(matches.map((row) => [row.source.id, row]));
@@ -54,13 +62,18 @@ export function LibraryPicker({
         if (row) attach(row.source);
       }}
     >
-      <ComboboxTrigger
-        aria-label={label ?? gt`Attach library source`}
-        render={<SelectButton className="w-full" />}
+      {!menu && (
+        <ComboboxTrigger
+          aria-label={label ?? gt`Attach library source`}
+          render={<SelectButton className="w-full" />}
+        >
+          {label ?? <T>Attach library source</T>}
+        </ComboboxTrigger>
+      )}
+      <ComboboxPopup
+        {...(menu && { anchor: menu.anchor, "aria-label": label })}
+        className="flex w-96 max-w-[calc(100vw-2rem)] flex-col"
       >
-        {label ?? <T>Attach library source</T>}
-      </ComboboxTrigger>
-      <ComboboxPopup className="flex w-96 max-w-[calc(100vw-2rem)] flex-col">
         <ComboboxSearchInput
           placeholder={gt`Title, author, DOI, text or [S1]`}
           value={query}

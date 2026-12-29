@@ -19,7 +19,7 @@ export function useResearchTasks(
     literature: gt`Help me with a literature review. My question is:`,
     review: gt`Review my manuscript like a careful peer reviewer. Start with the most important problems and suggest exact changes.`,
     find: gt`Find sources for my manuscript. Look for claims that need a source or a better one, search for papers that really support them, and suggest where to cite each one.`,
-    check: gt`Check my manuscript against its sources. For each sentence that cites a source, find the sentence in that source that says the same, and show me where they do not match.`,
+    check: gt`Check every citation in my manuscript. Make sure each source is about what I cite it for and really says it, and show me what does not hold up.`,
   };
   const start = (
     task: keyof typeof requests,
@@ -51,11 +51,13 @@ export function useResearchTasks(
     find: {
       label: gt`Find new sources`,
       hint: gt`Look for papers that support what you wrote.`,
+      request: requests.find,
       start: () => start("find", "manuscript"),
     },
     check: {
-      label: gt`Check every sentence`,
-      hint: gt`Put each cited sentence next to the one in its source that says the same.`,
+      label: gt`Check every citation`,
+      hint: gt`Is each paper real, is its reference right, and does it support your sentence?`,
+      request: requests.check,
       start: () => start("check", "manuscript"),
     },
   };

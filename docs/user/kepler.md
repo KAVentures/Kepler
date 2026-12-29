@@ -42,14 +42,21 @@ Open **Manuscript** with the **+** in the side panel or from the command palette
 - **Open a paper you have.** Choose **Open** and pick a Word file. It keeps its figures, tables, comments and tracked changes. If its pictures are too large to save, Kepler makes them smaller and leaves your own file alone. A PDF gives only its text.
 - **Go back.** Kepler keeps a copy when you start editing and about every 15 minutes while you write. The arrows next to **Open** step through these copies. Looking changes nothing. **Use this version** brings one back and keeps the one you had.
 - **Ask about anything on the page.** Highlight text or click a figure, and a small box appears.
-- **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. **Fix** on a comment asks the AI of this chat for a change that settles it, which you then keep or discard. **Done** closes the comment. Until you keep a change, it does not count as part of your text.
-- **Cite.** Click in the text and choose a source under **Cite a source**. Kepler writes the citation and the reference list, and rewrites both when you choose another citation style. Check them against your journal's own rules before you submit.
+- **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. **Fix** on a comment asks the AI of this chat for a change that settles it, which you then keep or discard. **Close** closes the comment, and **Later** moves it to **Comments saved for later** above the pages. **Fix all** and **Close all** act on every comment that is not saved for later. Until you keep a change, it does not count as part of your text.
+- **Ask AI** above the pages has the same choices as the list below the message box.
+- **Cite.** Click in the text and choose **Sources → Cite a source**. Kepler writes the citation and the reference list, and rewrites both when you choose another citation style. Check them against your journal's own rules before you submit.
 - **Change the look.** **Layout** has ready-made looks. **Match a paper you like** takes a PDF, a link, or a description in your own words. Kepler can measure the look only from a PDF. For a link or a description, the AI suggests the changes.
 - **Let the AI cite.** Ask it to find a source for a sentence. It can use the papers in **Sources** or add new ones. Kepler looks each new paper up in Crossref, adds it to **Sources**, and writes the citation and the reference. If it finds no published record, it warns you, so check that the paper exists.
 
 - **Let the AI add a figure.** Ask for a figure from your data, or attach an image and ask for it to be placed. It appears on the page as a suggestion that you keep or discard.
 
-- **Check your sources.** Under **Review my sources** in the list below the message box, **Find new sources** looks for papers where a claim needs one. **Check every sentence** asks the AI to put each cited sentence next to the sentence in its source that says the same. **Show sentences** under the answer lists them, starting with the ones that do not match. Kepler looks up each quote in your saved sources and PDFs itself and says where it stands, or that it is not there. It also lists cited sentences the AI skipped, up to the first 100 citations. Save the PDFs of your papers in **Sources** first, or most quotes cannot be confirmed. Whether a quote really supports your sentence is still the AI's opinion, so read it yourself.
+- **Check your citations.** **Check every citation** is under **Sources** above the pages, and under **Review my sources** in the list below the message box. The AI reads each cited source and says whether it supports your sentence. **Show citations** under the answer lists the result for each source, starting with what needs a decision. Kepler also checks two things itself:
+  - **The paper.** It looks each one up in Crossref, arXiv or Zenodo and says whether it exists and whether your title, authors, year and DOI match. **Use the published details** corrects a reference. Books, reports and websites are often missing from these records, so check those yourself. This takes a few seconds for each paper.
+  - **The quote.** It looks for the AI's quote in your saved sources and PDFs. Save the PDFs of your papers in **Sources** first, or most quotes cannot be confirmed.
+
+  References typed as plain text, as in a Word file you opened, are checked too. The list also names cited sentences the AI skipped, among the first 100 citations. Whether a source really supports your sentence is still the AI's opinion, so read it yourself.
+
+- **Find new sources**, in the same places, looks for papers where a claim needs one.
 
 - **Read without the page layout.** **Read text** shows the words at a comfortable size, without figures or comments. **Edit pages** takes you back.
 - **Review and export.** This button opens the review studio in the same panel. Choose reviewers, check what each one receives, then send. **Evidence and data** checks a CSV file for blank cells, repeated rows and repeated IDs on your computer. It changes nothing.
@@ -95,7 +102,7 @@ In **Research tools**, choose **Get a second opinion** on a finished reply. Kepl
 
 One account is enough. In **Ask AI**, choose **Set up** next to the account you already have: ChatGPT (Codex), a paid Claude plan (Claude Code) or Google (Antigravity). Setup installs the assistant if it is missing, then opens its own sign-in. If a step fails or you cancel it, choose **Set up** again. Your study stays as it was.
 
-To manage accounts later, open **Settings → Providers**. For [Codex](providers-codex.md), select sign-in with an eligible ChatGPT account. For [Claude Code](providers-claude.md), choose Claude subscription when offered. Check the active account and how usage will be charged before sending. API credentials and provider console billing are separate choices. Kepler does not pool subscriptions, bypass quotas, or turn arbitrary consumer chat plans into API access.
+To manage accounts later, open **Settings → Providers**, or click the AI in the message box and choose **Switch account**. For [Codex](providers-codex.md), select sign-in with an eligible ChatGPT account. For [Claude Code](providers-claude.md), choose Claude subscription when offered. Check the active account and how usage will be charged before sending. API credentials and provider console billing are separate choices. Kepler does not pool subscriptions, bypass quotas, or turn arbitrary consumer chat plans into API access.
 
 ## Work with a team
 

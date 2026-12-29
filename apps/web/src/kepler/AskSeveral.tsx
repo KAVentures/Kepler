@@ -6,7 +6,6 @@ import {
   suggestModels,
   tightestWindow,
   type TogetherMode,
-  togetherModes,
 } from "@t3tools/client-runtime/research-room";
 import { rankComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -21,12 +20,11 @@ import {
   BotIcon,
   UsersIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { ComposerControl } from "../components/chat/ComposerControl";
 import { ModelMentionChip } from "../components/chat/ModelMentionChip";
 import { getDisplayModelName } from "../components/chat/providerIconUtils";
 import { Checkbox } from "../components/ui/checkbox";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../components/ui/collapsible";
 import { Input } from "../components/ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
 import {
@@ -43,6 +41,7 @@ import {
   getProviderOptionCurrentValue,
   selectableProviderOptionChoices,
 } from "@t3tools/shared/model";
+import { AskMenu, useModeHints } from "./AskMenu";
 import { setAskedModels, setTogetherMode, useChatMaterial } from "./chatMaterial";
 import { useResearchTasks, type WriteRequest } from "./researchTasks";
 import { useModeNames } from "./useModeNames";
@@ -86,57 +85,6 @@ const companies: Record<string, string> = {
 };
 const companyOf = ({ driverKind }: ProviderInstanceEntry, { subProvider }: AppModelOption) =>
   subProvider?.toLowerCase() ?? companies[driverKind] ?? driverKind;
-
-function MenuRow({
-  label,
-  hint,
-  pressed,
-  onClick,
-}: {
-  label: string;
-  hint: string;
-  pressed?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      className="block w-full cursor-pointer rounded-md px-2 py-1.5 text-start hover:bg-accent aria-pressed:bg-primary/10"
-      onClick={onClick}
-    >
-      <span className="block font-medium">{label}</span>
-      <span className="block text-xs text-muted-foreground">{hint}</span>
-    </button>
-  );
-}
-
-function MenuGroup({
-  label,
-  hint,
-  startOpen = false,
-  children,
-}: {
-  label: string;
-  hint: string;
-  startOpen?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Collapsible defaultOpen={startOpen}>
-      <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start hover:bg-accent">
-        <span className="flex-1">
-          <span className="block font-medium">{label}</span>
-          <span className="block text-xs text-muted-foreground">{hint}</span>
-        </span>
-        <ChevronDownIcon className="size-4 shrink-0 group-data-panel-open:rotate-180" />
-      </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <div className="ms-3 space-y-1 border-s ps-2">{children}</div>
-      </CollapsiblePanel>
-    </Collapsible>
-  );
-}
 
 /** Who answers in this chat: its own AI, or several working together through it. */
 export function AskSeveral({
@@ -194,13 +142,7 @@ export function AskSeveral({
         })).map(({ candidate }) => candidate)
       : all.filter((choice) => choice.usual || asked.some(same(choice)) || same(writer)(choice));
   const name = nameOf(writer);
-  const hints = {
-    chat: gt`${{ name }} answers on its own.`,
-    compare: gt`Each AI answers on its own. You see the answers next to each other.`,
-    discuss: gt`Each AI answers, reads what the others said and answers again.`,
-    review: gt`Other AIs look for problems in an answer or in your manuscript.`,
-    synthesize: gt`Each AI answers on its own. ${{ name }} puts the answers together into one.`,
-  };
+  const hints = useModeHints(name);
   const label = names[mode ?? "chat"];
   const suggested = mode
     ? suggestModels(
@@ -221,18 +163,6 @@ export function AskSeveral({
     // Closing without a choice is no choice, so the next message goes to this chat alone.
     if (mode && !asked.length) setTogetherMode(threadId, undefined);
   };
-  const row = (task: { label: string; hint: string; start: () => void }) => (
-    <MenuRow
-      key={task.label}
-      label={task.label}
-      hint={task.hint}
-      onClick={() => {
-        close();
-        setMenu(false);
-        task.start();
-      }}
-    />
-  );
   const missing = mode ? fewestModels(mode) - asked.length : 0;
   const unavailable = asked.filter((model) => !all.some(same(model)));
   const on = mode !== undefined && missing <= 0 && !unavailable.length;
@@ -262,47 +192,19 @@ export function AskSeveral({
       <PopoverPopup align="start" side="top" width="md">
         <div className="space-y-3 text-sm">
           {!picking && (
-            <div className="space-y-1">
-              <MenuRow
-                label={names.chat}
-                hint={hints.chat}
-                pressed={!mode}
-                onClick={() => {
-                  setTogetherMode(threadId, undefined);
-                  close();
-                }}
-              />
-              {all.length > 1 && (
-                <MenuGroup
-                  label={gt`Ask several AIs`}
-                  hint={gt`Compare, discuss, review or put their answers together.`}
-                  startOpen={mode !== undefined}
-                >
-                  {togetherModes.map((item) => (
-                    <MenuRow
-                      key={item}
-                      label={names[item]}
-                      hint={hints[item]}
-                      pressed={item === mode}
-                      onClick={() => {
-                        setTogetherMode(threadId, item);
-                        setMenu(false);
-                      }}
-                    />
-                  ))}
-                </MenuGroup>
-              )}
-              <hr className="my-2" />
-              {row(tasks.literature)}
-              {row(tasks.review)}
-              <MenuGroup
-                label={gt`Review my sources`}
-                hint={gt`Find new ones, or check the ones you have.`}
-              >
-                {row(tasks.find)}
-                {row(tasks.check)}
-              </MenuGroup>
-            </div>
+            <AskMenu
+              name={name}
+              several={all.length > 1}
+              mode={mode}
+              tasks={tasks}
+              sources
+              choose={(item) => {
+                setTogetherMode(threadId, item);
+                if (item) setMenu(false);
+                else close();
+              }}
+              started={close}
+            />
           )}
           {picking && (
             <>
