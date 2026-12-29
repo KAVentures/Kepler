@@ -15,6 +15,7 @@ import {
 } from "./checkCitations";
 import { useManuscriptProject } from "./manuscriptTarget";
 import type { Citation } from "./researchPlatforms";
+import { SourceQuote } from "./SourceQuote";
 
 type Study = Parameters<typeof checkCitations>[0];
 
@@ -146,7 +147,15 @@ function Reference({
   );
 }
 
-function Sentence({ checked, ask }: { checked: CheckedRow; ask: (request: string) => void }) {
+function Sentence({
+  threadRef,
+  checked,
+  ask,
+}: {
+  threadRef: ScopedThreadRef;
+  checked: CheckedRow;
+  ask: (request: string) => void;
+}) {
   const gt = useGT();
   const { row, place, settled } = checked;
   const { sentence, source, quote, match, why } = row;
@@ -158,22 +167,10 @@ function Sentence({ checked, ask }: { checked: CheckedRow; ask: (request: string
     no: gt`Does not support it`,
     unread: gt`The AI could not read this source`,
   };
-  const where = !place
-    ? gt`Kepler did not find this quote in your saved sources. Check it yourself.`
-    : place.paper
-      ? gt`Word for word in ${{ title: place.paper }}, page ${{ page: place.page }}.`
-      : place.source === source
-        ? gt`Word for word in your saved source.`
-        : gt`These words are in ${{ other: place.source }}, not in ${{ source }}.`;
   return (
     <li className="space-y-1">
       <p>{sentence}</p>
-      {quote && (
-        <blockquote className="border-s-2 ps-2 text-muted-foreground">
-          {quote}
-          <span className="block text-xs">{where}</span>
-        </blockquote>
-      )}
+      {quote && <SourceQuote threadRef={threadRef} source={source} quote={quote} place={place} />}
       <p>
         <strong>{verdicts[match]}</strong>
         {why && " · " + why}
@@ -305,7 +302,12 @@ function CitationList({
                 <Reference source={source} ask={ask} correct={correct(source.id)} />
                 <ul className="space-y-3 ps-3">
                   {source.rows.map((row) => (
-                    <Sentence key={row.row.sentence + row.row.quote} checked={row} ask={ask} />
+                    <Sentence
+                      key={row.row.sentence + row.row.quote}
+                      threadRef={threadRef}
+                      checked={row}
+                      ask={ask}
+                    />
                   ))}
                 </ul>
               </li>

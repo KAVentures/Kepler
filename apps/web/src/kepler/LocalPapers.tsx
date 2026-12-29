@@ -18,9 +18,10 @@ const hint = "text-xs leading-relaxed text-muted-foreground";
 const pdf = ".pdf,application/pdf";
 const isProblem = Schema.is(LockedRunProblem);
 
-async function readAndSave(study: EnvironmentProject, file: File, replaces?: SavedPaper) {
+export async function readAndSave(study: EnvironmentProject, file: File, replaces?: SavedPaper) {
   try {
-    return await savePaper(study, replaces?.title ?? file.name, await readPaper(file), replaces);
+    const pages = await readPaper(file);
+    return await savePaper(study, replaces?.title ?? file.name, pages, replaces, {}, file);
   } catch {
     return null;
   }
@@ -57,7 +58,7 @@ async function readScansAndSave(
   }
   const next =
     Object.keys(scanned).length > before
-      ? await savePaper(study, saved.title, pages, saved, scanned)
+      ? await savePaper(study, saved.title, pages, saved, scanned, file)
       : null;
   return { outcome: problem ?? next ?? "failed", saved: next };
 }
@@ -173,7 +174,10 @@ function PaperPages({
         <Button variant="ghost" disabled={busy} onClick={remove}>
           <T>Remove PDF index</T>
         </Button>
-        <span className={hint}>{formatBytes(saved.bytes)}</span>
+        <span className={hint}>
+          {formatBytes(saved.bytes)}
+          {!saved.pdf && " · " + gt`only the text is saved`}
+        </span>
       </div>
       {matches.slice(offset, offset + 5).map((n) => {
         const text = paper?.pages[n] ?? "";
@@ -306,9 +310,9 @@ export function LocalPapers({
       </summary>
       <p className={hint}>
         <T>
-          Kepler saves the text of each page in the study folder, so it moves with your study. The
-          PDF itself is not copied. AI assistants may be able to read files in that folder. Up to 64
-          MB, 2,000 pages and 12 million characters per file.
+          Kepler keeps each PDF and its text in the study folder, so they move with your study. AI
+          assistants may be able to read files in that folder. Up to 64 MB, 2,000 pages and 12
+          million characters per file. Of a PDF over 30 MB, only the text is kept.
         </T>
       </p>
       <div className="my-2">

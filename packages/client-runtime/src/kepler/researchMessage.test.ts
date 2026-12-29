@@ -5,6 +5,7 @@ import {
   proposedChanges,
   proposedComments,
   proposedLook,
+  proposedQuotes,
   proposedSources,
   sourceMatches,
   withoutChanges,
@@ -12,7 +13,7 @@ import {
 } from "./manuscriptChanges.ts";
 import { shownReply } from "./nextSteps.ts";
 import { researchMessage, splitResearchMessage } from "./researchMessage.ts";
-import { findQuote, uncheckedClaims } from "./sourceQuotes.ts";
+import { findQuote, hasSentence, quotePieces, uncheckedClaims } from "./sourceQuotes.ts";
 
 describe("research messages", () => {
   const models = [
@@ -161,6 +162,29 @@ describe("sentences beside their sources", () => {
     expect(findQuote("the change was -0.5 points", [{ text: "The change was 0.5 points" }])).toBe(
       undefined,
     );
+  });
+
+  it("reads what new sentences rest on, and marks only the words of the quote", () => {
+    const reply =
+      'Done.\n\n```json manuscript quotes\n[{"sentence":"Naps cut errors [new1].","source":"new1","quote":"napping reduced errors by 20%"}]\n```';
+    expect(proposedQuotes(reply)).toEqual([
+      {
+        sentence: "Naps cut errors [new1].",
+        source: "new1",
+        quote: "napping reduced errors by 20%",
+      },
+    ]);
+    expect(sourceMatches(reply)).toBeNull();
+    expect(proposedLook(reply)).toBeNull();
+    expect(shownReply(reply)).toBe("Done.");
+    const line = ["We found that", "napping re-", "\n", "duced errors", "by 20%.", "It is free."];
+    expect(quotePieces(line, "napping reduced errors by 20%")).toEqual([1, 5]);
+    expect(quotePieces(line, "napping reduced errors by 40%")).toBeNull();
+    // Citations look different on the pages than in what an AI writes.
+    expect(
+      hasSentence("Intro. Naps cut errors¹² (Mednick, 2003).", "Naps cut errors [new1]."),
+    ).toBe(true);
+    expect(hasSentence("Naps cut costs [1].", "Naps cut errors [new1].")).toBe(false);
   });
 
   it("names the cited sentences that were left out", () => {

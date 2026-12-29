@@ -29,6 +29,7 @@ import {
 import { readBoundedDocument } from "./readBoundedDocument";
 import { previewErrorText } from "./previewFailureMessages";
 import { previewDownloadFailure, type PreviewFailure } from "./previewFailure";
+import { quotePieces } from "@t3tools/client-runtime/research-room";
 import { openPdf } from "./pdfDocument";
 import {
   currentPdfPage,
@@ -83,6 +84,8 @@ function PdfPage(props: {
   index: number;
   width: number;
   query: string;
+  quote: string | undefined;
+  onQuote: (words: Element) => void;
   onSize: (index: number, ratio: number) => void;
   onError: (error: string) => void;
   onPageLink: (index: number) => void;
@@ -90,6 +93,7 @@ function PdfPage(props: {
 }) {
   const m = useMessages();
   const readMessages = useEffectEvent(() => m);
+  const onQuote = useEffectEvent(props.onQuote);
   const gt = useGT();
   const [links, setLinks] = useState<readonly PdfLink[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -191,24 +195,35 @@ function PdfPage(props: {
   useEffect(() => {
     const node = text.current;
     if (!node) return;
-    if (!props.query.trim()) {
+    const shown = props.query.trim() ? undefined : props.quote;
+    if (!props.query.trim() && !shown) {
       for (const hit of node.querySelectorAll(".pdf-find-match"))
         hit.classList.remove("pdf-find-match");
       return;
     }
+    let quoteShown = false;
     const mark = () => {
       const elements = Array.from(node.querySelectorAll('span[role="presentation"], br'));
-      const hits = pdfFindMatchRuns(
-        elements.map((element) => (element.tagName === "BR" ? "\n" : (element.textContent ?? ""))),
-        props.query,
+      const texts = elements.map((element) =>
+        element.tagName === "BR" ? "\n" : (element.textContent ?? ""),
       );
+      if (shown) {
+        const [from, to] = quotePieces(texts, shown) ?? [0, 0];
+        elements.forEach((element, index) =>
+          element.classList.toggle("pdf-find-match", index >= from && index < to),
+        );
+        if (to && !quoteShown) onQuote(elements[from]!);
+        quoteShown ||= to > 0;
+        return;
+      }
+      const hits = pdfFindMatchRuns(texts, props.query);
       elements.forEach((element, index) => element.classList.toggle("pdf-find-match", hits[index]));
     };
     mark();
     const observer = new MutationObserver(mark);
     observer.observe(node, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [props.query]);
+  }, [props.query, props.quote]);
   return (
     <>
       <canvas
@@ -275,6 +290,8 @@ export default function PdfViewer(props: {
   reconnects?: number;
   positionKey?: string;
   initialView?: PdfViewState;
+  /** Words on the first page shown, which are marked and brought into view. */
+  quote?: string;
   onViewChange?: (view: PdfViewState) => void;
   onOpenLink?: (url: string, event: MouseEvent) => void;
   actions?: ReactNode;
@@ -542,6 +559,12 @@ export default function PdfViewer(props: {
   }, [pdf]);
   const showPage = (index: number) => {
     scroll.current?.scrollTo({ top: pdfPageScrollTop(offsets, index) });
+  };
+  const showQuote = (words: Element) => {
+    const node = scroll.current;
+    if (!node) return;
+    const top = words.getBoundingClientRect().top - node.getBoundingClientRect().top;
+    node.scrollTo({ top: node.scrollTop + top - node.clientHeight / 3 });
   };
   const stepPage = (delta: -1 | 1) => {
     if (!pdf) return;
@@ -948,6 +971,8 @@ export default function PdfViewer(props: {
                     index={index}
                     width={width}
                     query={query}
+                    quote={index === initialPage ? props.quote : undefined}
+                    onQuote={showQuote}
                     onSize={onSize}
                     onError={setError}
                     onPageLink={showPage}

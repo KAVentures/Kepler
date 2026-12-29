@@ -279,6 +279,8 @@ import {
   composerSuggestionOptionId,
 } from "./ComposerCommandMenu";
 import { AskSeveral } from "../../kepler/AskSeveral";
+import { joinTeam } from "../../kepler/chatMaterial";
+import { useTeam } from "../../kepler/teamLead";
 import { ChatSources } from "../../kepler/ChatSources";
 import {
   ComposerAttachButton,
@@ -1293,6 +1295,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     supportsAttachmentUploads,
   ]);
 
+  const team = useTeam(activeThreadId);
   const {
     providerInstanceEntries,
     selectedProviderEntry,
@@ -1304,7 +1307,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerModelOptions,
     selectedModel,
     composerProviderState,
+    ownModelSelection,
   } = useComposerProviderModel({
+    team,
+    getModelDisabledReason,
     providerStatuses,
     settings,
     activeProjectId,
@@ -3537,7 +3543,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         multipleModelSelections={multipleModelSelections}
         onMultipleModelSelectionsChange={handleMultipleModelSelectionsChangeStable}
         selectedModelSelection={selectedModelSelection}
-        onProviderModelSelect={onProviderModelSelect}
+        onProviderModelSelect={(instanceId, model, options) => {
+          if (activeThreadId) joinTeam(activeThreadId, team, { instanceId, model });
+          onProviderModelSelect(instanceId, model, options);
+        }}
         activeThreadModelSelection={activeThreadModelSelection}
         selectedModelForPickerWithCustomFallback={selectedModelForPickerWithCustomFallback}
         lockedProvider={lockedProvider}
@@ -5546,7 +5555,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     }}
                     entries={providerInstanceEntries}
                     options={modelOptionsByInstance}
-                    writer={selectedModelSelection}
+                    writer={ownModelSelection ?? selectedModelSelection}
+                    lead={selectedModelSelection}
                   />
                 ) : null}
                 {composerAttachButton && activeThreadId ? (

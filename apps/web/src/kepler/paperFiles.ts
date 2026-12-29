@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { newMessageId } from "../lib/utils";
+import { base64Of, fileUrl } from "./largeFiles";
 import { papersFile, type SavedPaper } from "./studyData";
 import {
   maxFileBytes,
@@ -18,6 +19,12 @@ import {
 const partPath = (id: string, part: number) => `${studyFolderName}/data/papers/${id}-${part}.json`;
 const parts = (paper: SavedPaper) =>
   Array.from({ length: paper.parts }, (_, part) => partPath(paper.id, part + 1));
+
+/** One message carries the whole file to the host, so a very large PDF leaves only its text. */
+const maxPdfBytes = 30 * 1024 * 1024;
+const pdfPath = (id: string) => `${studyFolderName}/data/papers/${id}.pdf`;
+export const pdfUrl = (study: EnvironmentProject, saved: SavedPaper) =>
+  saved.pdf ? fileUrl(study, pdfPath(saved.id)) : Promise.resolve(null);
 
 const opened = new Map<string, Promise<Paper | null>>();
 
@@ -50,13 +57,25 @@ export async function savePaper(
   pages: readonly string[],
   replaces?: SavedPaper,
   scanned: Record<string, number> = {},
+  pdf?: File,
 ): Promise<SavedPaper | null> {
   const list = studyFile(study, papersFile);
   const files = packPages(pages, maxFileBytes);
   if (!files || list.getSnapshot().status !== "ready") return null;
   const encoder = new TextEncoder();
+  const id = newMessageId().replaceAll(/[^\w-]/gu, "-");
+  const kept =
+    pdf !== undefined &&
+    pdf.size <= maxPdfBytes &&
+    (await writeStudyFile(
+      study,
+      pdfPath(id),
+      base64Of(new Uint8Array(await pdf.arrayBuffer())),
+      null,
+      "base64",
+    )) === "saved";
   const saved: SavedPaper = {
-    id: newMessageId().replaceAll(/[^\w-]/gu, "-"),
+    id,
     title,
     at: new Date().toISOString(),
     pages: pages.length,
@@ -64,10 +83,13 @@ export async function savePaper(
     parts: files.length,
     bytes: files.reduce((sum, file) => sum + encoder.encode(file).length, 0),
     ...(Object.keys(scanned).length && { scanned }),
+    ...(kept && { pdf: true }),
   };
   for (const [part, contents] of files.entries())
-    if ((await writeStudyFile(study, partPath(saved.id, part + 1), contents, null)) !== "saved")
+    if ((await writeStudyFile(study, partPath(saved.id, part + 1), contents, null)) !== "saved") {
+      await emptyFiles(study, saved);
       return null;
+    }
   const { items } = list.getSnapshot().value;
   const listed = await list.save(
     {
@@ -77,7 +99,7 @@ export async function savePaper(
     },
     true,
   );
-  if (listed && replaces) await emptyParts(study, replaces);
+  if (listed && replaces) await emptyFiles(study, replaces);
   return listed ? saved : null;
 }
 
@@ -85,11 +107,12 @@ export async function removePaper(study: EnvironmentProject, paper: SavedPaper) 
   const list = studyFile(study, papersFile);
   const { items } = list.getSnapshot().value;
   const listed = await list.save({ items: items.filter((item) => item.id !== paper.id) }, true);
-  if (listed) await emptyParts(study, paper);
+  if (listed) await emptyFiles(study, paper);
 }
 
 // The host has no way to delete a file, so the text goes and an empty file stays.
-async function emptyParts(study: EnvironmentProject, paper: SavedPaper) {
+async function emptyFiles(study: EnvironmentProject, paper: SavedPaper) {
+  if (paper.pdf) await writeStudyFile(study, pdfPath(paper.id), "", null);
   for (const path of parts(paper)) await writeStudyFile(study, path, "[]\n", null);
 }
 

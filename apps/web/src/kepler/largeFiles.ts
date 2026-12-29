@@ -16,8 +16,8 @@ export const base64Of = (bytes: Uint8Array) => {
   return btoa(text);
 };
 
-/** Null when there is no such file or it is too large. The path can also be a full one. */
-export async function readLargeFile(study: StudyFolder, path: string) {
+/** Where the host serves a file. The path can also be a full one. */
+export async function fileUrl(study: StudyFolder, path: string) {
   const url = await executeAtomQuery(
     appAtomRegistry,
     assetEnvironment.createUrl({
@@ -35,7 +35,12 @@ export async function readLargeFile(study: StudyFolder, path: string) {
   );
   const base = readPreparedConnection(study.environmentId)?.httpBaseUrl;
   if (url._tag === "Failure" || !base) return null;
-  const address = resolveAssetUrl(base, url.value.relativeUrl);
+  return resolveAssetUrl(base, url.value.relativeUrl);
+}
+
+/** Null when there is no such file or it is too large. The path can also be a full one. */
+export async function readLargeFile(study: StudyFolder, path: string) {
+  const address = await fileUrl(study, path);
   const response = address ? await fetch(address).catch(() => null) : null;
   if (!response?.ok || Number(response.headers.get("content-length")) > maxWordBytes) return null;
   const bytes = new Uint8Array(await response.arrayBuffer());

@@ -2,6 +2,7 @@ import { T, useGT } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../components/ui/button";
+import { type Basis, SuggestionBasis } from "./SuggestionBasis";
 
 export type Suggestion = {
   key: string;
@@ -9,6 +10,8 @@ export type Suggestion = {
   ids: string[];
   /** Set for a margin comment, which has nothing to keep or discard. */
   comment?: { id: number; text: string };
+  /** The paragraphs it changes, as they read with the change. */
+  text?: string;
 };
 
 /** The tracked changes on the pages, one suggestion of an AI or a coauthor at a time. */
@@ -46,6 +49,8 @@ export function groupSuggestions(
 const nameOf = ({ author, comment }: Suggestion) => author + "\n" + (comment?.text ?? "");
 
 type Actions = {
+  /** What a suggested change rests on. */
+  basis: Basis;
   show: (item: Suggestion) => void;
   decide: (items: readonly Suggestion[], keep: boolean) => Promise<void>;
   /** Asks the AI of the chat to do what these comments say. */
@@ -74,7 +79,9 @@ export function Suggestions({
       />
       {saved.length > 0 && (
         <Saved
-          {...actions}
+          show={actions.show}
+          decide={actions.decide}
+          fix={actions.fix}
           items={saved}
           back={(item) => setLater(names.filter((name) => name !== nameOf(item)))}
         />
@@ -89,7 +96,7 @@ function Saved({
   decide,
   fix,
   back,
-}: Actions & { items: readonly Suggestion[]; back: (item: Suggestion) => void }) {
+}: Omit<Actions, "basis"> & { items: readonly Suggestion[]; back: (item: Suggestion) => void }) {
   const gt = useGT();
   return (
     <details className="mx-3 rounded-lg border px-3 py-1.5">
@@ -126,6 +133,7 @@ function Saved({
 
 function Open({
   items,
+  basis,
   show,
   decide,
   fix,
@@ -211,7 +219,11 @@ function Open({
           <T>Keep all</T>
         </Button>
       )}
-      {item.comment && <p className="basis-full whitespace-pre-wrap">{item.comment.text}</p>}
+      {item.comment ? (
+        <p className="basis-full whitespace-pre-wrap">{item.comment.text}</p>
+      ) : (
+        item.text && <SuggestionBasis {...basis} text={item.text} />
+      )}
     </section>
   );
 }

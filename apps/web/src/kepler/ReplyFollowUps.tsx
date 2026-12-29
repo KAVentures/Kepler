@@ -8,6 +8,7 @@ import {
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
+import { flushSync } from "react-dom";
 import { Button } from "../components/ui/button";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useThreadProjection } from "../state/entities";
@@ -33,7 +34,8 @@ function NextSteps({
   // A step from an older answer no longer follows from the chat.
   if (!latest) return null;
   const go = ({ message }: NextStep, mode: NextStep["mode"]) => {
-    setTogetherMode(threadRef.threadId, mode === "chat" ? undefined : mode);
+    // The message goes out at once, so the message box has to know who leads before that.
+    flushSync(() => setTogetherMode(threadRef.threadId, mode === "chat" ? undefined : mode));
     if (!incompleteTeam(threadRef)) return ask(message);
     const drafts = useComposerDraftStore.getState();
     const typed = drafts.getComposerDraft(threadRef)?.prompt.trim();

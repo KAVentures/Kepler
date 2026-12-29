@@ -1,3 +1,4 @@
+import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
 import { emptyDraft } from "../../src/kepler/manuscriptWorkflow";
 import { MessageId, ProjectId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
@@ -834,6 +835,7 @@ export function registerResearchWorkspaceTests() {
         .poll(() => folder.json("papers.json").items[1])
         .toMatchObject({ title: "lost.pdf", pages: 2, blank: 0, scanned: { 2: 87 } });
       const { id } = folder.json("papers.json").items[1];
+      expect(atob(folder.files.get("Kepler/data/papers/" + id + ".pdf")!)).toMatch(/^%PDF/u);
       expect(folder.json("papers/" + id + "-1.json")).toEqual([
         "First result",
         "Words from a picture",
@@ -1538,6 +1540,77 @@ export function registerResearchWorkspaceTests() {
     await closeManuscript();
   });
 
+  it("opens a paper at the words a suggested sentence rests on", async () => {
+    const thread = threadWithHistory("basis", 1);
+    const run = thread.runs[0]!;
+    const words = "Napping cut errors by 20 percent";
+    const reply = [
+      "```diff manuscript\n-Naps help.\n+Naps cut errors by a fifth [S1].\n```",
+      "```json manuscript quotes\n" +
+        JSON.stringify([
+          { sentence: "Naps cut errors by a fifth [S1].", source: "S1", quote: words },
+        ]) +
+        "\n```",
+    ].join("\n\n");
+    using _environment = installFakeEnvironment([
+      {
+        ...thread,
+        messages: [
+          {
+            id: MessageId.make("basis-answer"),
+            threadId: thread.id,
+            runId: run.id,
+            nodeId: null,
+            role: "assistant" as const,
+            text: reply,
+            attachments: [],
+            streaming: false,
+            createdBy: "agent" as const,
+            creationSource: "provider" as const,
+            createdAt: run.requestedAt,
+            updatedAt: run.requestedAt,
+          },
+        ],
+      },
+    ]);
+    using _files = acceptUploads();
+    const source = { id: "a", ref: 1, title: "First result of naps", text: "" };
+    using _folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({ ...emptyDraft, body: "Title\n\nNaps help." }),
+      "Kepler/data/sources.json": JSON.stringify({ next: 2, items: [source] }),
+      "Kepler/data/papers.json": JSON.stringify({
+        items: [
+          { id: "p", title: "naps.pdf", at: "", pages: 2, blank: 0, parts: 1, bytes: 9, pdf: true },
+        ],
+      }),
+      "Kepler/data/papers/p-1.json": JSON.stringify(["First result of naps", words]),
+    });
+    const real = window.fetch;
+    const fetching = vi
+      .spyOn(window, "fetch")
+      .mockImplementation((input, init) =>
+        /\/file$/u.test(String(input instanceof Request ? input.url : input))
+          ? Promise.resolve(new Response(samplePdf(words)))
+          : real(input, init),
+      );
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/basis");
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    const change = page.getByRole("region", { name: "Suggested changes" });
+    await expect.element(change.getByText("Word for word in naps.pdf, page 2.")).toBeVisible();
+    await change.getByRole("button", { name: "Open page 2" }).click();
+    const paper = page.getByRole("region", { name: "Source", exact: true });
+    await expect
+      .poll(() => paper.element().querySelector(".pdf-find-match")?.textContent)
+      .toBe(words);
+    await paper.getByRole("button", { name: "Close the source" }).click();
+    await expect.element(paper).not.toBeInTheDocument();
+    await expect.element(change.getByRole("button", { name: "Keep", exact: true })).toBeVisible();
+    fetching.mockRestore();
+    await closeManuscript();
+  });
+
   it("goes on from what an answer proposes, and from comments and sources that do not match", async () => {
     const thread = threadWithHistory("onward", 1);
     const run = thread.runs[0]!;
@@ -1691,6 +1764,67 @@ export function registerResearchWorkspaceTests() {
     await expect.element(remarks).not.toBeInTheDocument();
     useChatMaterial.setState(useChatMaterial.getInitialState());
     await closeManuscript();
+  });
+  it("asks only the ticked AIs, and never the one the chat happens to be on", async () => {
+    const thread = threadWithHistory("ticked", 1);
+    const helium = { ...CLAUDE_PROVIDER, instanceId: "opencode", driver: "opencode" };
+    const run = thread.runs[0]!;
+    const reply =
+      'They differ.\n\n```json next\n[{"label":"Weigh them","message":"Who is right?","mode":"review"}]\n```';
+    using _environment = installFakeEnvironment(
+      [
+        {
+          ...thread,
+          // A chat that has run can go on with another AI.
+          providerThreads: [
+            { id: "native", appThreadId: thread.id } as unknown as OrchestrationV2ProviderThread,
+          ],
+          items: thread.items.map((item) =>
+            item.type === "assistant_message" ? { ...item, text: reply } : item,
+          ),
+          messages: [
+            {
+              id: MessageId.make("ticked-assistant-0"),
+              threadId: thread.id,
+              runId: run.id,
+              nodeId: null,
+              role: "assistant" as const,
+              text: reply,
+              attachments: [],
+              streaming: false,
+              createdBy: "agent" as const,
+              creationSource: "provider" as const,
+              createdAt: run.requestedAt,
+              updatedAt: run.requestedAt,
+            },
+          ],
+        },
+      ],
+      {
+        acceptCommands: true,
+        providers: [CODEX_PROVIDER, CLAUDE_PROVIDER, helium],
+        settings: { providerInstances: { opencode: { driver: "opencode", enabled: true } } },
+      },
+    );
+    const model = CLAUDE_PROVIDER.models[0]!.slug;
+    const ticked = [CLAUDE_PROVIDER, helium].map(({ instanceId }) => ({ instanceId, model }));
+    useChatMaterial.setState({ models: { [thread.id]: ticked } });
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/ticked");
+    await page.getByRole("button", { name: /Weigh them/ }).click();
+    await vi.waitFor(() => {
+      const sent = dispatchedCommands().find((command) =>
+        JSON.stringify(command).includes("Who is right?"),
+      );
+      expect(sent).toMatchObject({ modelSelection: { instanceId: "claudeAgent", model } });
+      expect(JSON.stringify(sent)).not.toContain("codex");
+    });
+    await page.getByRole("button", { name: "Review, 2 AIs" }).click();
+    await expect.element(page.getByText(/leads: it asks the others/)).toBeVisible();
+    // Back in an ordinary chat, its own AI answers again.
+    await page.getByRole("button", { name: /^Only ask/ }).click();
+    await expect.element(page.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
+    useChatMaterial.setState(useChatMaterial.getInitialState());
   });
   it("starts every kind of work from the list under the message box", async () => {
     using _environment = installFakeEnvironment([], {

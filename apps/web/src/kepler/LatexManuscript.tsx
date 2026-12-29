@@ -11,11 +11,13 @@ import { AskAbout, type Passage } from "./AskAbout";
 import { LatexDownload } from "./LatexDownload";
 import type { Lost } from "./ManuscriptPages";
 import type { Draft } from "./manuscriptWorkflow";
+import { type Basis, SuggestionBasis } from "./SuggestionBasis";
 import { textChanges } from "./textChanges";
 
 /** One change to a LaTeX file, or one that could not be put on the pages. */
 export function Proposal({
   change,
+  basis,
   body,
   why = "text",
   keep,
@@ -23,6 +25,7 @@ export function Proposal({
   discard,
 }: {
   change: ManuscriptChange;
+  basis: Basis;
   body: string;
   why?: Lost | undefined;
   keep?: (body: string) => void;
@@ -55,6 +58,7 @@ export function Proposal({
               : gt`Kepler cannot tell where in your manuscript this belongs. Ask again to get a change for the text as it is now.`}
         </p>
       )}
+      <SuggestionBasis {...basis} text={change.after} />
       <div className="flex gap-2">
         {next !== null && (
           <Button size="sm" onClick={() => keep?.(next)}>

@@ -351,8 +351,26 @@ export class ManuscriptSession {
   };
 
   readonly review = async () => {
-    const found = await this.editor?.readReview().catch(() => null);
-    return found ? groupSuggestions(found.revisions, found.comments) : [];
+    const { editor } = this;
+    const found = await editor?.readReview().catch(() => null);
+    if (!editor || !found) return [];
+    const items = groupSuggestions(found.revisions, found.comments);
+    if (!found.revisions.length) return items;
+    const read = await editor.readParagraphs({ view: "accepted" }).catch(() => null);
+    if (!read?.ok) return items;
+    const at = new Map(read.paragraphs.map(({ paraId }, i) => [paraId, i]));
+    return items.map((item) => {
+      const touched = new Set<number>();
+      for (const { id, sites } of found.revisions)
+        for (const { range } of item.ids.includes(id) ? sites : []) {
+          const from = at.get(range.start.paraId) ?? at.get(range.end.paraId);
+          const to = at.get(range.end.paraId) ?? from;
+          if (from === undefined || to === undefined) continue;
+          for (let i = from; i <= to; i++) touched.add(i);
+        }
+      const text = [...touched].map((i) => read.paragraphs[i]!.text).join("\n");
+      return { ...item, text };
+    });
   };
   /** The words each comment is about, with the comment and its replies, for an AI to act on. */
   readonly remarks = async (items: readonly Suggestion[]) => {

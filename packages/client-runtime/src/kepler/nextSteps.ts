@@ -10,7 +10,7 @@ export interface NextStep {
 const block = /^(`{3,})json next\b[^\n]*\n([\s\S]*?)\n?^\1[^\S\n]*$/mu;
 // Also a block that is still being written, down to its first letters.
 const hidden =
-  /^(`{3,})json (?:next\b|manuscript matches\b)[^\n]*(?:\n[\s\S]*?(?:^\1[^\S\n]*$|(?![\s\S]))|(?![\s\S]))/gmu;
+  /^(`{3,})json (?:next\b|manuscript (?:matches|quotes)\b)[^\n]*(?:\n[\s\S]*?(?:^\1[^\S\n]*$|(?![\s\S]))|(?![\s\S]))/gmu;
 const opening = /^`{3,}json(?: [a-z ]{0,18})?(?![\s\S])/mu;
 
 /** The next steps a reply offers. */
