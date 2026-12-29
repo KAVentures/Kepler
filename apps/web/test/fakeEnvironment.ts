@@ -644,7 +644,7 @@ export function installFakeEnvironment(
       options?.settings,
       options?.scratchWorkspaceRoot,
     ),
-    ...(options?.emptyHome ?? {}),
+    ...options?.emptyHome,
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
   dispatched = [];
