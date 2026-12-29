@@ -627,6 +627,28 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText(/^Not included/)).not.toBeInTheDocument();
     expect(folder.json("screening/data-R1.json").effect.estimate).toBe("0.50");
   });
+  it("checks a CSV locally and never drops repeated visits or launches an AI", async () => {
+    using _environment = installFakeEnvironment([], { providers: [] });
+    using _folder = installStudyFolder();
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(390, 844);
+    await using _app = await openApp("/research");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByText("Analysis data").click();
+    const input = page.getByLabelText("Analysis file");
+    const text = 'id,score,group\n01,3,"A,B"\n1,,X\n01,NA,X\n01,3,"A,B"';
+    await input.upload([new File([text], "visits.csv")]);
+    await expect.element(page.getByText("Data records · 4")).toBeVisible();
+    await expect.element(page.getByText("Exact repeats beyond the first · 1")).toBeVisible();
+    await page.getByLabelText("Identifier column").selectOptions("id");
+    await expect.element(page.getByText("Records sharing an ID · 3")).toBeVisible();
+    await vi.waitFor(() => expect(_folder.json("draft.json")).toMatchObject({ artifact: text }));
+    await input.upload([new File(["id,score\n1,2\n3"], "bad.csv")]);
+    await expect.element(page.getByText(/Data record 2 has a different/)).toBeVisible();
+    await expect.element(page.getByText("Records sharing an ID · 3")).not.toBeInTheDocument();
+    expect(launch).not.toHaveBeenCalled();
+  });
   it("runs a script that cannot reach the network and compares its numbers with the manuscript", async () => {
     using _environment = installFakeEnvironment([]);
     const draft = {
@@ -1968,6 +1990,11 @@ export function registerResearchWorkspaceTests() {
     await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByLabelText("Manuscript text").fill("A replication study");
+    await page.getByText("Analysis data").click();
+    await page
+      .getByLabelText("Analysis file")
+      .upload([new File(["ID,result\n01,3\n01,5"], "measurements.csv")]);
+    await expect.element(page.getByText("Data records · 2")).toBeVisible();
     await page.getByRole("button", { name: "Continue to review" }).click();
     const models = page
       .getByRole("combobox")
@@ -1978,6 +2005,9 @@ export function registerResearchWorkspaceTests() {
     const recipients = page.getByRole("list", { name: "Who receives this" });
     await expect.element(recipients.getByRole("listitem").nth(1)).toBeVisible();
     await expect.element(page.getByText(/manuscript \(words: 3\)/)).toBeVisible();
+    await page.getByText("CSV data check", { exact: true }).click();
+    await page.getByLabelText("Identifier column").selectOptions("ID");
+    await expect.element(page.getByText("Records sharing an ID · 2")).toBeVisible();
     expect(calls).toHaveLength(0);
     await page.getByRole("button", { name: "Send to reviewers" }).click();
     await vi.waitFor(() => expect(calls).toHaveLength(2));

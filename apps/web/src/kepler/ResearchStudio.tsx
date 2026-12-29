@@ -58,6 +58,7 @@ import {
   DialogTitle,
 } from "../components/ui/dialog";
 import { Textarea } from "../components/ui/textarea";
+import { DataCheck } from "./DataCheck";
 import { LibraryPicker } from "./LibraryPicker";
 import {
   analysis,
@@ -890,37 +891,42 @@ export function ResearchStudio({
                     use the locked space in Review.
                   </T>
                 </p>
+                {draft.artifact && /\.csv$/iu.test(draft.filename) && (
+                  <DataCheck text={draft.artifact} />
+                )}
                 {summary && (
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr>
-                        {[
-                          gt`Column`,
-                          gt`Values`,
-                          gt`Missing`,
-                          gt`Mean`,
-                          gt`Lowest`,
-                          gt`Highest`,
-                        ].map((label) => (
-                          <th key={label} className="py-1 pr-2">
-                            {label}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {summary.columns.map((c) => (
-                        <tr key={c.name} className="border-t">
-                          <td className="py-1 pr-2">{c.name}</td>
-                          <td>{c.n}</td>
-                          <td>{c.missing}</td>
-                          <td>{Number(c.mean.toPrecision(6))}</td>
-                          <td>{c.min}</td>
-                          <td>{c.max}</td>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr>
+                          {[
+                            gt`Column`,
+                            gt`Values`,
+                            gt`Missing`,
+                            gt`Mean`,
+                            gt`Lowest`,
+                            gt`Highest`,
+                          ].map((label) => (
+                            <th key={label} className="py-1 pr-2">
+                              {label}
+                            </th>
+                          ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {summary.columns.map((c) => (
+                          <tr key={c.name} className="border-t">
+                            <td className="py-1 pr-2">{c.name}</td>
+                            <td>{c.n}</td>
+                            <td>{c.missing}</td>
+                            <td>{Number(c.mean.toPrecision(6))}</td>
+                            <td>{c.min}</td>
+                            <td>{c.max}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </details>
               <AbstractCheck body={draft.body} show={show} />
@@ -1054,6 +1060,12 @@ export function ResearchStudio({
                     .filter(Boolean)
                     .join(", ")}
                 </p>
+                {sent.artifact && /\.csv$/iu.test(sent.filename) && (
+                  <details>
+                    <summary className="cursor-pointer text-sm font-medium">{gt`CSV data check`}</summary>
+                    <DataCheck text={sent.artifact} />
+                  </details>
+                )}
                 {jobs.map((j) => (
                   <details key={j.key}>
                     <summary className="cursor-pointer text-xs">
