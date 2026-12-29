@@ -12,6 +12,7 @@ import { SidebarInset } from "../components/ui/sidebar";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+import { ExampleStudy } from "./ExampleStudy";
 import { NoProjectsHero } from "../components/NoProjectsHero";
 
 /** The first screen. A manuscript needs a project to be saved in, so it asks for one right away. */
@@ -57,8 +58,8 @@ export function Welcome() {
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
           <T>
-            Start a project for your paper or study. Your chats, sources and manuscript are saved in
-            it.
+            Start a project to work on a paper, explore a question or review data. You can edit a
+            manuscript without an AI account.
           </T>
         </p>
         <div className="space-y-3 rounded-2xl border bg-card p-5">
@@ -96,13 +97,27 @@ export function Welcome() {
               </Button>
             )}
           </div>
+          {root && (
+            <p className="text-xs text-muted-foreground">
+              <T>New projects are created in</T>{" "}
+              <bdi className="block wrap-anywhere font-medium text-foreground">{root}</bdi>
+            </p>
+          )}
           <p className="text-xs leading-relaxed text-muted-foreground">
             <T>AI assistants may be able to read files inside the project folder.</T>
           </p>
         </div>
-        <Link className="text-sm underline underline-offset-4" to="/welcome">
-          <T>Connect an AI account</T>
-        </Link>
+        <div className="space-y-1">
+          <Link className="text-sm underline underline-offset-4" to="/welcome">
+            <T>Connect an AI account</T>
+          </Link>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            <T>
+              Choose Codex for ChatGPT or Claude Code for a paid Claude plan. One account is enough.
+            </T>
+          </p>
+        </div>
+        <ExampleStudy />
       </section>
     </SidebarInset>
   );

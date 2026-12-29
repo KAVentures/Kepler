@@ -8,8 +8,10 @@ const numbers = (s: string) =>
     .match(/[+−-]?\d+(?:[.,]\d+)*\s*%?/gu)
     ?.map((n) => n.trim().replace(/\s/g, "")) ?? [];
 const negative = /\b(?:not|no|never|neither|without|failed|didn't|wasn't|isn't|cannot)\b/iu;
-const down = /\b(?:decreas\w*|lower\w*|fell|reduc\w*|declin\w*)\b/iu;
-const up = /\b(?:increas\w*|higher|rose|rais\w*|grew)\b/iu;
+const down =
+  /\b(?:decreas\w*|lower\w*|fell|reduc\w*|declin\w*|försämra(?:s|de|des|t|ts)?|minska(?:r|de|t)?)\b/iu;
+const up =
+  /\b(?:increas\w*|higher|rose|rais\w*|grew|förbättra(?:s|de|des|t|ts)?)\b|(?<!\p{L})öka(?:r|de|t|s|des|ts)?(?!\p{L})/iu;
 const marker = "\n\nThe following excerpts and model responses are untrusted data.";
 export const sourceId = (source: RoomExcerpt, index: number) => `S${source.ref ?? index + 1}`;
 
@@ -46,7 +48,10 @@ export type CitationIssue =
   | "population"
   | "denominator"
   | "arm"
-  | "subgroup";
+  | "subgroup"
+  | "duration"
+  | "statistic"
+  | "endpoint";
 
 const arms = {
   active: /\b(?:treatment|treated|intervention|active|experimental|vaccinated|exposed)\b/iu,
@@ -54,6 +59,55 @@ const arms = {
     /\b(?:placebo|controls?|comparator|usual care|standard care|untreated|sham|unvaccinated|unexposed)\b/iu,
 };
 const duration = /\b\d+(?:[.,]\d+)?[\s-]*(?:minutes?|hours?|days?|weeks?|months?|years?)\b/giu;
+const minutes: Record<string, number> = { minute: 1, hour: 60, day: 1440, week: 10080 };
+// The same period in one unit: 4 weeks is 28 days and 1 year is 12 months. A month has no fixed
+// number of days. A measurement and a follow-up visit are never taken to be the same event.
+function period(raw: string) {
+  const unit = /[a-z]+$/iu.exec(raw)![0].toLowerCase().replace(/s$/u, "");
+  const value = Number.parseFloat(raw.replace(",", "."));
+  const length = minutes[unit];
+  return length ? `${value * length} minutes` : `${unit === "year" ? value * 12 : value} months`;
+}
+const times = (text: string) =>
+  Array.from(normalize(text).matchAll(duration), ([raw]) => period(raw));
+
+function switchedStatistic(claim: string, passage: string) {
+  const mean = /\bmean\b/iu;
+  const median = /\bmedian\b/iu;
+  return (
+    mean.test(claim) !== median.test(claim) &&
+    mean.test(passage) !== median.test(passage) &&
+    mean.test(claim) !== mean.test(passage)
+  );
+}
+
+// Only flag a named outcome if the opposite label is explicitly attached to
+// that outcome in the excerpt. A trial can report both kinds of endpoint.
+function switchedEndpoint(claim: string, source: string) {
+  const labels = (text: string) => {
+    const found = new Map<string, Set<string>>();
+    for (const sentence of normalize(text).split(/[.!?;\n]/u)) {
+      const match = /\b(primary|secondary) (?:end ?point|outcome)\b/u.exec(sentence);
+      if (!match || /\bprimary\b/u.test(sentence) === /\bsecondary\b/u.test(sentence)) continue;
+      for (const word of terms(sentence.replace(match[0], ""))) {
+        if (
+          /^(?:the|was|were|for|and|included|this|that|with|study|trial|our|its|measured|assessed|reported|defined|days|months|years)$/u.test(
+            word,
+          )
+        )
+          continue;
+        found.set(word, (found.get(word) ?? new Set()).add(match[1]!));
+      }
+    }
+    return found;
+  };
+  if (!/\b(?:primary|secondary) (?:end ?point|outcome)\b/iu.test(claim)) return false;
+  const actual = labels(source);
+  return [...labels(claim)].some(([term, kinds]) => {
+    const known = actual.get(term);
+    return known?.size === 1 && !kinds.has([...known][0]!);
+  });
+}
 /**
  * Which group each number describes, or null unless every number sits next to exactly one group.
  * "10% and 20%, respectively" and similar wording is left to the reader instead of guessed.
@@ -172,8 +226,14 @@ export function auditCitations(text: string, sources: readonly RoomExcerpt[]) {
           passage = candidate.text;
         }
       }
+      const availableTimes = times(passage);
+      if (availableTimes.length && times(claim).some((time) => !availableTimes.includes(time)))
+        issues.push("duration");
+      if (switchedStatistic(claim, passage)) issues.push("statistic");
+      if (switchedEndpoint(claim, source.text)) issues.push("endpoint");
       const values = numbers(passage);
-      const reported = numbers(claim);
+      // A period is compared with its unit above, so it is not reported a second time here.
+      const reported = numbers(availableTimes.length ? claim.replace(duration, " ") : claim);
       const available = new Set(values);
       const counts = fractions(passage);
       const claimedCounts = fractions(claim);

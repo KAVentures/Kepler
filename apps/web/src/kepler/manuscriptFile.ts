@@ -4,60 +4,18 @@ import {
   isLatex,
   sourceId,
 } from "@t3tools/client-runtime/research-room";
-import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
-import { resolveAssetUrl } from "../assets/assetUrls";
 import { base64Bytes } from "../lib/base64";
-import { appAtomRegistry } from "../rpc/atomRegistry";
-import { assetEnvironment } from "../state/assets";
-import { readPreparedConnection } from "../state/session";
 import type { Draft, StudioSource } from "./manuscriptWorkflow";
 import { draftFile, shelfFile, versionsFile } from "./studyData";
-import { readStudyFile, studyFile, studyFolderName, writeStudyFile } from "./studyFiles";
+import { studyFile, studyFolderName, writeStudyFile } from "./studyFiles";
+import { base64Of, maxWordBytes, readWordFile } from "./largeFiles";
 import { wordFromMarkdown } from "./wordFile";
 import { WordPages } from "./wordPages";
+import { picturesOf } from "./wordPictures";
 
 export const mainPath = studyFolderName + "/Main.docx";
-/** The host compares at most 8 MiB before it writes, so a larger file could never be saved. */
-export const maxWordBytes = 8 * 1024 * 1024;
-
-export const base64Of = (bytes: Uint8Array) => {
-  let text = "";
-  for (let at = 0; at < bytes.length; at += 32768)
-    text += String.fromCharCode(...bytes.subarray(at, at + 32768));
-  return btoa(text);
-};
-
-/** A Word file of any size the editor can save. The usual read stops at 1 MiB, less than one figure. */
-export async function readWordFile(study: EnvironmentProject, relativePath: string) {
-  const file = await readStudyFile(study, relativePath, "base64");
-  if (!file?.truncated) return file;
-  const url = await executeAtomQuery(
-    appAtomRegistry,
-    assetEnvironment.createUrl({
-      environmentId: study.environmentId,
-      input: {
-        resource: {
-          _tag: "draft-workspace-file",
-          cwd: study.workspaceRoot,
-          path: relativePath,
-          disposition: "attachment",
-        },
-      },
-    }),
-    { label: "Open Word file", reportFailure: false, refresh: true },
-  );
-  const base = readPreparedConnection(study.environmentId)?.httpBaseUrl;
-  if (url._tag === "Failure" || !base) return file;
-  const address = resolveAssetUrl(base, url.value.relativeUrl);
-  const response = address ? await fetch(address).catch(() => null) : null;
-  if (!response?.ok || Number(response.headers.get("content-length")) > maxWordBytes) return file;
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > maxWordBytes) return file;
-  const contents = base64Of(bytes);
-  return { contents, revision: fileContentRevision(contents), truncated: false };
-}
 
 /** Search results kept before Kepler stored full records only have "Title · Authors · Year · link". */
 function workOf(source: StudioSource): CitedWork {
@@ -91,7 +49,7 @@ export async function wordOfDraft(
 ) {
   const build = async (from: Uint8Array | string) => {
     const pages = await WordPages.open(from);
-    await pages.write(draft.body);
+    await pages.write(draft.body, undefined, (await picturesOf([study], draft.body)).pictures);
     pages.cite(styleOf(draft), await worksOf(study, draft));
     return pages.save();
   };

@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   applyChange,
+  figuresIn,
   proposedChanges,
   proposedComments,
   proposedLook,
+  proposedSources,
+  sourceMatches,
   withoutChanges,
+  withSourceNumbers,
 } from "./manuscriptChanges.ts";
+import { shownReply } from "./nextSteps.ts";
 import { researchMessage, splitResearchMessage } from "./researchMessage.ts";
+import { findQuote, uncheckedClaims } from "./sourceQuotes.ts";
 
 describe("research messages", () => {
   const models = [
@@ -67,10 +73,90 @@ describe("research messages", () => {
     expect(withoutChanges(answer)).toBe("Done.");
   });
 
+  it("finds a paragraph an AI did not copy exactly and keeps what it did not mean to change", () => {
+    const body =
+      "## Results\n\nThe **mean** score was “4.2” in the nap group and 3.9 at rest [S1].\n\nWe saw no harm in either of the two groups.";
+    const copied = 'The mean score was "4.2" in the nap group and 3.9 at rest [S1].';
+    const added = "![Scores](figures/a (1).png)\nFigure 1. Scores.";
+    expect(applyChange(body, { before: copied, after: copied + "\n" + added })).toBe(
+      body.replace("[S1].", "[S1].\n\n![Scores](figures/a (1).png)\n\nFigure 1. Scores."),
+    );
+    expect(figuresIn(added)).toMatchObject([{ description: "Scores", path: "figures/a (1).png" }]);
+    expect(applyChange(body, { before: "We saw some harm in one group.", after: "x" })).toBeNull();
+    expect(
+      applyChange(body + "\n\n" + body, { before: copied, after: "Two places look like this." }),
+    ).toBeNull();
+    expect(
+      applyChange("**Figure 1. Naps.**", {
+        before: "Figure 1. Naps.",
+        after: "Figure 1. Naps.\nFigure 2. Rest.",
+      }),
+    ).toBe("**Figure 1. Naps.**\n\nFigure 2. Rest.");
+    const table = "- One\n- Two\n\n| a | b |\n| --- | --- |\n| 1 | 2 |";
+    expect(applyChange("", { before: "", after: table })).toBe(table);
+  });
+
+  it("reads papers to add and cites them by the number they get", () => {
+    const answer =
+      '```json manuscript sources\n[{"id":"new1","title":"Short naps","authors":["Mednick, Sara"],"year":2003,"doi":"https://doi.org/10.1/X"},{"title":""}]\n```\nDone.';
+    expect(proposedSources(answer)).toEqual([
+      {
+        id: "new1",
+        title: "Short naps",
+        authors: ["Mednick, Sara"],
+        year: "2003",
+        journal: "",
+        doi: "10.1/X",
+        url: "",
+      },
+    ]);
+    expect(proposedLook(answer)).toBeNull();
+    expect(withoutChanges(answer)).toBe("Done.");
+    expect(withSourceNumbers("Naps help [new1][S2, new1]; new1 stays.", { new1: "S7" })).toBe(
+      "Naps help [S7][S2, S7]; new1 stays.",
+    );
+  });
+
   it("adds text before the references", () => {
     const body = "# Naps\n\n## Results\n\nGood.\n\n### Harms\n\nNone.\n\n## References";
     expect(applyChange(body, { before: "", after: "End." })).toBe(
       body.replace("## References", "End.\n\n## References"),
     );
+  });
+});
+
+describe("sentences beside their sources", () => {
+  const answer =
+    'Two need work.\n\n```json manuscript matches\n[{"sentence":"Naps cut errors by 20% [S1].","source":"[s1]","quote":"Napping re- duced errors ... by 20%","match":"yes"},{"sentence":"x","source":"Smith","match":"yes"}]\n```';
+
+  it("reads them and finds a quote only where it really stands", () => {
+    const matches = sourceMatches(answer)!;
+    expect(matches).toEqual([
+      {
+        sentence: "Naps cut errors by 20% [S1].",
+        source: "S1",
+        quote: "Napping re- duced errors ... by 20%",
+        match: "yes",
+      },
+    ]);
+    expect(proposedLook(answer)).toBeNull();
+    expect(shownReply(answer)).toBe("Two need work.");
+    expect(shownReply(answer.slice(0, -10))).toBe("Two need work.");
+    const pages = [
+      { text: "Methods", page: 1 },
+      { text: "Nap\u00ADping re-\nduced “errors” in all\ngroups by 20%.", page: 2 },
+    ];
+    expect(findQuote("napping reduced errors ... by 20%", pages)?.page).toBe(2);
+    expect(findQuote("napping reduced errors by 20%", pages)).toBeUndefined();
+    expect(findQuote("napping reduced errors ... by 2%", pages)).toBeUndefined();
+    expect(findQuote("errors", pages)).toBeUndefined();
+    expect(findQuote("the change was -0.5 points", [{ text: "The change was 0.5 points" }])).toBe(
+      undefined,
+    );
+  });
+
+  it("names the cited sentences that were left out", () => {
+    const body = "Naps cut errors by 20% [S1]. Mood rose in every group [S1][S2].";
+    expect(uncheckedClaims(body, sourceMatches(answer)!)).toEqual(["Mood rose in every group"]);
   });
 });

@@ -14,6 +14,7 @@ import {
   ENVIRONMENT_ID,
   PROJECT_ID,
   answerRpc,
+  dispatchedCommands,
   installFakeEnvironment,
 } from "../fakeEnvironment";
 import { samplePdf } from "./samplePdf";
@@ -22,6 +23,7 @@ import { openApp } from "../openApp";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useRightPanelStore } from "../../src/rightPanelStore";
 import { useChatMaterial } from "../../src/kepler/chatMaterial";
+import { setManuscriptProject } from "../../src/kepler/manuscriptTarget";
 import { manuscriptSession } from "../../src/kepler/manuscriptSession";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { installStudyFolder } from "./studyFolder";
@@ -627,6 +629,28 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText(/^Not included/)).not.toBeInTheDocument();
     expect(folder.json("screening/data-R1.json").effect.estimate).toBe("0.50");
   });
+  it("checks a CSV locally and never drops repeated visits or launches an AI", async () => {
+    using _environment = installFakeEnvironment([], { providers: [] });
+    using _folder = installStudyFolder();
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(390, 844);
+    await using _app = await openApp("/research");
+    await page.getByRole("button", { name: /Manuscript studio/ }).click();
+    await page.getByText("Analysis data").click();
+    const input = page.getByLabelText("Analysis file");
+    const text = 'id,score,group\n01,3,"A,B"\n1,,X\n01,NA,X\n01,3,"A,B"';
+    await input.upload([new File([text], "visits.csv")]);
+    await expect.element(page.getByText("Data records · 4")).toBeVisible();
+    await expect.element(page.getByText("Exact repeats beyond the first · 1")).toBeVisible();
+    await page.getByLabelText("Identifier column").selectOptions("id");
+    await expect.element(page.getByText("Records sharing an ID · 3")).toBeVisible();
+    await vi.waitFor(() => expect(_folder.json("draft.json")).toMatchObject({ artifact: text }));
+    await input.upload([new File(["id,score\n1,2\n3"], "bad.csv")]);
+    await expect.element(page.getByText(/Data record 2 has a different/)).toBeVisible();
+    await expect.element(page.getByText("Records sharing an ID · 3")).not.toBeInTheDocument();
+    expect(launch).not.toHaveBeenCalled();
+  });
   it("runs a script that cannot reach the network and compares its numbers with the manuscript", async () => {
     using _environment = installFakeEnvironment([]);
     const draft = {
@@ -1191,6 +1215,84 @@ export function registerResearchWorkspaceTests() {
     expect(launch).not.toHaveBeenCalled();
   });
 
+  it("protects a typed research question when switching tasks and sending with too few reviewers", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+    });
+    using _folder = installStudyFolder();
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(1280, 800);
+    await using _app = await openApp("/");
+    const composer = page.getByTestId("composer-editor");
+    await composer.click();
+    const question = "Only check the sample size. Do not rewrite.";
+    await userEvent.keyboard(question);
+    await page.getByRole("button", { name: "Literature review" }).click();
+    await expect.element(page.getByText("Source library")).toBeVisible();
+    // The request goes before the typed words, and another request takes its place.
+    const written = () => composer.element().textContent.replaceAll(/\s+/gu, " ");
+    await vi.waitFor(() => expect(written()).toContain(`My question is: ${question}`));
+    await page.getByRole("button", { name: /^Only ask/ }).click();
+    await page.getByRole("button", { name: "Review my work" }).click();
+    await expect.element(page.getByLabelText("Document input")).toBeInTheDocument();
+    await vi.waitFor(() => expect(written()).toMatch(/^Review my manuscript.*Do not rewrite\.$/u));
+    await page.getByRole("button", { name: /^Only ask/ }).click();
+    await page.getByRole("button", { name: "Research together" }).click();
+    const pick = page.getByRole("checkbox", { name: /GPT-5.4/ });
+    await expect.element(pick).toBeInTheDocument();
+    pick.element().focus();
+    await userEvent.keyboard(" ");
+    await expect.element(pick).toBeChecked();
+    await userEvent.keyboard("{Escape}");
+    await composer.click();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByText("Pick at least one more.")).toBeInTheDocument();
+    expect(written()).toContain(question);
+    expect(launch).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    useChatMaterial.setState(useChatMaterial.getInitialState());
+    await closeManuscript();
+  });
+  it("sends while a restored manuscript tab is in the background, but not over unsaved changes", async () => {
+    const study = { id: ProjectId.make("project-paper"), title: "paper" };
+    const thread = threadWithHistory("background", 1);
+    using _environment = installFakeEnvironment([thread], {
+      acceptCommands: true,
+      extraProjects: [study],
+    });
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({ ...emptyDraft, body: "Naps may help." }),
+    });
+    const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+    setManuscriptProject(ref, study.id);
+    const panel = useRightPanelStore.getState();
+    panel.open(ref, "manuscript");
+    panel.close(ref);
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/background");
+    const composer = page.getByTestId("composer-editor");
+    const sent = (text: string) =>
+      dispatchedCommands().some((command) => JSON.stringify(command).includes(text));
+    await composer.click();
+    await userEvent.keyboard("What is a p value?{Enter}");
+    await expect.poll(() => sent("p value")).toBe(true);
+
+    panel.open(ref, "manuscript");
+    const pages = page.getByRole("group", { name: "Manuscript pages" });
+    await expect.element(pages.getByText("Naps may help.")).toBeVisible();
+    pages.getByLabelText("Document input").element().focus();
+    await userEvent.keyboard("First ");
+    await expect.poll(() => folder.files.has("Kepler/Main.docx")).toBe(true);
+    folder.files.set("Kepler/Main.docx", "changed elsewhere");
+    await userEvent.keyboard("again ");
+    await composer.click();
+    await userEvent.keyboard("Read it now{Enter}");
+    await expect.element(page.getByText(/^Message not sent. Save your manuscript/)).toBeVisible();
+    await expect.element(composer).toHaveTextContent("Read it now");
+    expect(sent("Read it now")).toBe(false);
+    useRightPanelStore.setState({ byThreadKey: {} });
+  });
   it("starts in a chat, with the manuscript, sources and several AIs one click away", async () => {
     using _environment = installFakeEnvironment([], {
       providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
@@ -1203,7 +1305,10 @@ export function registerResearchWorkspaceTests() {
     await page.getByRole("button", { name: "Literature review" }).click();
     await vi.waitFor(() => expect(composer.element().textContent).toMatch(/literature\s+review/));
     await expect.element(page.getByText("Source library")).toBeVisible();
+    // Both ask who should do it, and the AI of this chat can always do it alone.
+    await page.getByRole("button", { name: /^Only ask/ }).click();
     await page.getByRole("button", { name: "Review my work" }).click();
+    await page.getByRole("button", { name: /^Only ask/ }).click();
     // What someone types on the pages is the Word file and the text an AI reads.
     const pages = page.getByRole("group", { name: "Manuscript pages" });
     const writing = pages.getByLabelText("Document input");
@@ -1329,7 +1434,7 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByTestId("composer-editor")).toBeVisible();
     useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
     // The second change has no certain place, so it can only be discarded.
-    await expect.element(page.getByText(/cannot find this exact text/)).toBeVisible();
+    await expect.element(page.getByText(/cannot tell where in your manuscript/)).toBeVisible();
     await expect.element(page.getByText(/Suggestion 1 of 1/)).toBeVisible();
     // It is marked in the Word file, while the text an AI reads stays as it was.
     const word = async () => {
@@ -1345,6 +1450,214 @@ export function registerResearchWorkspaceTests() {
       15_000,
     );
     expect(await word()).not.toMatch(/<w:(?:ins|del) /);
+    await closeManuscript();
+  });
+  it("adds a paper the AI found and a picture it saved, and lists the paper in the references", async () => {
+    const thread = threadWithHistory("figure", 1);
+    const run = thread.runs[0]!;
+    const reply = [
+      '```json manuscript sources\n[{"id":"new1","title":"Short naps help","authors":["Mednick, Sara"],"year":"2003","doi":"10.1000/naps"}]\n```',
+      "```diff manuscript\n-Naps help.\n+Naps help [new1].\n```",
+      "```diff manuscript\n+![Scores](figures/scores.png)\n+Figure 1. Scores.\n```",
+      "```diff manuscript\n+![Lost](figures/lost.png)\n```",
+    ].join("\n\n");
+    using _environment = installFakeEnvironment([
+      {
+        ...thread,
+        messages: [
+          {
+            id: MessageId.make("figure-answer"),
+            threadId: thread.id,
+            runId: run.id,
+            nodeId: null,
+            role: "assistant" as const,
+            text: reply,
+            attachments: [],
+            streaming: false,
+            createdBy: "agent" as const,
+            creationSource: "provider" as const,
+            createdAt: run.requestedAt,
+            updatedAt: run.requestedAt,
+          },
+        ],
+      },
+    ]);
+    const canvas = document.createElement("canvas");
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({ ...emptyDraft, body: "Title\n\nNaps help." }),
+      "figures/scores.png": canvas.toDataURL("image/png").split(",")[1]!,
+    });
+    const real = window.fetch;
+    const fetching = vi.spyOn(window, "fetch").mockImplementation((input, init) =>
+      String(input instanceof Request ? input.url : input).startsWith("https://api.crossref.org/")
+        ? Promise.resolve(
+            Response.json({
+              message: {
+                DOI: "10.1000/naps",
+                title: ["Short naps help"],
+                author: [{ given: "Sara", family: "Mednick" }],
+                issued: { "date-parts": [[2003]] },
+                "container-title": ["Sleep Letters"],
+              },
+            }),
+          )
+        : real(input, init),
+    );
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/figure");
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    await expect
+      .element(page.getByText(/could not open this picture: figures\/lost.png/))
+      .toBeVisible();
+    await expect.element(page.getByText("Added to your sources: Short naps help")).toBeVisible();
+    await expect.element(page.getByText(/Suggestion 1 of 2/)).toBeVisible();
+    expect(folder.json("sources.json").items).toMatchObject([
+      { ref: 1, record: { doi: "10.1000/naps", journal: "Sleep Letters" } },
+    ]);
+    const word = async () => {
+      const { default: Zip } = await import("jszip");
+      const zip = await Zip.loadAsync(folder.files.get("Kepler/Main.docx")!, { base64: true });
+      return zip.file("word/document.xml")!.async("string");
+    };
+    expect(await word()).toContain("<w:drawing>");
+    expect(await word()).toContain("Sleep Letters");
+    await page.getByRole("button", { name: "Keep", exact: true }).click();
+    await expect.element(page.getByText(/Suggestion 1 of 1/)).toBeVisible();
+    await page.getByRole("button", { name: "Keep", exact: true }).click();
+    await vi.waitFor(
+      () =>
+        expect(folder.json("draft.json").body).toBe(
+          "Title\n\nNaps help [S1].\n\nFigure 1. Scores.\n\n## References",
+        ),
+      15_000,
+    );
+    expect(await word()).toMatch(/<w:drawing>[\s\S]*Sleep Letters/u);
+    fetching.mockRestore();
+    await closeManuscript();
+  });
+
+  it("goes on from what an answer proposes, and from comments and sources that do not match", async () => {
+    const thread = threadWithHistory("onward", 1);
+    const run = thread.runs[0]!;
+    const matches = [
+      { sentence: "Naps help [S1].", source: "S1", quote: "Naps helped all of them", match: "yes" },
+      {
+        sentence: "Rest is free [S1].",
+        source: "S1",
+        quote: "Rest cost them nothing",
+        match: "yes",
+      },
+    ];
+    const steps = [
+      { label: "Settle the dose", message: "How long should a nap be?", mode: "discuss" },
+      { label: "Shorten it", message: "Make the text shorter.", mode: "chat" },
+    ];
+    const reply = [
+      "Two remarks.",
+      "```comment manuscript\n> Naps help\nSays more than the trial did.\n```",
+      "```json manuscript matches\n" + JSON.stringify(matches) + "\n```",
+      "```json next\n" + JSON.stringify(steps) + "\n```",
+    ].join("\n\n");
+    using _environment = installFakeEnvironment(
+      [
+        {
+          ...thread,
+          items: thread.items.map((item) =>
+            item.type === "assistant_message" ? { ...item, text: reply } : item,
+          ),
+          messages: [
+            {
+              id: MessageId.make("onward-assistant-0"),
+              threadId: thread.id,
+              runId: run.id,
+              nodeId: null,
+              role: "assistant" as const,
+              text: reply,
+              attachments: [],
+              streaming: false,
+              createdBy: "agent" as const,
+              creationSource: "provider" as const,
+              createdAt: run.requestedAt,
+              updatedAt: run.requestedAt,
+            },
+          ],
+        },
+      ],
+      { providers: [CODEX_PROVIDER, CLAUDE_PROVIDER] },
+    );
+    using _folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({
+        ...emptyDraft,
+        body: "Title\n\nNaps help [S1]. Rest is free [S1]. Mood rose in most groups [S1].",
+      }),
+      "Kepler/data/sources.json": JSON.stringify({
+        next: 2,
+        items: [{ id: "a", ref: 1, title: "Trial", text: "Naps helped\nall of them." }],
+      }),
+    });
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/onward");
+    const composer = page.getByTestId("composer-editor");
+    await expect.element(page.getByText("Two remarks.")).toBeVisible();
+    await expect.element(page.getByText(/json next/)).not.toBeInTheDocument();
+    // An AI cannot vouch for its own quote.
+    await page.getByRole("button", { name: "Show sentences" }).click();
+    await expect.element(page.getByText("Word for word in your saved source.")).toBeVisible();
+    await expect.element(page.getByText(/did not find this quote/)).toBeVisible();
+    await expect.element(page.getByText(/that were not checked: 1/)).toBeVisible();
+    await page.getByRole("button", { name: /Settle the dose/ }).click();
+    await expect.element(page.getByRole("list", { name: "AIs to ask" })).toBeVisible();
+    await page.getByRole("button", { name: "Suggest models" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    expect(useChatMaterial.getState().modes[thread.id]).toBe("discuss");
+    expect(
+      useChatMaterial.getState().models[thread.id]?.map(({ instanceId }) => instanceId),
+    ).toEqual(expect.arrayContaining(["codex", "claudeAgent"]));
+    await vi.waitFor(() =>
+      expect(composer.element().textContent).toContain("How long should a nap be?"),
+    );
+    // A comment is settled by the AI of this chat, not by the ones that look for problems.
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    const remarks = page.getByRole("region", { name: "Suggested changes" });
+    await expect.element(remarks.getByText("Says more than the trial did.")).toBeVisible();
+    await remarks.getByRole("button", { name: "Fix" }).click();
+    await vi.waitFor(() =>
+      expect(composer.element().textContent).toMatch(/settles this:.*Naps help.*Says more/su),
+    );
+    expect(useChatMaterial.getState().modes[thread.id]).toBeUndefined();
+    useChatMaterial.setState(useChatMaterial.getInitialState());
+    await closeManuscript();
+  });
+  it("starts every kind of work from the list under the message box", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+    });
+    using _folder = installStudyFolder();
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/");
+    const composer = page.getByTestId("composer-editor");
+    const choices = page.getByRole("button", { name: "Chat", exact: true });
+    await choices.click();
+    await page.getByRole("button", { name: /Ask several AIs/ }).click();
+    await page.getByRole("button", { name: /^Compare/ }).click();
+    await page.getByRole("button", { name: /^Only ask/ }).click();
+    await choices.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Literature review/ })
+      .click();
+    await page.getByRole("button", { name: "Suggest models" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Synthesize, 2 AIs" }).click();
+    await page.getByRole("button", { name: "Back to all choices" }).click();
+    await page.getByRole("button", { name: /Review my sources/ }).click();
+    await page.getByRole("button", { name: /Check every sentence/ }).click();
+    await expect.element(choices).toBeVisible();
+    await vi.waitFor(() =>
+      expect(composer.element().textContent).toMatch(/^Check my manuscript against its sources/u),
+    );
+    useChatMaterial.setState(useChatMaterial.getInitialState());
     await closeManuscript();
   });
   it("launches one supervised chat per selected provider only after review", async () => {
@@ -1860,6 +2173,66 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText("This message may cost money")).not.toBeInTheDocument();
     expect(launch).not.toHaveBeenCalled();
   });
+  it("previews a two-provider review and screens papers beside chat without sending", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+    });
+    using _folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({
+        ...emptyDraft,
+        title: "Sleep and recall",
+        body: "A replication study.",
+      }),
+    });
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(1280, 800);
+    await using _app = await openApp("/");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Literature review").click();
+    await button("Screen papers for a systematic review").click();
+    await expect.element(page.getByText("Systematic review screening")).toBeVisible();
+    await button("Back to sources").click();
+    await button("Go to manuscript").click();
+    const pages = page.getByRole("group", { name: "Manuscript pages" });
+    await expect.element(pages.getByText("A replication study.")).toBeVisible();
+    await button("Review and export").click();
+    await expect.element(page.getByLabelText("Review type")).toHaveValue("Review swarm");
+    const models = page
+      .getByRole("combobox")
+      .filter({ has: page.getByRole("option", { name: "Add a reviewer from Providers" }) });
+    await models.selectOptions(models.getByRole("option", { name: /gpt-5\.4/i }));
+    await models.selectOptions(models.getByRole("option", { name: /Claude Opus 4\.6/ }));
+    await button("Check before sending").click();
+    await expect.element(page.getByText(/manuscript \(words: 3\)/)).toBeVisible();
+    await expect
+      .element(page.getByRole("list", { name: "Who receives this" }).getByRole("listitem").nth(1))
+      .toBeVisible();
+    await button("Evidence and data").click();
+    await expect.element(page.getByText("Analysis data")).toBeVisible();
+    await expect.element(page.getByLabelText("Manuscript text")).not.toBeInTheDocument();
+    await button("Back to manuscript").click();
+    await expect.element(pages.getByText("A replication study.")).toBeVisible();
+    await button("Review and export").click();
+    await button("Review").click();
+    await expect.element(page.getByRole("list", { name: "Who receives this" })).toBeVisible();
+    await button("Back to manuscript").click();
+    pages.getByLabelText("Document input").element().focus();
+    await userEvent.keyboard("Revised ");
+    await button("Review and export").click();
+    await expect.element(button("Check before sending")).toBeVisible();
+    await expect
+      .element(page.getByRole("list", { name: "Who receives this" }))
+      .not.toBeInTheDocument();
+    await button("Check before sending").click();
+    await expect.element(page.getByText(/manuscript \(words: 4\)/)).toBeVisible();
+    await button("Back to manuscript").click();
+    await expect
+      .element(page.getByTestId("composer-editor"))
+      .toHaveTextContent("Help me with a literature review. My question is:");
+    expect(launch).not.toHaveBeenCalled();
+    await closeManuscript();
+  });
   it("previews distinct manuscript reviewer roles before launching two independent chats", async () => {
     using _environment = installFakeEnvironment([], {
       providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
@@ -1873,6 +2246,11 @@ export function registerResearchWorkspaceTests() {
     await using _app = await openApp("/research");
     await page.getByRole("button", { name: /Manuscript studio/ }).click();
     await page.getByLabelText("Manuscript text").fill("A replication study");
+    await page.getByText("Analysis data").click();
+    await page
+      .getByLabelText("Analysis file")
+      .upload([new File(["ID,result\n01,3\n01,5"], "measurements.csv")]);
+    await expect.element(page.getByText("Data records · 2")).toBeVisible();
     await page.getByRole("button", { name: "Continue to review" }).click();
     const models = page
       .getByRole("combobox")
@@ -1883,6 +2261,9 @@ export function registerResearchWorkspaceTests() {
     const recipients = page.getByRole("list", { name: "Who receives this" });
     await expect.element(recipients.getByRole("listitem").nth(1)).toBeVisible();
     await expect.element(page.getByText(/manuscript \(words: 3\)/)).toBeVisible();
+    await page.getByText("CSV data check", { exact: true }).click();
+    await page.getByLabelText("Identifier column").selectOptions("ID");
+    await expect.element(page.getByText("Records sharing an ID · 2")).toBeVisible();
     expect(calls).toHaveLength(0);
     await page.getByRole("button", { name: "Send to reviewers" }).click();
     await vi.waitFor(() => expect(calls).toHaveLength(2));
@@ -1920,6 +2301,25 @@ export function registerResearchWorkspaceTests() {
       );
     await page.getByRole("button", { name: "Review message" }).click();
     await expect.element(page.getByText(/Most observations were made/).last()).toBeVisible();
+    expect(launch).not.toHaveBeenCalled();
+  });
+  it("lets a new researcher try citation checking before creating a project or signing in", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [],
+      emptyHome: { newProjectsRoot: "/home/researcher/Studies" },
+    });
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(390, 844);
+    await using _app = await openApp("/");
+    await expect.element(page.getByText("/home/researcher/Studies")).toBeVisible();
+    const name = page.getByRole("textbox", { name: "Project name" });
+    await name.fill("Sleep study");
+    await page.getByText("Try an example study without an account").click();
+    await page.getByRole("button", { name: /A · Readmission/ }).click();
+    await page.getByText(/Citation review/).click();
+    await expect.element(page.getByText(/Check which group this number/)).toBeVisible();
+    await expect.element(name).toHaveValue("Sleep study");
     expect(launch).not.toHaveBeenCalled();
   });
   it("offers local work without a configured model and shows the next step for a draft", async () => {

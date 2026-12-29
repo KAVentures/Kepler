@@ -1,4 +1,8 @@
-import { maxWordBytes } from "./manuscriptFile";
+import { figuresIn } from "@t3tools/client-runtime/research-room";
+import { base64Bytes } from "../lib/base64";
+import { maxWordBytes, readLargeFile } from "./largeFiles";
+import { readStudyFile, type StudyFolder } from "./studyFiles";
+import type { Picture } from "./wordPages";
 
 const sides = [2400, 1600, 1100, 800];
 
@@ -19,6 +23,83 @@ async function smaller(picture: Blob, side: number) {
   } finally {
     image.close();
   }
+}
+
+const kinds: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  svg: "image/svg+xml",
+};
+
+async function readPicture(folder: StudyFolder, path: string): Promise<Picture | null> {
+  const type = kinds[/\.(\w+)$/u.exec(path)?.[1]?.toLowerCase() ?? ""];
+  if (!type) return null;
+  const file = await readStudyFile(folder, path, "base64");
+  if (file && file.revision === null) return null;
+  // A picture someone attached is outside the project, where only this way reaches it.
+  const bytes =
+    file && !file.truncated ? base64Bytes(file.contents) : await readLargeFile(folder, path);
+  if (!bytes) return null;
+  const blob = new Blob([new Uint8Array(bytes)], { type });
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    // An SVG file does not have to say how large it is.
+    const [width, height] = [image.naturalWidth || 1200, image.naturalHeight || 800];
+    const plain = type === "image/png" || type === "image/jpeg";
+    if (plain && blob.size < 2_000_000)
+      return {
+        bytes,
+        kind: type === "image/png" ? "png" : "jpeg",
+        width,
+        height,
+      };
+    const scale = Math.min(type === "image/svg+xml" ? 3 : 1, 2400 / Math.max(width, height));
+    const canvas = new OffscreenCanvas(
+      Math.max(1, Math.round(width * scale)),
+      Math.max(1, Math.round(height * scale)),
+    );
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "white";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = await canvas.convertToBlob({ type: "image/png" });
+    const small =
+      png.size < 2_000_000 ? png : await canvas.convertToBlob({ type: "image/jpeg", quality: 0.9 });
+    return {
+      bytes: new Uint8Array(await small.arrayBuffer()),
+      kind: small === png ? "png" : "jpeg",
+      width,
+      height,
+    };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** The picture files of the figures in a text. A path counts from the first folder that has it. */
+export async function picturesOf(folders: readonly StudyFolder[], text: string) {
+  const pictures = new Map<string, Picture>();
+  const missing: string[] = [];
+  for (const { path } of figuresIn(text)) {
+    if (pictures.has(path) || missing.includes(path)) continue;
+    let picture: Picture | null = null;
+    for (const folder of folders) {
+      const root = folder.workspaceRoot.replace(/[\\/]+$/u, "") + "/";
+      const local = path.replace(/^file:\/\//u, "").replace(/^\.\//u, "");
+      const inside = local.startsWith(root) ? local.slice(root.length) : local;
+      picture ??= await readPicture(folder, inside).catch(() => null);
+    }
+    if (picture) pictures.set(path, picture);
+    else missing.push(path);
+  }
+  return { pictures, missing };
 }
 
 /** Makes the pictures of a Word file smaller until it can be saved. Null when that is not enough. */

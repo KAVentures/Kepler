@@ -3,6 +3,7 @@ import {
   proposedChanges,
   proposedComments,
   proposedLook,
+  proposedSources,
   sectionsOf,
   withoutChanges,
 } from "@t3tools/client-runtime/research-room";
@@ -171,7 +172,12 @@ export function AddToManuscript({ threadRef, text }: { threadRef: ScopedThreadRe
     thread ? scopeProjectRef(threadRef.environmentId, thread.projectId) : null,
   );
   const { project, projects } = useManuscriptProject(threadRef, own);
-  if (proposedChanges(text).length || proposedComments(text).length || proposedLook(text) !== null)
+  if (
+    proposedChanges(text).length ||
+    proposedComments(text).length ||
+    proposedLook(text) !== null ||
+    proposedSources(text).length
+  )
     return (
       <Button
         type="button"

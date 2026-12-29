@@ -219,6 +219,10 @@ export function parseRecords(platform: Platform, id: string, raw: string, via: s
           date: clean(first(first(obj(m.issued)["date-parts"]))),
           abstract: clean(m.abstract),
           version: clean(obj(m.deposited)["date-time"]),
+          journal: clean(first(m["container-title"])),
+          volume: clean(m.volume),
+          issue: clean(m.issue),
+          pages: clean(m.page),
         };
         break;
       }

@@ -8,25 +8,32 @@ The first time, Kepler asks for a project name, so that your chats, sources and 
 
 After that, Kepler opens in a chat. Type a question, or start with one of three buttons:
 
-- **Literature review** opens your sources beside the chat.
+- **Literature review** opens your sources beside the chat and prepares the request.
 - **Review my work** opens your manuscript beside the chat and prepares a review request.
 - **Research together** lets you choose several AIs for the same question.
 
-Nothing is sent until you send it. The assistant in a chat can read your study folder.
+If you have connected several AIs, each asks who should answer: the AI of this chat alone, or several together. Nothing is sent until you send it. The assistant in a chat can read your study folder.
 
 ## Work with several AIs
 
-Choose **Chat** under the message box to change who answers:
+Choose **Chat** under the message box to change who answers. **Chat** means that the AI of this chat answers on its own. Under **Ask several AIs** you find:
 
-- **Chat**: the AI of this chat answers on its own.
 - **Compare**: each AI you tick answers on its own, and you see the answers next to each other.
 - **Discuss**: the AIs answer, read each other's answers and answer again.
 - **Review**: other AIs look for problems in the last answer, your manuscript or whatever you name.
 - **Synthesize**: the AIs answer on their own, and the AI of this chat writes one combined answer.
 
+**Suggest models** ticks AIs for you. It picks them from different companies, because they make different mistakes, and starts with the ones your plans cover. For **Review** it prefers AIs from other companies than the one in your chat.
+
 Next to each AI you tick, choose how hard it should think, where it offers levels. Higher levels take longer and use more of your account.
 
-The others work in separate subagents, which you can open to read what each one said. Your choice stays on in that chat until you choose **Chat** again, and every message uses each account you ticked. Agreement between AIs is not proof.
+The others work in separate subagents, which you can open to read what each one said. Under your message, **Reviewer activity** shows which of them finished, failed or never started. Your choice stays on in that chat until you choose **Chat** again, and every message uses each account you ticked. Agreement between AIs is not proof.
+
+The same list has **Literature review**, **Review my work** and **Review my sources**, so you can start them in any chat. What you had already typed stays in the message.
+
+### Go on from an answer
+
+When an answer leads to a next step, the AI can offer up to three buttons under it. Each says what it does and how it would be answered, such as **Discuss** for a point the AIs disagree on. Point at a button to read the message first. **Chat** steps are sent right away. For the others, Kepler first asks which AIs should answer, unless you have already chosen enough. The buttons are the AI's own idea and only appear under the newest answer.
 
 ## Write beside the chat
 
@@ -35,9 +42,17 @@ Open **Manuscript** with the **+** in the side panel or from the command palette
 - **Open a paper you have.** Choose **Open** and pick a Word file. It keeps its figures, tables, comments and tracked changes. If its pictures are too large to save, Kepler makes them smaller and leaves your own file alone. A PDF gives only its text.
 - **Go back.** Kepler keeps a copy when you start editing and about every 15 minutes while you write. The arrows next to **Open** step through these copies. Looking changes nothing. **Use this version** brings one back and keeps the one you had.
 - **Ask about anything on the page.** Highlight text or click a figure, and a small box appears.
-- **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. Until you keep a change, it does not count as part of your text.
+- **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. **Fix** on a comment asks the AI of this chat for a change that settles it, which you then keep or discard. **Done** closes the comment. Until you keep a change, it does not count as part of your text.
 - **Cite.** Click in the text and choose a source under **Cite a source**. Kepler writes the citation and the reference list, and rewrites both when you choose another citation style. Check them against your journal's own rules before you submit.
 - **Change the look.** **Layout** has ready-made looks. **Match a paper you like** takes a PDF, a link, or a description in your own words. Kepler can measure the look only from a PDF. For a link or a description, the AI suggests the changes.
+- **Let the AI cite.** Ask it to find a source for a sentence. It can use the papers in **Sources** or add new ones. Kepler looks each new paper up in Crossref, adds it to **Sources**, and writes the citation and the reference. If it finds no published record, it warns you, so check that the paper exists.
+
+- **Let the AI add a figure.** Ask for a figure from your data, or attach an image and ask for it to be placed. It appears on the page as a suggestion that you keep or discard.
+
+- **Check your sources.** Under **Review my sources** in the list below the message box, **Find new sources** looks for papers where a claim needs one. **Check every sentence** asks the AI to put each cited sentence next to the sentence in its source that says the same. **Show sentences** under the answer lists them, starting with the ones that do not match. Kepler looks up each quote in your saved sources and PDFs itself and says where it stands, or that it is not there. It also lists cited sentences the AI skipped, up to the first 100 citations. Save the PDFs of your papers in **Sources** first, or most quotes cannot be confirmed. Whether a quote really supports your sentence is still the AI's opinion, so read it yourself.
+
+- **Read without the page layout.** **Read text** shows the words at a comfortable size, without figures or comments. **Edit pages** takes you back.
+- **Review and export.** This button opens the review studio in the same panel. Choose reviewers, check what each one receives, then send. **Evidence and data** checks a CSV file for blank cells, repeated rows and repeated IDs on your computer. It changes nothing.
 - **Export** a Word file, or print to PDF.
 
 LaTeX manuscripts open as text, not as pages.
@@ -45,14 +60,14 @@ LaTeX manuscripts open as text, not as pages.
 Under a reply:
 
 - **Add to manuscript** asks what to do with the text, such as shortening it or putting it in the discussion, and which manuscript it belongs to.
-- **Verify sources** compares each citation with the closest sentence in your saved source. It points out what to check and cannot prove a claim.
+- **Verify sources** compares each citation with the closest sentence in the text you sent with the question, or in your saved source if you sent none. It points out what to check and cannot prove a claim.
 - **Ask another AI** prepares a review of the answer by the AIs you choose.
 
-While **Manuscript** is open in a chat, the AI is told where to find the text.
+While **Manuscript** is open in a chat, the AI is told where to find the text. If your last edits cannot be saved, the message waits until you have settled that.
 
 ## Send sources with a question
 
-Open **Sources** in the side panel to search for papers, index a local PDF or save a passage. Tick the ones to send with your next message. The message lists what went with it, and the ticks clear once it is sent.
+Open **Sources** in the side panel to search for papers, index a local PDF or save a passage. Tick the ones to send with your next message. The message lists what went with it, and the ticks clear once it is sent. **Screen papers for a systematic review** opens in the same place.
 
 ## Start a project
 
@@ -60,7 +75,7 @@ Choose **Add project**, then **New project** and a name. That makes a plain, emp
 
 ## Research tools
 
-The flask button at the bottom of the sidebar opens the tools that do not have a place beside the chat yet: the group chat with citation checks, the review studio and screening for systematic reviews. They are moving into the chat one by one. They use the same study, sources and manuscript, and open on the study of your last chat.
+The flask button at the bottom of the sidebar opens the older full-page versions of these tools, and the group chat with citation checks. They use the same study, sources and manuscript, and open on the study of your last chat.
 
 Git, terminal, issue and pull request controls are hidden. Turn them on under **Settings → General → Developer tools**. Hiding them does not restrict what an agent may do.
 

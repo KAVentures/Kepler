@@ -5,7 +5,8 @@ import { exportLatex } from "./latexExport";
 import { type Draft, draftJson } from "./manuscriptWorkflow";
 import { isDraft, versionsFile, wordCount, type Version } from "./studyData";
 import { readStudyFile, studyFile, studyFolderName, writeStudyFile } from "./studyFiles";
-import { base64Of, mainPath, readWordFile, wordOfDraft } from "./manuscriptFile";
+import { base64Of, readWordFile } from "./largeFiles";
+import { mainPath, wordOfDraft } from "./manuscriptFile";
 import { markdownFromWord } from "./wordFile";
 
 const versionData = (number: number) => `${studyFolderName}/data/versions/${number}.json`;

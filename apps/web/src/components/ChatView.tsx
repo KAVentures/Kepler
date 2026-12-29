@@ -4427,6 +4427,7 @@ export default function ChatView(props: ChatViewProps) {
                   onRevertToTurnCount={onRevertTimelineTurnStable}
                   onUseArtifactTemplate={insertArtifactTemplateStable}
                   onSendAppMessage={sendAppMessageStable}
+                  onAskFromStudy={askFromStudyStable}
                   isRevertingCheckpoint={isRevertingCheckpoint}
                   onImageExpand={onExpandTimelineImageStable}
                   onFileOpen={openFileAttachmentStable}
@@ -4505,8 +4506,8 @@ export default function ChatView(props: ChatViewProps) {
                         {activeThreadRef && activeProject ? (
                           <StartShortcuts
                             threadRef={activeThreadRef}
-                            write={(text) => {
-                              setComposerDraftPrompt(composerDraftTarget, text);
+                            write={(next) => {
+                              setComposerDraftPrompt(composerDraftTarget, next(promptRef.current));
                               requestAnimationFrame(() => composerRef.current?.focusAtEnd());
                             }}
                           />

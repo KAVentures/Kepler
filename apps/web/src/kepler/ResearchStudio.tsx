@@ -50,7 +50,15 @@ import { useThreadHistory, useThreadProjection } from "../state/entities";
 import { newThreadId } from "../lib/utils";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import {
+  Dialog,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "../components/ui/dialog";
 import { Textarea } from "../components/ui/textarea";
+import { DataCheck } from "./DataCheck";
 import { LibraryPicker } from "./LibraryPicker";
 import {
   analysis,
@@ -82,8 +90,10 @@ const field = "w-full rounded-lg border bg-background p-2";
 const note = "text-xs text-muted-foreground break-words";
 const now = () => new Date().toISOString();
 type Props = {
+  /** In chat the existing page editor owns the document. */
+  embedded?: boolean;
   active: boolean;
-  openSources: () => void;
+  openSources: (() => void) | undefined;
   scope: string;
   project: EnvironmentProject;
   sources: StudioSource[];
@@ -371,6 +381,7 @@ function Report({
   );
 }
 export function ResearchStudio({
+  embedded = false,
   active,
   openSources,
   scope,
@@ -393,7 +404,9 @@ export function ResearchStudio({
   const latest = useStudyFile(project, reviewFile(opened ?? "none"));
   const [notice, setNotice] = useState("");
   const [outline, setOutline] = useState("");
-  const [step, setStep] = useState<"draft" | "review" | "export">("draft");
+  const [step, setStep] = useState<"draft" | "review" | "export">(embedded ? "review" : "draft");
+  const [passage, setPassage] = useState("");
+  const panel = useRef<HTMLFieldSetElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [chosenTask, setTask] = useState<Task>();
   // A swarm needs two providers, so one subscription starts on a review it can run.
@@ -570,7 +583,9 @@ export function ResearchStudio({
   const rows = scan(draft);
   function reveal(target: string) {
     requestAnimationFrame(() => {
-      const element = document.getElementById("kepler-report-" + target);
+      const element = panel.current?.querySelector<HTMLElement>(
+        "#" + CSS.escape("kepler-report-" + target),
+      );
       if (element instanceof HTMLDetailsElement) element.open = true;
       element?.focus();
       element?.scrollIntoView({ block: "start" });
@@ -579,9 +594,13 @@ export function ResearchStudio({
   function show(quote: string) {
     const range = locate(draft.body, quote);
     if (!range) return;
+    if (embedded) {
+      setPassage(quote);
+      return;
+    }
     setStep("draft");
     requestAnimationFrame(() => {
-      const editor = document.getElementById("kepler-manuscript");
+      const editor = panel.current?.querySelector("#kepler-manuscript");
       if (!(editor instanceof HTMLTextAreaElement)) return;
       // Browsers scroll a text box to its caret only while it takes focus.
       editor.setSelectionRange(range[0], range[0]);
@@ -590,12 +609,15 @@ export function ResearchStudio({
       editor.setSelectionRange(...range);
     });
   }
+  const context = passage ? locate(draft.body, passage) : null;
   const summary = analysis(draft.artifact);
   const attachable = sources.filter((s) => !draft.sources.some((item) => item.id === s.id));
   const record = evidenceRecord(draft, rows, study);
   const checked = study ? checkedFor(study, draft) : [];
   const reason = !draft.body.trim()
-    ? gt`Add a manuscript or outline in Draft first.`
+    ? embedded
+      ? gt`Return to the manuscript to add or open a paper first.`
+      : gt`Add a manuscript or outline in Draft first.`
     : !team.length
       ? gt`Choose a reviewer to see a preview.`
       : team.length !== selected.length
@@ -606,11 +628,17 @@ export function ResearchStudio({
           ? gt`Choose models from two different providers, or use Audit my study for one reviewer.`
           : (stage === "verification" || task === "Verify all citations") &&
               !draft.sources.some((item) => item.text.trim())
-            ? gt`Attach a passage or abstract in Draft. A citation alone has no text to check.`
+            ? embedded
+              ? gt`Attach a passage or abstract in Evidence and data.`
+              : gt`Attach a passage or abstract in Draft. A citation alone has no text to check.`
             : task === "Reproduce my analysis" && !draft.artifact.trim()
-              ? gt`In Draft, open Analysis data and add a CSV or script.`
+              ? embedded
+                ? gt`In Evidence and data, add a CSV or script under Analysis data.`
+                : gt`In Draft, open Analysis data and add a CSV or script.`
               : task === "Respond to reviewers" && !draft.notes.trim()
-                ? gt`Paste the reviewer comments into the notes field in Draft.`
+                ? embedded
+                  ? gt`Add reviewer comments under Evidence and data.`
+                  : gt`Paste the reviewer comments into the notes field in Draft.`
                 : jobs.some((j) => j.prompt.length > maxRoomCharacters)
                   ? gt`Shorten your inputs to fit 80,000 characters per reviewer.`
                   : gt`Record all completed reports below before continuing.`;
@@ -632,7 +660,36 @@ export function ResearchStudio({
     verification: gt`Check the disagreements`,
   };
   return (
-    <fieldset disabled={busy} className="min-w-0 space-y-4">
+    <fieldset ref={panel} disabled={busy} className="min-w-0 space-y-4">
+      {embedded && passage && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPassage("");
+          }}
+        >
+          <DialogPopup>
+            <DialogHeader>
+              <DialogTitle>
+                <T>Passage in the current manuscript</T>
+              </DialogTitle>
+            </DialogHeader>
+            <DialogPanel>
+              {context ? (
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {context[0] > 280 && "…"}
+                  {draft.body.slice(Math.max(0, context[0] - 280), context[0])}
+                  <mark>{draft.body.slice(context[0], context[1])}</mark>
+                  {draft.body.slice(context[1], context[1] + 280)}
+                  {context[1] + 280 < draft.body.length && "…"}
+                </p>
+              ) : (
+                <T>The passage changed. Check the latest manuscript.</T>
+              )}
+            </DialogPanel>
+          </DialogPopup>
+        </Dialog>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
         <div className="flex flex-wrap gap-1">
           {(["draft", "review", "export"] as const).map((id, i) => (
@@ -646,7 +703,13 @@ export function ResearchStudio({
                 setStep(id);
               }}
             >
-              {i + 1} · {[gt`Draft`, gt`Review`, gt`Export`][i]}
+              {embedded ? (
+                [gt`Evidence and data`, gt`Review`, gt`Export`][i]
+              ) : (
+                <>
+                  {i + 1} · {[gt`Draft`, gt`Review`, gt`Export`][i]}
+                </>
+              )}
             </Button>
           ))}
         </div>
@@ -693,80 +756,91 @@ export function ResearchStudio({
       )}
       {step === "draft" && (
         <>
-          <Suggestions project={project} draft={draft} apply={edit} />
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)]">
+          {!embedded && <Suggestions project={project} draft={draft} apply={edit} />}
+          <div
+            className={
+              embedded ? "space-y-4" : "grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,2fr)]"
+            }
+          >
             <div className="min-w-0 space-y-3">
-              <Input
-                aria-label={gt`Study title`}
-                value={draft.title}
-                placeholder={gt`Study title`}
-                onChange={(e) => edit({ title: e.target.value })}
-              />
-              <Textarea
-                style={{ minHeight: "24rem", maxHeight: "70vh" }}
-                id="kepler-manuscript"
-                aria-label={gt`Manuscript text`}
-                value={draft.body}
-                onChange={(e) => edit({ body: e.target.value })}
-                placeholder={gt`Write or paste your manuscript. Cite sources by their number, like [S1].`}
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <Button onClick={() => setStep("review")}>
-                  <T>Continue to review</T>
-                </Button>
-                <ManuscriptImport key={scope} project={project} draft={draft} apply={edit} />
-              </div>
-              {isLatex(draft.body) ? (
-                <LatexEquations key={scope} body={draft.body} />
-              ) : (
-                <details className={box}>
-                  <summary className="cursor-pointer font-medium">
-                    <T>Start from a template</T>
-                  </summary>
-                  <select
-                    className={field}
-                    aria-label={gt`Manuscript template`}
-                    value={draft.template}
-                    onChange={(e) => {
-                      edit({ template: e.target.value });
-                      setOutline("");
-                    }}
-                  >
-                    {Object.keys(outlines).map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                  <Textarea
-                    aria-label={gt`Headings`}
-                    rows={6}
-                    value={outline || headings}
-                    onChange={(e) => setOutline(e.target.value)}
+              {!embedded && (
+                <>
+                  <Input
+                    aria-label={gt`Study title`}
+                    value={draft.title}
+                    placeholder={gt`Study title`}
+                    onChange={(e) => edit({ title: e.target.value })}
                   />
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      disabled={!outline.trim() && !headings}
-                      onClick={() => {
-                        if (!draft.body || window.confirm(gt`Replace draft with these headings?`))
-                          edit({ body: scaffold(outline.trim() || headings) });
-                      }}
-                    >
-                      <T>Use template</T>
+                  <Textarea
+                    style={{ minHeight: "24rem", maxHeight: "70vh" }}
+                    id="kepler-manuscript"
+                    aria-label={gt`Manuscript text`}
+                    value={draft.body}
+                    onChange={(e) => edit({ body: e.target.value })}
+                    placeholder={gt`Write or paste your manuscript. Cite sources by their number, like [S1].`}
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button onClick={() => setStep("review")}>
+                      <T>Continue to review</T>
                     </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => setOutline(outlineFrom(outline || draft.body))}
-                    >
-                      <T>Take headings from pasted text</T>
-                    </Button>
+                    <ManuscriptImport key={scope} project={project} draft={draft} apply={edit} />
                   </div>
-                  <p className={note}>
-                    <T>
-                      Paste a paper you like above to copy its structure. Check the journal's
-                      current instructions yourself.
-                    </T>
-                  </p>
-                </details>
+                  {isLatex(draft.body) ? (
+                    <LatexEquations key={scope} body={draft.body} />
+                  ) : (
+                    <details className={box}>
+                      <summary className="cursor-pointer font-medium">
+                        <T>Start from a template</T>
+                      </summary>
+                      <select
+                        className={field}
+                        aria-label={gt`Manuscript template`}
+                        value={draft.template}
+                        onChange={(e) => {
+                          edit({ template: e.target.value });
+                          setOutline("");
+                        }}
+                      >
+                        {Object.keys(outlines).map((t) => (
+                          <option key={t}>{t}</option>
+                        ))}
+                      </select>
+                      <Textarea
+                        aria-label={gt`Headings`}
+                        rows={6}
+                        value={outline || headings}
+                        onChange={(e) => setOutline(e.target.value)}
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant="outline"
+                          disabled={!outline.trim() && !headings}
+                          onClick={() => {
+                            if (
+                              !draft.body ||
+                              window.confirm(gt`Replace draft with these headings?`)
+                            )
+                              edit({ body: scaffold(outline.trim() || headings) });
+                          }}
+                        >
+                          <T>Use template</T>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={() => setOutline(outlineFrom(outline || draft.body))}
+                        >
+                          <T>Take headings from pasted text</T>
+                        </Button>
+                      </div>
+                      <p className={note}>
+                        <T>
+                          Paste a paper you like above to copy its structure. Check the journal's
+                          current instructions yourself.
+                        </T>
+                      </p>
+                    </details>
+                  )}
+                </>
               )}
               <details className={box}>
                 <summary className="cursor-pointer font-medium">
@@ -817,37 +891,42 @@ export function ResearchStudio({
                     use the locked space in Review.
                   </T>
                 </p>
+                {draft.artifact && /\.csv$/iu.test(draft.filename) && (
+                  <DataCheck text={draft.artifact} />
+                )}
                 {summary && (
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr>
-                        {[
-                          gt`Column`,
-                          gt`Values`,
-                          gt`Missing`,
-                          gt`Mean`,
-                          gt`Lowest`,
-                          gt`Highest`,
-                        ].map((label) => (
-                          <th key={label} className="py-1 pr-2">
-                            {label}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {summary.columns.map((c) => (
-                        <tr key={c.name} className="border-t">
-                          <td className="py-1 pr-2">{c.name}</td>
-                          <td>{c.n}</td>
-                          <td>{c.missing}</td>
-                          <td>{Number(c.mean.toPrecision(6))}</td>
-                          <td>{c.min}</td>
-                          <td>{c.max}</td>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr>
+                          {[
+                            gt`Column`,
+                            gt`Values`,
+                            gt`Missing`,
+                            gt`Mean`,
+                            gt`Lowest`,
+                            gt`Highest`,
+                          ].map((label) => (
+                            <th key={label} className="py-1 pr-2">
+                              {label}
+                            </th>
+                          ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {summary.columns.map((c) => (
+                          <tr key={c.name} className="border-t">
+                            <td className="py-1 pr-2">{c.name}</td>
+                            <td>{c.n}</td>
+                            <td>{c.missing}</td>
+                            <td>{Number(c.mean.toPrecision(6))}</td>
+                            <td>{c.min}</td>
+                            <td>{c.max}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </details>
               <AbstractCheck body={draft.body} show={show} />
@@ -860,14 +939,16 @@ export function ResearchStudio({
               />
             </div>
             <div className="min-w-0 space-y-4">
-              <div className={box}>
-                <VersionsPanel
-                  reviewed={study?.draft}
-                  project={project}
-                  draft={draft}
-                  replace={(next) => edit(next)}
-                />
-              </div>
+              {!embedded && (
+                <div className={box}>
+                  <VersionsPanel
+                    reviewed={study?.draft}
+                    project={project}
+                    draft={draft}
+                    replace={(next) => edit(next)}
+                  />
+                </div>
+              )}
               <div className={box}>
                 <strong>
                   <T>Sources for this manuscript</T>
@@ -896,9 +977,11 @@ export function ResearchStudio({
                     attach={(source) => edit({ sources: [...draft.sources, source] })}
                   />
                 )}
-                <Button variant="outline" onClick={openSources}>
-                  <T>Find or import sources</T>
-                </Button>
+                {openSources && (
+                  <Button variant="outline" onClick={openSources}>
+                    <T>Find or import sources</T>
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -977,6 +1060,12 @@ export function ResearchStudio({
                     .filter(Boolean)
                     .join(", ")}
                 </p>
+                {sent.artifact && /\.csv$/iu.test(sent.filename) && (
+                  <details>
+                    <summary className="cursor-pointer text-sm font-medium">{gt`CSV data check`}</summary>
+                    <DataCheck text={sent.artifact} />
+                  </details>
+                )}
                 {jobs.map((j) => (
                   <details key={j.key}>
                     <summary className="cursor-pointer text-xs">

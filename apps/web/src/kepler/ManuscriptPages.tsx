@@ -1,11 +1,8 @@
-import {
-  applyChange,
-  type ManuscriptChange,
-  type ManuscriptComment,
-} from "@t3tools/client-runtime/research-room";
+import type { ManuscriptChange, ManuscriptComment } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import ChatMarkdown from "../components/ChatMarkdown";
 import { Button } from "../components/ui/button";
 import { lazyPanel } from "../lib/lazyPanel";
 import { AskAbout, type Passage } from "./AskAbout";
@@ -13,8 +10,11 @@ import { EarlierVersions, type OldPages } from "./EarlierVersions";
 import { manuscriptSession } from "./manuscriptSession";
 import { ManuscriptTools } from "./ManuscriptTools";
 import type { Draft } from "./manuscriptWorkflow";
+import type { StudyFolder } from "./studyFiles";
 import { type Suggestion, Suggestions } from "./Suggestions";
 
+// Resizing across the mobile breakpoint remounts the right panel.
+const readers = new WeakSet<ReturnType<typeof manuscriptSession>>();
 const PageEditor = lazyPanel(() => import("./PageEditor"));
 
 export type Proposed = { id: string } & (
@@ -22,33 +22,47 @@ export type Proposed = { id: string } & (
   | { kind: "comment"; comment: ManuscriptComment }
 );
 
+/** Why a suggestion is not on the pages. */
+export type Lost = "text" | "picture" | "failed";
+
 /** The manuscript as pages, with what an AI suggests marked on them. */
 export function ManuscriptPages({
   project,
   draft,
   waiting,
   author,
+  folders,
   settled,
   lost,
   edit,
   ask,
+  fix,
 }: {
   project: EnvironmentProject;
   draft: Draft;
   /** What the newest reply suggests and is not on the pages yet. */
   waiting: readonly Proposed[];
   author: string;
+  /** Where the pictures are that a suggestion names. */
+  folders: () => readonly StudyFolder[];
   settled: (id: string) => void;
-  /** Its place in the text could not be found. */
-  lost: (id: string) => void;
+  lost: (id: string, why: Lost) => void;
   edit: (patch: Partial<Draft>) => void;
   ask: (question: string, passage?: Passage) => void;
+  /** Asks for a change that settles these margin comments. */
+  fix: (remarks: string) => void;
 }) {
   const gt = useGT();
   const session = manuscriptSession(project);
   const pages = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [suggested, setSuggested] = useState<Suggestion[]>([]);
   const [shown, setShown] = useState<object | null>(null);
+  const [reading, updateReading] = useState(() => readers.has(session));
+  const setReading = (next: boolean) => {
+    if (next) readers.add(session);
+    else readers.delete(session);
+    updateReading(next);
+  };
   const [notice, setNotice] = useState("");
   const [old, setOld] = useState<OldPages | null>(null);
   const [selected, setSelected] = useState<{ passage: Passage; top: number } | null>(null);
@@ -60,23 +74,18 @@ export function ManuscriptPages({
     const next = waiting[0];
     if (!next || shown !== pages.file || !shown || old || placing.current) return;
     placing.current = true;
-    const place =
+    const place: Promise<Lost | "placed"> =
       next.kind === "comment"
-        ? session.comment(next.comment.quote, next.comment.text, author)
-        : session.change(
-            async (file, now) => {
-              const body = applyChange(now.body, next.change);
-              // Word keeps whole seconds, and one time for each change tells them apart.
-              const at = new Date(Date.now() + waiting.length * 1000).toISOString();
-              return body !== null && file.write(body, { author, at: at.slice(0, 19) + "Z" });
-            },
-            { reveal: next.change.after.split("\n")[0]!.replace(/^#+ /u, "").slice(0, 60) },
-          );
+        ? session
+            .comment(next.comment.quote, next.comment.text, author)
+            .then((done) => (done ? "placed" : "text"))
+        : session.suggest(next.change, author, folders());
     void place
-      .catch(() => false)
-      .then((done) => {
+      .catch(() => "failed" as const)
+      .then((outcome) => {
         placing.current = false;
-        (done ? settled : lost)(next.id);
+        if (outcome === "placed") settled(next.id);
+        else lost(next.id, outcome);
         refresh();
       });
   });
@@ -147,7 +156,28 @@ export function ManuscriptPages({
         edit={edit}
         ask={ask}
         tell={setNotice}
-        versions={versions}
+        versions={
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              aria-pressed={reading}
+              disabled={!pages.file}
+              onClick={async () => {
+                if (reading) return setReading(false);
+                if (!(await session.flush().catch(() => false))) {
+                  setNotice(gt`Save the latest changes before opening the reading view.`);
+                  return;
+                }
+                setSelected(null);
+                setReading(true);
+              }}
+            >
+              {reading ? gt`Edit pages` : gt`Read text`}
+            </Button>
+            {versions}
+          </>
+        }
       />
       {notice && (
         <p role="status" className="px-3 text-muted-foreground">
@@ -191,14 +221,38 @@ export function ManuscriptPages({
       )}
       <Suggestions
         items={suggested}
-        show={session.show}
+        show={(suggestion) => {
+          setReading(false);
+          session.show(suggestion);
+        }}
         decide={async (items, keep) => {
           await session.decide(items, keep);
           refresh();
         }}
+        fix={(items) => {
+          void session.remarks(items).then(fix);
+        }}
       />
+      {reading && (
+        <article
+          aria-label={gt`Manuscript reading view`}
+          className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both border-t px-5 py-4"
+        >
+          <div className="mx-auto max-w-prose">
+            <p className="mb-5 text-xs text-muted-foreground">
+              <T>Text only. Return to pages for figures, comments and formatting.</T>
+            </p>
+            {draft.body ? (
+              <ChatMarkdown text={draft.body} cwd={undefined} className="text-base" />
+            ) : (
+              <T>No manuscript text yet.</T>
+            )}
+          </div>
+        </article>
+      )}
       <div
         ref={box}
+        style={reading ? { display: "none" } : undefined}
         className="relative flex min-h-0 flex-1 flex-col border-t"
         onPointerUp={select}
         onKeyUp={(event) => {

@@ -34,7 +34,9 @@ import { cn } from "~/lib/utils";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { readEnvironmentThreadsWithFamily, readThreadTurnItems } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
+import { shownReply } from "@t3tools/client-runtime/research-room";
 import { ReplyActions } from "../../kepler/ReplyActions";
+import { ReplyFollowUps } from "../../kepler/ReplyFollowUps";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -47,7 +49,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.message.streaming ? ctx.threadRef : null,
     row.projectedItem?.item.id,
   );
-  const text = liveText ?? row.message.text;
+  const text = shownReply(liveText ?? row.message.text);
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
   const messageText = emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : text;
@@ -134,6 +136,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             copyStreaming={row.assistantCopyStreaming}
           />
         ) : null}
+        {row.showAssistantMeta ? <FollowUps row={row} /> : null}
       </div>
     </>
   );
@@ -260,14 +263,32 @@ export function AssistantMetaTimelineRow({
         copyStreaming={row.assistantCopyStreaming}
         alwaysVisible
       />
+      <FollowUps row={row} />
     </div>
+  );
+}
+
+function FollowUps({
+  row: { message, assistantCopyStreaming },
+}: {
+  row: Extract<TimelineRow, { kind: "message" | "assistant-meta" }>;
+}) {
+  const { threadRef, onAskFromStudy } = use(TimelineRowCtx);
+  if (!threadRef || message.streaming || assistantCopyStreaming) return null;
+  return (
+    <ReplyFollowUps
+      threadRef={threadRef}
+      messageId={message.id}
+      text={message.text}
+      ask={onAskFromStudy}
+    />
   );
 }
 
 function AssistantMessageMeta({
   className,
   projectedItem,
-  message,
+  message: { text: fullText, ...rest },
   showCopyButton,
   copyStreaming,
   alwaysVisible = false,
@@ -280,6 +301,7 @@ function AssistantMessageMeta({
   alwaysVisible?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
+  const message = { ...rest, text: shownReply(fullText) };
   const m = useMessages();
 
   return (
@@ -307,7 +329,7 @@ function AssistantMessageMeta({
         <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />
       ) : null}
       {!copyStreaming && ctx.threadRef && message.text?.trim() ? (
-        <ReplyActions threadRef={ctx.threadRef} text={message.text} />
+        <ReplyActions threadRef={ctx.threadRef} text={message.text} runId={message.runId} />
       ) : null}
       {!copyStreaming && message.text?.trim() && (
         <ReadAloudButton

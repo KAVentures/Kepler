@@ -1,4 +1,5 @@
 import { type CitationStyle, isCitationStyle } from "./citationStyles.ts";
+import { isLatex } from "./latex.ts";
 
 export interface ManuscriptChange {
   /** Whole lines as they are now. Empty when the text belongs at the end. */
@@ -9,6 +10,17 @@ export interface ManuscriptComment {
   /** The exact words the comment is about. */
   readonly quote: string;
   readonly text: string;
+}
+/** A paper a reply wants to cite that is not among the sources yet. */
+export interface ProposedSource {
+  /** How the changes of the same reply cite it, such as new1. */
+  readonly id: string;
+  readonly title: string;
+  readonly authors: readonly string[];
+  readonly year: string;
+  readonly journal: string;
+  readonly doi: string;
+  readonly url: string;
 }
 /** How a manuscript looks. Sizes are in points and margins in centimetres. */
 export interface ManuscriptLook {
@@ -36,10 +48,13 @@ export const withManuscript = (text: string, draft = ownDraft) =>
   `. If that file is missing, the manuscript is empty. Read it when my message is about the manuscript.
 - Never edit files in the Kepler folder. I decide on every change myself, in the document.
 - When you propose wording, add one fenced code block for each change and open it with \`\`\`diff manuscript. Start each line to remove with "-" and each line to add with "+". A paragraph is one line. Copy the lines you remove whole and exactly from the "body" field. To add text at the end, use only "+" lines. To add text in the middle, repeat the paragraph before it as a "-" line and again as a "+" line, then add the new "+" lines.
+- To add a figure, save it as a PNG or JPEG file outside the Kepler folder. Then put ![short description](full path of the file) on a "+" line of its own, and its caption on the next "+" line. An image I attached can be used by its own path. In a LaTeX manuscript, use \\includegraphics instead. The "body" field leaves out the figures the document already has.
 - When you only want to comment, for example in a review, add one block for each comment and open it with \`\`\`comment manuscript. Start with one line "> " and a few exact words from the text, then write the comment below. It appears in the margin.
 - When I ask you to change how the document looks, add one block that opens with \`\`\`json manuscript look and holds an object with "font", "headingFont", "size" (points), "lineSpacing" (1 is single), "paragraphGap" (points), "margin" (cm), "columns" (1 or 2), "justified", "paper" ("a4" or "letter") and "citations" (apa, vancouver, ama, nature, ieee, harvard, chicago or mla). Leave out what should stay as it is.
 - Explain your changes briefly outside the blocks.
-- The document shows citations in the style I chose, but the "body" field holds them as markers such as [S1]. Keep the markers as they are, use only markers of sources you were given, and never invent a reference. I write no reference list myself: the document makes it from the markers.`;
+- The document shows citations in the style I chose, but the "body" field holds them as markers such as [S1]. Keep the markers as they are. Never write a citation such as (Smith, 2020) or a reference list yourself: the document makes both from the markers.
+- You can cite every source in ${draft.replace(/draft\.json$/u, "sources.json")}. The one with "ref": 3 is [S3]. To cite or add a paper that is not there, add one block that opens with \`\`\`json manuscript sources and holds a list such as [{"id": "new1", "title": "", "authors": ["Family, Given"], "year": "", "journal": "", "doi": "", "url": ""}], and cite it as [new1] in your changes. Kepler looks it up, adds it to my sources and writes the reference. Only use papers you found or were given, and never invent one.
+- When I ask you to check my sentences against their sources, go through every sentence that cites one. Find the sentence in that source that says the same: in its "text" in the sources file, in the saved pages under "data/papers" next to it ("data/papers.json" lists their titles), or by opening the paper. Then add one block that opens with \`\`\`json manuscript matches and holds a list such as [{"sentence": "", "source": "S3", "quote": "", "match": "yes"}], with one entry for each sentence and source. Copy the sentence and the quote word for word. "match" is "yes" when the quote says what the sentence says, "partly" when it says less or something slightly different, "no" when the source says otherwise or nothing about it, and "unread" when you could not open the text. Never fill in a quote from memory. Kepler looks for each quote in my saved sources itself. Outside the block, say only what needs my attention, including claims that cite nothing.`;
 
 export function withoutManuscript(text: string) {
   const at = text.lastIndexOf(START);
@@ -49,8 +64,15 @@ export function withoutManuscript(text: string) {
 const blocks = (kind: string) =>
   new RegExp("^(`{3,})" + kind + " manuscript([^\\n]*)\\n([\\s\\S]*?)\\n?^\\1[^\\S\\n]*$", "gmu");
 const every = [blocks("diff"), blocks("comment"), blocks("json")];
-const contents = (answer: string, kind: string) =>
-  Array.from(answer.replaceAll("\r\n", "\n").matchAll(blocks(kind)), ([, , , text = ""]) => text);
+const found = (answer: string, kind: string) =>
+  Array.from(
+    answer.replaceAll("\r\n", "\n").matchAll(blocks(kind)),
+    ([, , name = "", text = ""]) => ({
+      name: name.trim(),
+      text,
+    }),
+  );
+const contents = (answer: string, kind: string) => found(answer, kind).map(({ text }) => text);
 
 /** The changes a reply proposes. A block that is still being written is not read yet. */
 export const proposedChanges = (answer: string): ManuscriptChange[] =>
@@ -81,6 +103,38 @@ export const proposedComments = (answer: string): ManuscriptComment[] =>
     return quote && text ? [{ quote, text }] : [];
   });
 
+/** A sentence of the manuscript beside the sentence of its source that should say the same. */
+export interface SourceMatch {
+  readonly sentence: string;
+  /** The source as the manuscript cites it, such as S3. */
+  readonly source: string;
+  readonly quote: string;
+  readonly match: "yes" | "partly" | "no" | "unread";
+}
+const matchKinds = ["yes", "partly", "no", "unread"] as const;
+
+/** The sentences a reply checked. Null when it checked none. */
+export function sourceMatches(answer: string): SourceMatch[] | null {
+  const block = found(answer, "json").findLast(({ name }) => name === "matches")?.text;
+  if (block === undefined) return null;
+  try {
+    const parsed: unknown = JSON.parse(block);
+    if (!Array.isArray(parsed)) return null;
+    const rows = parsed.flatMap((entry: Record<string, unknown> | null) => {
+      const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+      const sentence = text(entry?.sentence);
+      const source = text(entry?.source).replaceAll(/[[\]]/gu, "").toUpperCase();
+      const match = matchKinds.find((kind) => kind === entry?.match);
+      return sentence && /^S\d+$/u.test(source) && match
+        ? [{ sentence, source, quote: text(entry?.quote), match }]
+        : [];
+    });
+    return rows.length ? rows : null;
+  } catch {
+    return null;
+  }
+}
+
 const between = (value: unknown, least: number, most: number) =>
   typeof value === "number" && value >= least && value <= most ? value : undefined;
 const fontName = (value: unknown) =>
@@ -90,7 +144,9 @@ const fontName = (value: unknown) =>
 
 /** The look a reply proposes, without anything Word could not use. */
 export function proposedLook(answer: string): Partial<ManuscriptLook> | null {
-  const block = contents(answer, "json").at(-1);
+  const block = found(answer, "json").findLast(
+    ({ name }) => name !== "sources" && name !== "matches",
+  )?.text;
   if (block === undefined) return null;
   let data: Record<string, unknown>;
   try {
@@ -116,6 +172,51 @@ export function proposedLook(answer: string): Partial<ManuscriptLook> | null {
   return known.length ? (Object.fromEntries(known) as Partial<ManuscriptLook>) : null;
 }
 
+const newId = /^new-?\d+$/iu;
+
+/** The papers a reply wants to add to the sources. */
+export function proposedSources(answer: string): ProposedSource[] {
+  const sources = new Map<string, ProposedSource>();
+  for (const { name, text } of found(answer, "json")) {
+    if (name !== "sources") continue;
+    let rows: unknown;
+    try {
+      rows = JSON.parse(text);
+    } catch {
+      continue;
+    }
+    for (const row of Array.isArray(rows) ? rows.slice(0, 50) : [rows]) {
+      if (typeof row !== "object" || row === null) continue;
+      const fields = row as Record<string, unknown>;
+      const line = (value: unknown) =>
+        typeof value === "string" || typeof value === "number"
+          ? String(value).replaceAll(/\s+/gu, " ").trim().slice(0, 1000)
+          : "";
+      const title = line(fields.title);
+      if (!title) continue;
+      const id = line(fields.id).toLowerCase();
+      const authors = Array.isArray(fields.authors) ? fields.authors : [fields.authors];
+      sources.set(newId.test(id) ? id : title, {
+        id: newId.test(id) ? id : "",
+        title,
+        authors: authors.map(line).filter(Boolean).slice(0, 100),
+        year: line(fields.year),
+        journal: line(fields.journal),
+        doi: line(fields.doi).replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/iu, ""),
+        url: /^https?:\/\/\S+$/iu.test(line(fields.url)) ? line(fields.url) : "",
+      });
+    }
+  }
+  return [...sources.values()];
+}
+
+const newMarkers = /\[\s*(?:S\d+|new-?\d+)(?:[\s,;]*(?:S\d+|new-?\d+))*\s*\]/giu;
+/** Puts the permanent numbers of added sources, such as S7, in place of new1 and so on. */
+export const withSourceNumbers = (text: string, numbers: Readonly<Record<string, string>>) =>
+  text.replaceAll(newMarkers, (marker) =>
+    marker.replaceAll(/new-?\d+/giu, (id) => numbers[id.toLowerCase()] ?? id),
+  );
+
 /** A reply as text for the manuscript, without what it proposes elsewhere. */
 export const withoutChanges = (answer: string) =>
   every.reduce((text, block) => text.replace(block, ""), answer.replaceAll("\r\n", "\n")).trim();
@@ -131,12 +232,112 @@ function append(body: string, after: string) {
   return [body.slice(0, at).trimEnd(), after, rest].filter(Boolean).join("\n\n");
 }
 
+const figure = /!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))+)\)/gu;
+/** The figures of a text, which stand on a line of their own. */
+export const figuresIn = (text: string) =>
+  text.split("\n").flatMap((line) => {
+    const [match] = line.trim().matchAll(figure);
+    return match && match[0] === line.trim()
+      ? [
+          {
+            line: match[0],
+            description: match[1]!,
+            path: match[2]!.trim().replace(/^<(.*)>$/u, "$1"),
+          },
+        ]
+      : [];
+  });
+
+const listLine = /^\s*(?:[-*+]|\d+[.)])\s/u;
+/** An AI writes one paragraph on each line. In a manuscript an empty line keeps them apart. */
+function apart(text: string) {
+  let html = 0;
+  let last = "";
+  const lines: string[] = [];
+  for (const line of text
+    .replaceAll('\\"', '"')
+    .split("\n")
+    .flatMap((whole) =>
+      /^\s*(?:\||<)/u.test(whole) ? [whole] : whole.replaceAll(figure, "\n$&\n").trim().split("\n"),
+    )) {
+    const together =
+      html > 0 ||
+      (listLine.test(line) && (listLine.test(last) || /^\s/u.test(line))) ||
+      (line.includes("|") && last.includes("|"));
+    if (line.trim() && last.trim() && !together) lines.push("");
+    lines.push(line);
+    html += (line.match(/<table[\s>]/gu) ?? []).length - (line.match(/<\/table>/gu) ?? []).length;
+    last = line;
+  }
+  return lines.join("\n");
+}
+
+const wordsOf = (line: string) =>
+  line
+    .normalize("NFKC")
+    .toLowerCase()
+    .replaceAll(figure, "")
+    .replaceAll(/<[^>]*>/gu, " ")
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+function likeness(a: readonly string[], b: readonly string[]) {
+  const left = new Map<string, number>();
+  for (const word of a) left.set(word, (left.get(word) ?? 0) + 1);
+  let shared = 0;
+  for (const word of b) {
+    const count = left.get(word) ?? 0;
+    if (count) shared++;
+    left.set(word, count - 1);
+  }
+  return (2 * shared) / (a.length + b.length);
+}
+
+/**
+ * Finds paragraphs an AI did not copy letter by letter. They count only when no other place in the
+ * manuscript reads nearly the same. Lines that stay keep the manuscript's own letters.
+ */
+function applyLoosely(body: string, before: string, after: string): string | null {
+  const wanted = before
+    .replaceAll('\\"', '"')
+    .split("\n")
+    .filter((line) => wordsOf(line).length);
+  const lines = Array.from(body.matchAll(/[^\n]+/gu), ({ index, 0: text }) => ({
+    index,
+    text,
+    words: wordsOf(text),
+  })).filter(({ words }) => words.length);
+  const words = wanted.map(wordsOf);
+  if (!wanted.length) return null;
+  const places = lines.flatMap((_, at) => {
+    if (at + wanted.length > lines.length) return [];
+    const score = Math.min(...words.map((line, i) => likeness(line, lines[at + i]!.words)));
+    return score >= 0.9 ? [{ at, score }] : [];
+  });
+  const best = places.filter(({ score }) => score === 1);
+  const [place, other] = best.length ? best : places;
+  if (!place || other) return null;
+  const found = lines.slice(place.at, place.at + wanted.length);
+  const kept = new Map(wanted.map((line, i) => [line.trim(), found[i]!.text]));
+  const next = after
+    .split("\n")
+    .map((line) => kept.get(line.trim()) ?? line)
+    .join("\n");
+  const last = found.at(-1)!;
+  return body.slice(0, found[0]!.index) + next + body.slice(last.index + last.text.length);
+}
+
 /** The manuscript with one change made, or null when its place cannot be told for certain. */
 export function applyChange(body: string, { before, after }: ManuscriptChange): string | null {
-  if (!before) return append(body, after);
+  const latex = isLatex(body);
+  const next = latex ? after : apart(after);
+  if (!before) return append(body, next);
   const start = body.indexOf(before);
-  if (start < 0 || body.includes(before, start + 1)) return null;
-  return body.slice(0, start) + after + body.slice(start + before.length);
+  const end = start + before.length;
+  const certain = start >= 0 && !body.includes(before, start + 1);
+  // The marks of a bold line are part of it, also when an AI leaves them out.
+  const beside = /[^\n]*$/u.exec(body.slice(0, start))![0] + /^[^\n]*/u.exec(body.slice(end))![0];
+  const loose =
+    latex || (certain && !/^[*_]+$/u.test(beside)) ? null : applyLoosely(body, before, next);
+  return loose ?? (certain ? body.slice(0, start) + next + body.slice(end) : null);
 }
 
 const headingLine = /^(#{1,6})\s+(.+?)\s*#*$/u;

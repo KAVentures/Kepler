@@ -1,6 +1,9 @@
 import {
+  applyChange,
   type CitationStyle,
+  figuresIn,
   isLatex,
+  type ManuscriptChange,
   type ManuscriptLook,
   sourceId,
 } from "@t3tools/client-runtime/research-room";
@@ -11,18 +14,18 @@ import {
   mainPath,
   type OpenManuscript,
   openManuscript,
-  readWordFile,
   savePages,
   styleOf,
   worksOf,
 } from "./manuscriptFile";
+import { readWordFile } from "./largeFiles";
 import type { Draft, StudioSource } from "./manuscriptWorkflow";
 import { draftFile, type Version } from "./studyData";
 import { groupSuggestions, type Suggestion } from "./Suggestions";
-import { studyFile } from "./studyFiles";
+import { studyFile, type StudyFolder } from "./studyFiles";
 import { keepDraft, keepPages, readVersion } from "./versions";
 import { WordPages } from "./wordPages";
-import { fitWordFile } from "./wordPictures";
+import { fitWordFile, picturesOf } from "./wordPictures";
 
 /** While someone writes, a copy of how it was before is kept this often. */
 const copyEvery = 15 * 60_000;
@@ -55,6 +58,7 @@ export class ManuscriptSession {
   private edits = 0;
   private savedEdits = 0;
   private copied = 0;
+  private suggested = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private stopWatching: (() => void) | undefined;
 
@@ -199,7 +203,7 @@ export class ManuscriptSession {
       void this.change(
         async (pages, draft) => {
           if (draft.body !== body) return false;
-          await pages.write(body);
+          await pages.write(body, undefined, (await picturesOf([this.study], body)).pictures);
           pages.cite(styleOf(draft), await worksOf(this.study, draft));
           return true;
         },
@@ -350,6 +354,29 @@ export class ManuscriptSession {
     const found = await this.editor?.readReview().catch(() => null);
     return found ? groupSuggestions(found.revisions, found.comments) : [];
   };
+  /** The words each comment is about, with the comment and its replies, for an AI to act on. */
+  readonly remarks = async (items: readonly Suggestion[]) => {
+    await this.flush();
+    const { wordComments } = await import("./wordFile");
+    const threads = this.open ? await wordComments(this.open.bytes).catch(() => []) : [];
+    const plain = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+    return items
+      .flatMap(({ comment, author }) => {
+        if (!comment) return [];
+        const text = plain(comment.text);
+        const at = threads.findIndex(({ notes }) => plain(notes[0]!.text) === text);
+        // Two comments can say the same about different words.
+        const [thread] = at < 0 ? [] : threads.splice(at, 1);
+        const said = thread?.notes ?? [{ author, text }];
+        return [
+          [
+            ...(thread?.quote ? ["> " + thread.quote] : []),
+            ...said.map((note) => `${note.author}: ${note.text}`),
+          ].join("\n\n"),
+        ];
+      })
+      .join("\n\n");
+  };
   readonly show = ({ ids: [id], comment }: Suggestion) => {
     if (comment) void this.editor?.scrollToComment(comment.id);
     else if (id) void this.editor?.scrollToChange(id);
@@ -361,7 +388,44 @@ export class ManuscriptSession {
         await this.editor?.commands.execute(keep ? "reviewAccept" : "reviewReject", { revisionId });
     }
     this.edited();
-    await this.flush();
+    // The reference list holds only what is still cited.
+    if ((await this.flush()) && items.some(({ ids }) => ids.length)) await this.recite();
+  };
+  private readonly recite = () =>
+    this.change(async (pages, draft) => {
+      const before = pages.shown();
+      pages.cite(styleOf(draft), await worksOf(this.study, draft));
+      return pages.shown() !== before;
+    });
+
+  /** Marks a change of an AI on the pages. Anything but "placed" says why that did not work. */
+  readonly suggest = async (
+    change: ManuscriptChange,
+    author: string,
+    folders: readonly StudyFolder[],
+  ): Promise<"placed" | "text" | "picture" | "failed"> => {
+    // Word keeps whole seconds, and one time for each change tells them apart.
+    this.suggested = Math.max(Date.now(), this.suggested + 1000);
+    const at = new Date(this.suggested).toISOString().slice(0, 19) + "Z";
+    const { pictures, missing } = await picturesOf(folders, change.after);
+    if (missing.length) return "picture";
+    let outcome: "placed" | "text" | "failed" = "failed";
+    const kept = new Set(change.before.split("\n"));
+    const lines = change.after.split("\n").filter((line) => line.trim() && !figuresIn(line).length);
+    const reveal = lines.find((line) => !kept.has(line)) ?? lines[0] ?? "";
+    const saved = await this.change(
+      async (pages, draft) => {
+        const body = applyChange(draft.body, change);
+        outcome = body === null ? "text" : "placed";
+        // Nothing to mark means that the manuscript already reads like this.
+        if (body === null || !(await pages.write(body, { author, at }, pictures))) return false;
+        pages.cite(styleOf(draft), await worksOf(this.study, draft));
+        outcome = "failed";
+        return true;
+      },
+      { reveal: reveal.replace(/^#+ /u, "").split("[")[0]!.slice(0, 60) },
+    ).catch(() => false);
+    return saved ? "placed" : outcome;
   };
   readonly selection = async () => {
     const editor = this.editor;
@@ -417,4 +481,30 @@ export function manuscriptSession(study: EnvironmentProject) {
   const session = new ManuscriptSession(study);
   sessions.set(key, session);
   return session;
+}
+
+/**
+ * Puts unsaved words on disk before any message goes out. A manuscript that is not loaded, such as
+ * a tab restored in the background, has none, so it never holds a message back.
+ */
+export async function saveUnsaved(project: EnvironmentProject) {
+  const pages = manuscriptSession(project);
+  if (pages.getSnapshot().status === "ready" && !(await pages.flush())) return false;
+  return studyFile(project, draftFile).flush();
+}
+
+/** Both the Word pages and the plain text used by reviewers must be current. */
+export async function saveForReview(project: EnvironmentProject) {
+  const file = studyFile(project, draftFile);
+  if (file.getSnapshot().status !== "ready") return false;
+  if (!isLatex(file.getSnapshot().value.body)) {
+    const pages = manuscriptSession(project);
+    if (
+      pages.getSnapshot().status !== "ready" ||
+      pages.getSnapshot().problem ||
+      !(await pages.flush())
+    )
+      return false;
+  }
+  return (await file.flush()) && !file.getSnapshot().problem;
 }

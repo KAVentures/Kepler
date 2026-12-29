@@ -1,6 +1,7 @@
 import {
   type CitationStyle,
   type CitedWork,
+  figuresIn,
   type ManuscriptLook,
   formatCitations,
   type StyledText,
@@ -9,7 +10,7 @@ import { diffArrays } from "diff";
 import type JSZip from "jszip";
 import { base64Bytes } from "../lib/base64";
 import { textChanges } from "./textChanges";
-import { plainMarkdown, wordBlocks, wordNumbering, wordStyles } from "./wordFile";
+import { plainMarkdown, type WordBlock, wordBlocks, wordNumbering, wordStyles } from "./wordFile";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -21,6 +22,10 @@ const referenceStyle = "KeplerReference";
 const markers = /\[S\d+(?:\s*[,;]\s*S\d+)*\](?:\s?\[S\d+(?:\s*[,;]\s*S\d+)*\])*/giu;
 const referencesHeading =
   /^(?:\d+\.?\s*)?(?:references|bibliography|works cited|literature cited|literaturverzeichnis|literatur|referencias|bibliografía|références|bibliographie|referências|referenser|literatura|bibliografia|список литературы|参考文献|참고문헌)$/iu;
+
+/** A picture file for a figure in the text. */
+export type Picture = { bytes: Uint8Array; kind: "png" | "jpeg"; width: number; height: number };
+export type Pictures = ReadonlyMap<string, Picture>;
 
 /** Who proposes a change. Without it the change is made at once. */
 export type Proposer = { author: string; at: string };
@@ -111,7 +116,7 @@ function atomsOf(paragraph: Element) {
             atoms.push({ text: piece.textContent ?? "", node: piece, run: node });
           else if (isW(piece, "tab", "br")) atoms.push({ text: " ", node: piece, run: node });
         }
-      else if (isW(node, "hyperlink", "sdtContent", "smartTag")) visit(node);
+      else if (isW(node, "hyperlink", "sdtContent", "smartTag", "ins")) visit(node);
     }
   };
   visit(paragraph);
@@ -188,6 +193,7 @@ function lettersOf(markdown: string): Letter[] {
 const isHtmlTable = (text: string) => text.startsWith("<table");
 const kindOf = (text: string) => {
   if (!text) return "empty";
+  if (figuresIn(text).length) return "figure";
   if (isHtmlTable(text)) return "table";
   const heading = /^#{1,6} /u.exec(text)?.[0];
   if (heading) return heading;
@@ -205,6 +211,7 @@ const plain = (markdown: string) =>
 /** Two blocks with the same key read the same, however their markdown was written. */
 const keyOf = (text: string): string => {
   const kind = kindOf(text);
+  if (kind === "figure") return text;
   if (isHtmlTable(text)) return "table " + plain(text.replaceAll(/<[^>]*>|\s+/gu, "  ")).trim();
   if (kind === "table")
     return (
@@ -400,12 +407,19 @@ export class WordPages {
 
   /**
    * Changes the file so that it reads as `next`. Only the words that differ are touched, so
-   * formatting, pictures and comments stay. Returns false when nothing differed.
+   * formatting, pictures and comments stay. Figures of `next` are added from `pictures`. Returns
+   * false when nothing differed.
    */
-  async write(next: string, by?: Proposer) {
+  async write(next: string, by?: Proposer, pictures: Pictures = new Map()) {
     const old = (await this.blocks()).filter((block) => block.text);
     const { blocks: wanted, starts } = wordBlocks(next);
-    const fresh = wanted.filter((block) => hasWords(block.text));
+    const figures = new Map<WordBlock, string>();
+    for (const block of wanted) {
+      const [figure] = figuresIn(block.text);
+      const picture = figure && pictures.get(figure.path);
+      if (picture) figures.set(block, await this.picture(picture, figure.description));
+    }
+    const fresh = wanted.filter((block) => figures.has(block) || hasWords(block.text));
     const found = diffArrays(
       old.map((b) => keyOf(b.text)),
       fresh.map((b) => keyOf(b.text)),
@@ -420,6 +434,12 @@ export class WordPages {
     let o = 0;
     let n = 0;
     const place = (xml: string) => {
+      // What was suggested here before comes first, so suggestions keep their order.
+      while (by && after && isW(after.nextElementSibling, "p", "tbl")) {
+        const next: Element = after.nextElementSibling;
+        if (!proposedParagraph(next) && !proposedTable(next)) break;
+        after = next;
+      }
       for (const node of parts(this.doc, xml)) {
         this.adapt(node, lists);
         if (by) this.propose(node, "ins", by);
@@ -455,7 +475,7 @@ export class WordPages {
             this.rewrite(candidate, block.text, by),
         );
         if (match < 0) {
-          place(block.xml);
+          place(figures.get(block) ?? block.xml);
           continue;
         }
         for (const gone of olds.slice(left, match)) this.remove(gone.node, by);
@@ -681,6 +701,43 @@ export class WordPages {
     return id;
   }
 
+  private async addPart(path: string, content: string, id: string, kind: string) {
+    const add = async (file: string, end: string, entry: string) => {
+      const xml = (await this.zip.file(file)?.async("string")) ?? "";
+      this.zip.file(
+        file,
+        xml.replace(end, () => entry + end),
+      );
+    };
+    await add("[Content_Types].xml", "</Types>", content);
+    await add(
+      "word/_rels/document.xml.rels",
+      "</Relationships>",
+      `<Relationship Id="${id}" Type="${R}/${kind}" Target="${path}"/>`,
+    );
+  }
+
+  /** Puts a picture file into the Word file and returns the paragraph that shows it. */
+  private async picture({ bytes, kind, width, height }: Picture, description: string) {
+    let number = 1;
+    while (this.zip.file(`word/media/kepler${number}.${kind}`)) number++;
+    const path = `media/kepler${number}.${kind}`;
+    this.zip.file("word/" + path, bytes);
+    const id = "keplerPicture" + String(number) + kind;
+    await this.addPart(
+      path,
+      `<Override PartName="/word/${path}" ContentType="image/${kind}"/>`,
+      id,
+      "image",
+    );
+    // At most 16 cm wide and 20 cm high, and never larger than its pixels at 96 per inch.
+    const scale = Math.min(9525, 5_760_000 / width, 7_200_000 / height);
+    const size = `cx="${Math.round(width * scale)}" cy="${Math.round(height * scale)}"`;
+    const name = new Option(description).innerHTML.replaceAll('"', "&quot;");
+    const drawings = "http://schemas.openxmlformats.org/drawingml/2006/";
+    return `<w:p><w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline xmlns:wp="${drawings}wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent ${size}/><wp:docPr id="${this.id()}" name="Figure" descr="${name}"/><a:graphic xmlns:a="${drawings}main"><a:graphicData uri="${drawings}picture"><pic:pic xmlns:pic="${drawings}picture"><pic:nvPicPr><pic:cNvPr id="0" name="Figure" descr="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="${R}" r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  }
+
   /** Adds the lists of new blocks beside the ones the file has. */
   private async numbering(starts: string[]) {
     const ids = new Map<string, string>();
@@ -712,22 +769,13 @@ export class WordPages {
       root.append(own);
     }
     this.zip.file(path, new XMLSerializer().serializeToString(doc));
-    if (!existing) {
-      const add = async (file: string, end: string, entry: string) => {
-        const xml = (await this.zip.file(file)?.async("string")) ?? "";
-        this.zip.file(file, xml.replace(end, entry + end));
-      };
-      await add(
-        "[Content_Types].xml",
-        "</Types>",
+    if (!existing)
+      await this.addPart(
+        "numbering.xml",
         `<Override PartName="/${path}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>`,
+        "keplerLists",
+        "numbering",
       );
-      await add(
-        "word/_rels/document.xml.rels",
-        "</Relationships>",
-        `<Relationship Id="keplerLists" Type="${R}/numbering" Target="numbering.xml"/>`,
-      );
-    }
     return ids;
   }
 
@@ -793,6 +841,11 @@ export class WordPages {
     }
     this.referenceLook();
     heading!.after(...references.map(({ text }) => this.reference(text)));
+  }
+
+  /** Everything the pages say, with citations and references as they are shown. */
+  shown() {
+    return this.body.textContent;
   }
 
   private citation(ids: readonly string[]) {

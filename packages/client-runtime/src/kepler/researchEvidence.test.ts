@@ -161,3 +161,32 @@ it.each([
   ])[0];
   expect(row?.issues).toEqual(expected ? [expected] : []);
 });
+
+it("checks time units, summary statistics, endpoint labels and Swedish direction", () => {
+  const check = (text: string, claim: string) =>
+    auditCitations(claim + " [S1].", [{ title: "Trial", text }])[0]!.issues;
+  expect(
+    check("Recall improved by 12% after 30 days.", "Recall improved by 12% after 30 months"),
+  ).toContain("duration");
+  expect(check("At the 30-day visit recall improved.", "Recall improved at 30 days")).not.toContain(
+    "duration",
+  );
+  expect(check("Median survival was 12 months.", "Mean survival was 12 months")).toContain(
+    "statistic",
+  );
+  expect(
+    check("Mean and median survival were similar.", "Mean survival was similar"),
+  ).not.toContain("statistic");
+  const trial = "The primary endpoint was readmission. Mortality was a secondary endpoint.";
+  expect(check(trial, "The primary endpoint was mortality")).toContain("endpoint");
+  expect(check(trial, "The secondary outcome was mortality")).not.toContain("endpoint");
+  expect(
+    check("Sömnen förbättrade minnet med 12 procent.", "Sömnen försämrade minnet med 12 procent"),
+  ).toContain("direction");
+  expect(check("Behandlingen minskade smärtan.", "Behandlingen ökade smärtan")).toEqual([
+    "direction",
+  ]);
+  expect(check("Pain fell at 28 days.", "Pain fell at 4 weeks")).toEqual([]);
+  expect(check("Pain fell at 12 months.", "Pain fell after 1 year")).toEqual([]);
+  expect(check("Pain fell at 30 days.", "Pain fell at 90 days")).toEqual(["duration"]);
+});

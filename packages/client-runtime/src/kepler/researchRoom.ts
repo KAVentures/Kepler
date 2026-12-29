@@ -15,8 +15,12 @@ export * from "./latex.ts";
 export * from "./paperText.ts";
 export * from "./scriptRuns.ts";
 export * from "./askTogether.ts";
+export * from "./nextSteps.ts";
+export { findQuote, uncheckedClaims } from "./sourceQuotes.ts";
+export * from "./suggestModels.ts";
 export {
   applyChange,
+  figuresIn,
   type ManuscriptChange,
   type ManuscriptComment,
   type ManuscriptLook,
@@ -24,8 +28,13 @@ export {
   proposedChanges,
   proposedComments,
   proposedLook,
+  type ProposedSource,
+  proposedSources,
   sectionsOf,
+  type SourceMatch,
+  sourceMatches,
   withoutChanges,
+  withSourceNumbers,
 } from "./manuscriptChanges.ts";
 export * from "./researchMessage.ts";
 export {

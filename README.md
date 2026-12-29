@@ -49,9 +49,11 @@ Open the private link it prints and keep the terminal running. Next time, run on
 
 ### First steps
 
-1. Open **Settings → Providers** and connect at least one AI. Claude and Codex may need their own apps installed first.
-2. In **Sources**, find a paper or paste a passage, and tick it.
-3. In **Ask AI**, type a question, choose who should answer, and check the message before you send it.
+1. On the first screen, try **Try an example study without an account**. Pick a reply, then open **Citation review** to see how a plausible answer can reverse the results.
+2. **Start project** creates a folder under the location shown. To use an existing folder, choose **Use a folder I have**. Choose a folder that contains only material you can share with your assistants.
+3. In a new chat, choose **Review my work** to open the manuscript. Choose **Open a file or an earlier version** to import a paper. A Word file keeps its layout. A PDF imports as text. You can edit before connecting an AI.
+4. To ask a question, connect one account in **Settings → Providers**. Choose **Codex** for ChatGPT or **Claude Code** for a paid Claude plan. Follow the setup prompts for that provider.
+5. Choose **Literature review** to find papers or add a passage. Tick the sources you want to send and finish the question in chat. For more than one assistant, choose **Research together**. Check recipients and content before sending.
 
 The [guide](docs/user/kepler.md) covers every screen.
 

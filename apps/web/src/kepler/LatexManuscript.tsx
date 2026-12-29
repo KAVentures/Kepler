@@ -1,25 +1,35 @@
-import { applyChange, type ManuscriptChange } from "@t3tools/client-runtime/research-room";
+import {
+  applyChange,
+  figuresIn,
+  type ManuscriptChange,
+} from "@t3tools/client-runtime/research-room";
 import { T, useGT } from "gt-react";
 import { useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
 import { AskAbout, type Passage } from "./AskAbout";
 import { LatexDownload } from "./LatexDownload";
+import type { Lost } from "./ManuscriptPages";
 import type { Draft } from "./manuscriptWorkflow";
 import { textChanges } from "./textChanges";
 
-/** One change to a LaTeX file, or one whose place on the pages could not be found. */
+/** One change to a LaTeX file, or one that could not be put on the pages. */
 export function Proposal({
   change,
   body,
+  why = "text",
   keep,
+  retry,
   discard,
 }: {
   change: ManuscriptChange;
   body: string;
+  why?: Lost | undefined;
   keep?: (body: string) => void;
+  retry?: () => void;
   discard: () => void;
 }) {
+  const gt = useGT();
   const next = keep ? applyChange(body, change) : null;
   const pieces = textChanges(change.before, change.after) ?? [change];
   return (
@@ -38,16 +48,22 @@ export function Proposal({
       </p>
       {next === null && (
         <p className="text-muted-foreground">
-          <T>
-            Kepler cannot find this exact text in your manuscript any more. Ask again to get a
-            change for the text as it is now.
-          </T>
+          {why === "picture"
+            ? gt`Kepler could not open this picture: ${{ path: figuresIn(change.after)[0]?.path ?? "" }}. Ask the AI to save it as a PNG or JPEG file in your project folder, then try again.`
+            : why === "failed"
+              ? gt`This could not be saved in your manuscript. Nothing was changed.`
+              : gt`Kepler cannot tell where in your manuscript this belongs. Ask again to get a change for the text as it is now.`}
         </p>
       )}
       <div className="flex gap-2">
         {next !== null && (
           <Button size="sm" onClick={() => keep?.(next)}>
             <T>Keep</T>
+          </Button>
+        )}
+        {next === null && why !== "text" && retry && (
+          <Button size="sm" onClick={retry}>
+            <T>Try again</T>
           </Button>
         )}
         <Button size="sm" variant="outline" onClick={discard}>
