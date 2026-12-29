@@ -46,7 +46,7 @@ export function saveOpenManuscript(
     return null;
   const target = draftProject(ref) ?? project;
   return import("./manuscriptSession")
-    .then(({ saveForReview }) => saveForReview(target))
+    .then(({ saveUnsaved }) => saveUnsaved(target))
     .catch(() => false);
 }
 

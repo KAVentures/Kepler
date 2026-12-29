@@ -6,6 +6,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import ChatMarkdown from "../components/ChatMarkdown";
 import { Button } from "../components/ui/button";
 import { lazyPanel } from "../lib/lazyPanel";
 import { AskAbout, type Passage } from "./AskAbout";
@@ -232,15 +233,17 @@ export function ManuscriptPages({
       {reading && (
         <article
           aria-label={gt`Manuscript reading view`}
-          className="min-h-0 flex-1 overflow-y-auto border-t px-5 py-4"
+          className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both border-t px-5 py-4"
         >
           <div className="mx-auto max-w-prose">
             <p className="mb-5 text-xs text-muted-foreground">
               <T>Text only. Return to pages for figures, comments and formatting.</T>
             </p>
-            <div className="text-base leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {draft.body || gt`No manuscript text yet.`}
-            </div>
+            {draft.body ? (
+              <ChatMarkdown text={draft.body} cwd={undefined} className="text-base" />
+            ) : (
+              <T>No manuscript text yet.</T>
+            )}
           </div>
         </article>
       )}

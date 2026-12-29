@@ -14,6 +14,7 @@ import {
   ENVIRONMENT_ID,
   PROJECT_ID,
   answerRpc,
+  dispatchedCommands,
   installFakeEnvironment,
 } from "../fakeEnvironment";
 import { samplePdf } from "./samplePdf";
@@ -22,6 +23,7 @@ import { openApp } from "../openApp";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useRightPanelStore } from "../../src/rightPanelStore";
 import { useChatMaterial } from "../../src/kepler/chatMaterial";
+import { setManuscriptProject } from "../../src/kepler/manuscriptTarget";
 import { manuscriptSession } from "../../src/kepler/manuscriptSession";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { installStudyFolder } from "./studyFolder";
@@ -1247,6 +1249,45 @@ export function registerResearchWorkspaceTests() {
     await userEvent.keyboard("{Escape}");
     useChatMaterial.setState(useChatMaterial.getInitialState());
     await closeManuscript();
+  });
+  it("sends while a restored manuscript tab is in the background, but not over unsaved changes", async () => {
+    const study = { id: ProjectId.make("project-paper"), title: "paper" };
+    const thread = threadWithHistory("background", 1);
+    using _environment = installFakeEnvironment([thread], {
+      acceptCommands: true,
+      extraProjects: [study],
+    });
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({ ...emptyDraft, body: "Naps may help." }),
+    });
+    const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+    setManuscriptProject(ref, study.id);
+    const panel = useRightPanelStore.getState();
+    panel.open(ref, "manuscript");
+    panel.close(ref);
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/background");
+    const composer = page.getByTestId("composer-editor");
+    const sent = (text: string) =>
+      dispatchedCommands().some((command) => JSON.stringify(command).includes(text));
+    await composer.click();
+    await userEvent.keyboard("What is a p value?{Enter}");
+    await expect.poll(() => sent("p value")).toBe(true);
+
+    panel.open(ref, "manuscript");
+    const pages = page.getByRole("group", { name: "Manuscript pages" });
+    await expect.element(pages.getByText("Naps may help.")).toBeVisible();
+    pages.getByLabelText("Document input").element().focus();
+    await userEvent.keyboard("First ");
+    await expect.poll(() => folder.files.has("Kepler/Main.docx")).toBe(true);
+    folder.files.set("Kepler/Main.docx", "changed elsewhere");
+    await userEvent.keyboard("again ");
+    await composer.click();
+    await userEvent.keyboard("Read it now{Enter}");
+    await expect.element(page.getByText(/^Message not sent. Save your manuscript/)).toBeVisible();
+    await expect.element(composer).toHaveTextContent("Read it now");
+    expect(sent("Read it now")).toBe(false);
+    useRightPanelStore.setState({ byThreadKey: {} });
   });
   it("starts in a chat, with the manuscript, sources and several AIs one click away", async () => {
     using _environment = installFakeEnvironment([], {

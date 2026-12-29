@@ -26,7 +26,7 @@ Choose **Chat** under the message box to change who answers:
 
 Next to each AI you tick, choose how hard it should think, where it offers levels. Higher levels take longer and use more of your account.
 
-The others work in separate subagents, which you can open to read what each one said. Your choice stays on in that chat until you choose **Chat** again, and every message uses each account you ticked. Agreement between AIs is not proof.
+The others work in separate subagents, which you can open to read what each one said. Under your message, **Reviewer activity** shows which of them finished, failed or never started. Your choice stays on in that chat until you choose **Chat** again, and every message uses each account you ticked. Agreement between AIs is not proof.
 
 ## Write beside the chat
 
@@ -38,6 +38,8 @@ Open **Manuscript** with the **+** in the side panel or from the command palette
 - **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. Until you keep a change, it does not count as part of your text.
 - **Cite.** Click in the text and choose a source under **Cite a source**. Kepler writes the citation and the reference list, and rewrites both when you choose another citation style. Check them against your journal's own rules before you submit.
 - **Change the look.** **Layout** has ready-made looks. **Match a paper you like** takes a PDF, a link, or a description in your own words. Kepler can measure the look only from a PDF. For a link or a description, the AI suggests the changes.
+- **Read without the page layout.** **Read text** shows the words at a comfortable size, without figures or comments. **Edit pages** takes you back.
+- **Review and export.** This button opens the review studio in the same panel. Choose reviewers, check what each one receives, then send. **Evidence and data** checks a CSV file for blank cells, repeated rows and repeated IDs on your computer. It changes nothing.
 - **Export** a Word file, or print to PDF.
 
 LaTeX manuscripts open as text, not as pages.
@@ -45,14 +47,14 @@ LaTeX manuscripts open as text, not as pages.
 Under a reply:
 
 - **Add to manuscript** asks what to do with the text, such as shortening it or putting it in the discussion, and which manuscript it belongs to.
-- **Verify sources** compares each citation with the closest sentence in your saved source. It points out what to check and cannot prove a claim.
+- **Verify sources** compares each citation with the closest sentence in the text you sent with the question, or in your saved source if you sent none. It points out what to check and cannot prove a claim.
 - **Ask another AI** prepares a review of the answer by the AIs you choose.
 
-While **Manuscript** is open in a chat, the AI is told where to find the text.
+While **Manuscript** is open in a chat, the AI is told where to find the text. If your last edits cannot be saved, the message waits until you have settled that.
 
 ## Send sources with a question
 
-Open **Sources** in the side panel to search for papers, index a local PDF or save a passage. Tick the ones to send with your next message. The message lists what went with it, and the ticks clear once it is sent.
+Open **Sources** in the side panel to search for papers, index a local PDF or save a passage. Tick the ones to send with your next message. The message lists what went with it, and the ticks clear once it is sent. **Screen papers for a systematic review** opens in the same place.
 
 ## Start a project
 
@@ -60,7 +62,7 @@ Choose **Add project**, then **New project** and a name. That makes a plain, emp
 
 ## Research tools
 
-The flask button at the bottom of the sidebar opens the tools that do not have a place beside the chat yet: the group chat with citation checks, the review studio and screening for systematic reviews. They are moving into the chat one by one. They use the same study, sources and manuscript, and open on the study of your last chat.
+The flask button at the bottom of the sidebar opens the older full-page versions of these tools, and the group chat with citation checks. They use the same study, sources and manuscript, and open on the study of your last chat.
 
 Git, terminal, issue and pull request controls are hidden. Turn them on under **Settings → General → Developer tools**. Hiding them does not restrict what an agent may do.
 

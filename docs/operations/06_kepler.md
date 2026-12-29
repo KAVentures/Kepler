@@ -29,7 +29,7 @@ Build on the target operating system after the web build above. Use the pinned N
 node kepler/package.mjs dist/kepler
 ```
 
-The build produces a Debian package with dpkg-deb, a macOS package with pkgbuild or a Windows installer with NSIS on PATH. Changes to launcher or installer code trigger native build checks on GitHub. Run **Build Kepler installers** manually to retain test artifacts for seven days. These are unsigned previews. Validate on each native OS, review third-party licenses and sign packages before general distribution.
+The build produces a Debian package with dpkg-deb, a macOS package with pkgbuild or a Windows installer with NSIS on PATH. GitHub does not build these packages. The desktop workflow runs the launcher's tests. These are unsigned previews. Validate on each native OS, review third-party licenses and sign packages before general distribution.
 
 Test an extracted Debian installation on a machine with port 4467 free.
 

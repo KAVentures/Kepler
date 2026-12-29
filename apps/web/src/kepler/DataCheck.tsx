@@ -1,11 +1,11 @@
 import { T, useGT } from "gt-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { dataProfile } from "./dataProfile";
 
 /** Local diagnostics only. A selection here never alters exported or sent data. */
 export function DataCheck({ text }: { text: string }) {
   const gt = useGT();
-  const profile = useMemo(() => dataProfile(text), [text]);
+  const profile = dataProfile(text);
   const [selected, setSelected] = useState("");
   if (profile.error) {
     return (

@@ -183,4 +183,10 @@ it("checks time units, summary statistics, endpoint labels and Swedish direction
   expect(
     check("Sömnen förbättrade minnet med 12 procent.", "Sömnen försämrade minnet med 12 procent"),
   ).toContain("direction");
+  expect(check("Behandlingen minskade smärtan.", "Behandlingen ökade smärtan")).toEqual([
+    "direction",
+  ]);
+  expect(check("Pain fell at 28 days.", "Pain fell at 4 weeks")).toEqual([]);
+  expect(check("Pain fell at 12 months.", "Pain fell after 1 year")).toEqual([]);
+  expect(check("Pain fell at 30 days.", "Pain fell at 90 days")).toEqual(["duration"]);
 });

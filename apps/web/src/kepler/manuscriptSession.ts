@@ -419,6 +419,16 @@ export function manuscriptSession(study: EnvironmentProject) {
   return session;
 }
 
+/**
+ * Puts unsaved words on disk before any message goes out. A manuscript that is not loaded, such as
+ * a tab restored in the background, has none, so it never holds a message back.
+ */
+export async function saveUnsaved(project: EnvironmentProject) {
+  const pages = manuscriptSession(project);
+  if (pages.getSnapshot().status === "ready" && !(await pages.flush())) return false;
+  return studyFile(project, draftFile).flush();
+}
+
 /** Both the Word pages and the plain text used by reviewers must be current. */
 export async function saveForReview(project: EnvironmentProject) {
   const file = studyFile(project, draftFile);

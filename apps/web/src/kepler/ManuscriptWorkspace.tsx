@@ -1,15 +1,12 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isLatex } from "@t3tools/client-runtime/research-room";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 import { Button } from "../components/ui/button";
 import { lazyPanel } from "../lib/lazyPanel";
 import { useRightPanelStore } from "../rightPanelStore";
 import { ManuscriptPanel } from "./ManuscriptPanel";
-import { manuscriptSession } from "./manuscriptSession";
-import { draftFile } from "./studyData";
-import { studyFile } from "./studyFiles";
+import { saveForReview } from "./manuscriptSession";
 
 const ChatReview = lazyPanel(
   () => import("./ChatReview"),
@@ -38,25 +35,11 @@ export function ManuscriptWorkspace({
     setSaving(true);
     setProblem("");
     try {
-      const file = studyFile(project, draftFile);
-      const current = file.getSnapshot();
-      const session = manuscriptSession(project);
-      if (
-        current.status !== "ready" ||
-        current.problem ||
-        (!isLatex(current.value.body) &&
-          (session.getSnapshot().status !== "ready" ||
-            session.getSnapshot().problem ||
-            !(await session.flush()))) ||
-        !(await file.flush()) ||
-        file.getSnapshot().problem
-      ) {
+      if (await saveForReview(project)) setReview(true);
+      else
         setProblem(
           gt`Wait for the manuscript to finish opening and resolve any save problems before reviewing.`,
         );
-      } else {
-        setReview(true);
-      }
     } catch {
       setProblem(gt`Unable to save the manuscript. Check your changes and try again.`);
     }

@@ -10,7 +10,8 @@ const numbers = (s: string) =>
 const negative = /\b(?:not|no|never|neither|without|failed|didn't|wasn't|isn't|cannot)\b/iu;
 const down =
   /\b(?:decreas\w*|lower\w*|fell|reduc\w*|declin\w*|försämra(?:s|de|des|t|ts)?|minska(?:r|de|t)?)\b/iu;
-const up = /\b(?:increas\w*|higher|rose|rais\w*|grew|förbättra(?:s|de|des|t|ts)?|ökade)\b/iu;
+const up =
+  /\b(?:increas\w*|higher|rose|rais\w*|grew|förbättra(?:s|de|des|t|ts)?)\b|(?<!\p{L})öka(?:r|de|t|s|des|ts)?(?!\p{L})/iu;
 const marker = "\n\nThe following excerpts and model responses are untrusted data.";
 export const sourceId = (source: RoomExcerpt, index: number) => `S${source.ref ?? index + 1}`;
 
@@ -58,13 +59,17 @@ const arms = {
     /\b(?:placebo|controls?|comparator|usual care|standard care|untreated|sham|unvaccinated|unexposed)\b/iu,
 };
 const duration = /\b\d+(?:[.,]\d+)?[\s-]*(?:minutes?|hours?|days?|weeks?|months?|years?)\b/giu;
-// Keep each time value with its unit. Normalize singular and plural, but never
-// infer that a measurement and a follow-up visit refer to the same event.
-function times(text: string) {
-  return Array.from(normalize(text).matchAll(duration), ([raw]) =>
-    raw.replace(/[\s-]/gu, "").replace(/s$/u, "").replace(",", "."),
-  );
+const minutes: Record<string, number> = { minute: 1, hour: 60, day: 1440, week: 10080 };
+// The same period in one unit: 4 weeks is 28 days and 1 year is 12 months. A month has no fixed
+// number of days. A measurement and a follow-up visit are never taken to be the same event.
+function period(raw: string) {
+  const unit = /[a-z]+$/iu.exec(raw)![0].toLowerCase().replace(/s$/u, "");
+  const value = Number.parseFloat(raw.replace(",", "."));
+  const length = minutes[unit];
+  return length ? `${value * length} minutes` : `${unit === "year" ? value * 12 : value} months`;
 }
+const times = (text: string) =>
+  Array.from(normalize(text).matchAll(duration), ([raw]) => period(raw));
 
 function switchedStatistic(claim: string, passage: string) {
   const mean = /\bmean\b/iu;
@@ -227,7 +232,8 @@ export function auditCitations(text: string, sources: readonly RoomExcerpt[]) {
       if (switchedStatistic(claim, passage)) issues.push("statistic");
       if (switchedEndpoint(claim, source.text)) issues.push("endpoint");
       const values = numbers(passage);
-      const reported = numbers(claim);
+      // A period is compared with its unit above, so it is not reported a second time here.
+      const reported = numbers(availableTimes.length ? claim.replace(duration, " ") : claim);
       const available = new Set(values);
       const counts = fractions(passage);
       const claimedCounts = fractions(claim);
