@@ -11,8 +11,11 @@ import { create } from "zustand";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { draftPath, draftProject } from "./manuscriptTarget";
 import type { StudioSource as Source } from "./manuscriptWorkflow";
+import type { Place } from "./savedPlaces";
 import { draftFile } from "./studyData";
 import { studyFile } from "./studyFiles";
+
+export type OpenPassage = { place: Place; quote: string };
 
 /** What goes with the next message of each chat. A draft keeps its thread id once sent. */
 export const useChatMaterial = create<{
@@ -24,7 +27,9 @@ export const useChatMaterial = create<{
   readonly choosing: string | null;
   /** A question for each chat that waits until its manuscript is open. */
   readonly asking: Record<string, string | undefined>;
-}>(() => ({ models: {}, modes: {}, sources: {}, choosing: null, asking: {} }));
+  /** The passage of a source that is open beside the manuscript of each chat. */
+  readonly passages: Record<string, OpenPassage | undefined>;
+}>(() => ({ models: {}, modes: {}, sources: {}, choosing: null, asking: {}, passages: {} }));
 
 export const setAskedModels = (threadId: string, models: readonly AskedModel[]) =>
   useChatMaterial.setState((state) => ({ models: { ...state.models, [threadId]: models } }));
@@ -61,6 +66,14 @@ export function withChatMaterial(ref: ScopedThreadRef, text: string) {
       ? draftPath(ref)
       : null,
   });
+}
+
+/** Opens a source at a quote, beside the manuscript. */
+export function openPassage(ref: ScopedThreadRef, passage: OpenPassage | undefined) {
+  if (passage) useRightPanelStore.getState().open(ref, "manuscript");
+  useChatMaterial.setState(({ passages }) => ({
+    passages: { ...passages, [ref.threadId]: passage },
+  }));
 }
 
 /** Opens the manuscript and asks the AI of the chat about it. */

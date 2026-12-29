@@ -1,21 +1,19 @@
 import {
   citationMarkers,
   type CitedWork,
-  findQuote,
   sourceId,
   type SourceMatch,
   uncheckedClaims,
 } from "@t3tools/client-runtime/research-room";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { workOf } from "./manuscriptFile";
-import { openPaper } from "./paperFiles";
 import { checkReferences, type ReferenceCheck } from "./publishedRecords";
 import type { Citation } from "./researchPlatforms";
-import { draftFile, papersFile, shelfFile } from "./studyData";
+import { numbered, type Place, placed, savedPlaces } from "./savedPlaces";
+import { draftFile, shelfFile } from "./studyData";
 import { studyFile } from "./studyFiles";
 
-type Study = Parameters<typeof openPaper>[0];
-/** Where a quote stands in what is saved. */
-export type Place = { text: string; source?: string; paper?: string; page?: number };
+type Study = EnvironmentProject;
 export type CheckedRow = { row: SourceMatch; place: Place | undefined; settled: boolean };
 export type CheckedSource = {
   /** Such as S3, or the whole entry of a reference typed as plain text. */
@@ -26,8 +24,6 @@ export type CheckedSource = {
   rows: CheckedRow[];
 };
 export type CheckedCitations = { sources: CheckedSource[]; left: string[] };
-
-const numbered = (id: string) => /^S\d+$/u.test(id);
 
 /** Nothing about this source or what it is cited for needs a decision. */
 const settled = ({ reference, rows }: CheckedSource) =>
@@ -43,19 +39,9 @@ export async function checkCitations(
   rows: readonly SourceMatch[],
   show: (checked: CheckedCitations) => void,
 ): Promise<boolean> {
-  const [shelf, papers, draft] = await Promise.all([
-    studyFile(study, shelfFile).opened(),
-    studyFile(study, papersFile).opened(),
-    studyFile(study, draftFile).opened(),
-  ]);
-  if (!shelf || !papers || !draft) return false;
-  const works = new Map<string, CitedWork>();
-  const saved: Place[] = [];
-  for (const items of [shelf.items, draft.sources])
-    for (const [i, item] of items.entries()) {
-      works.set(sourceId(item, i), workOf(item));
-      saved.push({ text: item.text, source: sourceId(item, i) });
-    }
+  const places = await savedPlaces(study);
+  if (!places) return false;
+  const { draft, works } = places;
   const cited = new Set([
     ...Array.from(citationMarkers(draft.body), ({ id }) => id),
     ...rows.map(({ source }) => source),
@@ -65,11 +51,6 @@ export async function checkCitations(
     const reference = numbered(id) ? works.get(id) : id;
     if (reference) references.set(id, reference);
   }
-  const pages: Place[] = [];
-  for (const item of papers.items) {
-    const paper = await openPaper(study, item);
-    paper?.pages.forEach((text, i) => pages.push({ text, paper: item.title, page: i + 1 }));
-  }
   let sources = [...cited].map((id): CheckedSource => ({
     id,
     title: numbered(id) ? (works.get(id)?.title ?? null) : id,
@@ -77,14 +58,8 @@ export async function checkCitations(
     rows: rows
       .filter(({ source }) => source === id)
       .map((row): CheckedRow => {
-        const place = findQuote(row.quote, [
-          ...saved.filter(({ source }) => source === id),
-          ...pages,
-          ...saved,
-        ]);
-        const placed =
-          place !== undefined && (!numbered(id) || !place.source || place.source === id);
-        return { row, place, settled: row.match === "yes" && placed };
+        const place = places.find(row.quote, id);
+        return { row, place, settled: row.match === "yes" && placed(place, id) };
       }),
   }));
   const left = uncheckedClaims(draft.body, rows);

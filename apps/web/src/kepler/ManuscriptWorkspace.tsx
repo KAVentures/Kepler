@@ -5,8 +5,10 @@ import { useState } from "react";
 import { Button } from "../components/ui/button";
 import { lazyPanel } from "../lib/lazyPanel";
 import { useRightPanelStore } from "../rightPanelStore";
+import { openPassage, useChatMaterial } from "./chatMaterial";
 import { ManuscriptPanel } from "./ManuscriptPanel";
 import { saveForReview } from "./manuscriptSession";
+import { PaperReader } from "./PaperReader";
 
 const ChatReview = lazyPanel(
   () => import("./ChatReview"),
@@ -29,6 +31,7 @@ export function ManuscriptWorkspace({
 }) {
   const gt = useGT();
   const [review, setReview] = useState<boolean | null>(null);
+  const passage = useChatMaterial((state) => state.passages[threadRef.threadId]);
   const [problem, setProblem] = useState("");
   const [saving, setSaving] = useState(false);
   async function begin() {
@@ -66,8 +69,17 @@ export function ManuscriptWorkspace({
           {problem}
         </p>
       )}
-      <div className={review ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-        <ManuscriptPanel project={project} threadRef={threadRef} ask={ask} />
+      <div className={review ? "hidden" : "@container/study flex min-h-0 flex-1 flex-col"}>
+        <div className="flex min-h-0 flex-1 flex-col @4xl/study:flex-row">
+          {passage && (
+            <PaperReader
+              study={project}
+              passage={passage}
+              close={() => openPassage(threadRef, undefined)}
+            />
+          )}
+          <ManuscriptPanel project={project} threadRef={threadRef} ask={ask} />
+        </div>
       </div>
       {review !== null && (
         <ChatReview

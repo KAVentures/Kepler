@@ -54,6 +54,7 @@ export const withManuscript = (text: string, draft = ownDraft) =>
 - Explain your changes briefly outside the blocks.
 - The document shows citations in the style I chose, but the "body" field holds them as markers such as [S1]. Keep the markers as they are. Never write a citation such as (Smith, 2020) or a reference list yourself: the document makes both from the markers.
 - You can cite every source in ${draft.replace(/draft\.json$/u, "sources.json")}. The one with "ref": 3 is [S3]. To cite or add a paper that is not there, add one block that opens with \`\`\`json manuscript sources and holds a list such as [{"id": "new1", "title": "", "authors": ["Family, Given"], "year": "", "journal": "", "doi": "", "url": ""}], and cite it as [new1] in your changes. Kepler looks it up, adds it to my sources and writes the reference. Only use papers you found or were given, and never invent one.
+- When a change adds or rewrites a sentence that cites a source, add one block that opens with \`\`\`json manuscript quotes and holds a list such as [{"sentence": "", "source": "S3", "quote": ""}], with one entry for each such sentence and source. "sentence" is the sentence as you propose it. "quote" is the passage of the source it rests on, copied word for word from its "text" in the sources file, from the saved pages under "data/papers" next to it ("data/papers.json" lists their titles), or from the paper itself. Kepler opens the paper there for me. Leave "quote" empty when you could not open the text, and never fill it in from memory.
 - When I ask you to check my citations, go through every sentence that cites something, with a marker such as [S3] or as plain text such as (Smith, 2020). Decide whether that source really is about this and says what my sentence says, for the same people, measure, size and direction. Look for the sentence in it that says the same: in its "text" in the sources file, in the saved pages under "data/papers" next to it ("data/papers.json" lists their titles), or by opening the paper. Then add one block that opens with \`\`\`json manuscript matches and holds a list such as [{"sentence": "", "source": "S3", "quote": "", "match": "yes", "why": ""}], with one entry for each sentence and source. Copy the sentence and the quote word for word. For a citation in plain text, "source" is its whole entry in my reference list, word for word. "match" is "yes" when the quote supports the sentence, "partly" when it says less or something slightly different, "no" when the source says otherwise or is about something else, and "unread" when you could not open the text. Unless it is "yes", say why in one short sentence. Never fill in a quote from memory. Kepler itself looks up whether each source exists and whether each quote is in my saved sources. Outside the block, say only what needs my attention, including claims that cite nothing.`;
 
 export function withoutManuscript(text: string) {
@@ -103,39 +104,52 @@ export const proposedComments = (answer: string): ManuscriptComment[] =>
     return quote && text ? [{ quote, text }] : [];
   });
 
-/** A sentence of the manuscript beside the sentence of its source that should say the same. */
-export interface SourceMatch {
+/** A sentence of the manuscript beside the passage of its source it rests on. */
+export interface SourceQuote {
   readonly sentence: string;
   /** The source as the manuscript cites it, such as S3, or its whole entry when that is plain text. */
   readonly source: string;
   readonly quote: string;
+}
+export interface SourceMatch extends SourceQuote {
   readonly why: string;
   readonly match: "yes" | "partly" | "no" | "unread";
 }
 const matchKinds = ["yes", "partly", "no", "unread"] as const;
 
-/** The sentences a reply checked. Null when it checked none. */
-export function sourceMatches(answer: string): SourceMatch[] | null {
-  const block = found(answer, "json").findLast(({ name }) => name === "matches")?.text;
-  if (block === undefined) return null;
+/** Sentences with their sources, as a block of this name lists them. */
+function quoted(answer: string, name: string) {
+  const block = found(answer, "json").findLast((one) => one.name === name)?.text;
+  if (block === undefined) return [];
   try {
     const parsed: unknown = JSON.parse(block);
-    if (!Array.isArray(parsed)) return null;
-    const rows = parsed.flatMap((entry: Record<string, unknown> | null) => {
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry: Record<string, unknown> | null) => {
       const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
       const sentence = text(entry?.sentence);
       const cited = text(entry?.source);
       const source = /^\[?(S\d+)\]?$/iu.exec(cited)?.[1]!.toUpperCase() ?? cited;
       const match = matchKinds.find((kind) => kind === entry?.match);
-      return sentence && source && match
+      return sentence && source
         ? [{ sentence, source, quote: text(entry?.quote), match, why: text(entry?.why) }]
         : [];
     });
-    return rows.length ? rows : null;
   } catch {
-    return null;
+    return [];
   }
 }
+
+/** The sentences a reply checked. Null when it checked none. */
+export function sourceMatches(answer: string): SourceMatch[] | null {
+  const rows = quoted(answer, "matches").flatMap(({ match, ...row }) =>
+    match ? [{ ...row, match }] : [],
+  );
+  return rows.length ? rows : null;
+}
+
+/** What the sentences a reply proposes rest on. */
+export const proposedQuotes = (answer: string): SourceQuote[] =>
+  quoted(answer, "quotes").map(({ sentence, source, quote }) => ({ sentence, source, quote }));
 
 const between = (value: unknown, least: number, most: number) =>
   typeof value === "number" && value >= least && value <= most ? value : undefined;
@@ -147,7 +161,7 @@ const fontName = (value: unknown) =>
 /** The look a reply proposes, without anything Word could not use. */
 export function proposedLook(answer: string): Partial<ManuscriptLook> | null {
   const block = found(answer, "json").findLast(
-    ({ name }) => name !== "sources" && name !== "matches",
+    ({ name }) => !["sources", "matches", "quotes"].includes(name),
   )?.text;
   if (block === undefined) return null;
   let data: Record<string, unknown>;

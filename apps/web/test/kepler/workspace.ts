@@ -834,6 +834,7 @@ export function registerResearchWorkspaceTests() {
         .poll(() => folder.json("papers.json").items[1])
         .toMatchObject({ title: "lost.pdf", pages: 2, blank: 0, scanned: { 2: 87 } });
       const { id } = folder.json("papers.json").items[1];
+      expect(atob(folder.files.get("Kepler/data/papers/" + id + ".pdf")!)).toMatch(/^%PDF/u);
       expect(folder.json("papers/" + id + "-1.json")).toEqual([
         "First result",
         "Words from a picture",
@@ -1534,6 +1535,77 @@ export function registerResearchWorkspaceTests() {
       15_000,
     );
     expect(await word()).toMatch(/<w:drawing>[\s\S]*Sleep Letters/u);
+    fetching.mockRestore();
+    await closeManuscript();
+  });
+
+  it("opens a paper at the words a suggested sentence rests on", async () => {
+    const thread = threadWithHistory("basis", 1);
+    const run = thread.runs[0]!;
+    const words = "Napping cut errors by 20 percent";
+    const reply = [
+      "```diff manuscript\n-Naps help.\n+Naps cut errors by a fifth [S1].\n```",
+      "```json manuscript quotes\n" +
+        JSON.stringify([
+          { sentence: "Naps cut errors by a fifth [S1].", source: "S1", quote: words },
+        ]) +
+        "\n```",
+    ].join("\n\n");
+    using _environment = installFakeEnvironment([
+      {
+        ...thread,
+        messages: [
+          {
+            id: MessageId.make("basis-answer"),
+            threadId: thread.id,
+            runId: run.id,
+            nodeId: null,
+            role: "assistant" as const,
+            text: reply,
+            attachments: [],
+            streaming: false,
+            createdBy: "agent" as const,
+            creationSource: "provider" as const,
+            createdAt: run.requestedAt,
+            updatedAt: run.requestedAt,
+          },
+        ],
+      },
+    ]);
+    using _files = acceptUploads();
+    const source = { id: "a", ref: 1, title: "First result of naps", text: "" };
+    using _folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({ ...emptyDraft, body: "Title\n\nNaps help." }),
+      "Kepler/data/sources.json": JSON.stringify({ next: 2, items: [source] }),
+      "Kepler/data/papers.json": JSON.stringify({
+        items: [
+          { id: "p", title: "naps.pdf", at: "", pages: 2, blank: 0, parts: 1, bytes: 9, pdf: true },
+        ],
+      }),
+      "Kepler/data/papers/p-1.json": JSON.stringify(["First result of naps", words]),
+    });
+    const real = window.fetch;
+    const fetching = vi
+      .spyOn(window, "fetch")
+      .mockImplementation((input, init) =>
+        /\/file$/u.test(String(input instanceof Request ? input.url : input))
+          ? Promise.resolve(new Response(samplePdf(words)))
+          : real(input, init),
+      );
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/basis");
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    const change = page.getByRole("region", { name: "Suggested changes" });
+    await expect.element(change.getByText("Word for word in naps.pdf, page 2.")).toBeVisible();
+    await change.getByRole("button", { name: "Open page 2" }).click();
+    const paper = page.getByRole("region", { name: "Source", exact: true });
+    await expect
+      .poll(() => paper.element().querySelector(".pdf-find-match")?.textContent)
+      .toBe(words);
+    await paper.getByRole("button", { name: "Close the source" }).click();
+    await expect.element(paper).not.toBeInTheDocument();
+    await expect.element(change.getByRole("button", { name: "Keep", exact: true })).toBeVisible();
     fetching.mockRestore();
     await closeManuscript();
   });

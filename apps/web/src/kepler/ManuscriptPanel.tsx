@@ -6,8 +6,10 @@ import {
   proposedChanges,
   proposedComments,
   proposedLook,
+  proposedQuotes,
   type ProposedSource,
   proposedSources,
+  type SourceQuote,
   withSourceNumbers,
 } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -34,6 +36,7 @@ import { useStudyFile } from "./studyFiles";
 
 const NONE: readonly string[] = [];
 const NO_SOURCES: readonly ProposedSource[] = [];
+const NO_QUOTES: readonly SourceQuote[] = [];
 
 /** What the newest reply with suggestions holds. Older ones were written for older text. */
 function useProposals(threadRef: ScopedThreadRef) {
@@ -57,9 +60,23 @@ function useProposals(threadRef: ScopedThreadRef) {
     const look = proposedLook(text);
     const sources = proposedSources(text);
     if (items.length || look || sources.length)
-      return { items, look, lookId: id + ":look", sources, sourcesId: id + ":sources" };
+      return {
+        items,
+        look,
+        lookId: id + ":look",
+        sources,
+        sourcesId: id + ":sources",
+        quotes: proposedQuotes(text),
+      };
   }
-  return { items: [], look: null, lookId: "", sources: NO_SOURCES, sourcesId: "" };
+  return {
+    items: [],
+    look: null,
+    lookId: "",
+    sources: NO_SOURCES,
+    sourcesId: "",
+    quotes: NO_QUOTES,
+  };
 }
 
 /** Adds the papers a reply cites to the sources, so its changes can use their numbers. */
@@ -115,7 +132,7 @@ export function ManuscriptPanel({
   const [retry, setRetry] = useState("");
   const [files, setFiles] = useState(false);
   const [dismissed, setDismissed] = useState("");
-  const { items, look, lookId, sources, sourcesId } = useProposals(threadRef);
+  const { items, look, lookId, sources, sourcesId, quotes } = useProposals(threadRef);
   const author = useAuthor(threadRef);
   const asked = useChatMaterial((state) => state.asking[threadRef.threadId]);
   const latex = isLatex(draft.body);
@@ -155,6 +172,7 @@ export function ManuscriptPanel({
               }
             : item,
         );
+  const basis = { study: project, threadRef, quotes, papers: sources };
   const ask = (question: string, passage?: Passage) => {
     const text = passage ? questionAbout(question, passage) : question;
     // The AI reads the saved text, so the newest words have to be there first.
@@ -198,7 +216,7 @@ export function ManuscriptPanel({
     void manuscriptSession(project).arrange(next);
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3 text-sm">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto pt-3 text-sm">
       <div className="flex flex-wrap items-center gap-2 px-3">
         <div className="min-w-40 flex-1">
           <Input
@@ -281,6 +299,7 @@ export function ManuscriptPanel({
             <Proposal
               key={item.id}
               change={item.change}
+              basis={basis}
               body={draft.body}
               why={lost[item.id]}
               retry={() => setLost((ids) => ({ ...ids, [item.id]: undefined }))}
@@ -320,6 +339,7 @@ export function ManuscriptPanel({
           threadRef={threadRef}
           draft={draft}
           waiting={open.filter(({ id }) => !lost[id])}
+          basis={basis}
           author={author}
           settled={settle}
           folders={() => chatFolders(threadRef)}

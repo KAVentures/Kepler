@@ -12,6 +12,7 @@ import { manuscriptSession } from "./manuscriptSession";
 import { ManuscriptTools } from "./ManuscriptTools";
 import type { Draft } from "./manuscriptWorkflow";
 import type { StudyFolder } from "./studyFiles";
+import type { Basis } from "./SuggestionBasis";
 import { type Suggestion, Suggestions } from "./Suggestions";
 
 // Resizing across the mobile breakpoint remounts the right panel.
@@ -32,6 +33,7 @@ export function ManuscriptPages({
   threadRef,
   draft,
   waiting,
+  basis,
   author,
   folders,
   settled,
@@ -45,6 +47,8 @@ export function ManuscriptPages({
   draft: Draft;
   /** What the newest reply suggests and is not on the pages yet. */
   waiting: readonly Proposed[];
+  /** What its new sentences rest on. */
+  basis: Basis;
   author: string;
   /** Where the pictures are that a suggestion names. */
   folders: () => readonly StudyFolder[];
@@ -226,6 +230,7 @@ export function ManuscriptPages({
       )}
       <Suggestions
         items={suggested}
+        basis={basis}
         later={draft.later ?? []}
         setLater={(later) => edit({ later })}
         show={(suggestion) => {

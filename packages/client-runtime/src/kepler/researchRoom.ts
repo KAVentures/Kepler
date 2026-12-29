@@ -16,7 +16,7 @@ export * from "./paperText.ts";
 export * from "./scriptRuns.ts";
 export * from "./askTogether.ts";
 export * from "./nextSteps.ts";
-export { findQuote, uncheckedClaims } from "./sourceQuotes.ts";
+export { findQuote, hasSentence, quotePieces, uncheckedClaims } from "./sourceQuotes.ts";
 export * from "./suggestModels.ts";
 export {
   applyChange,
@@ -28,10 +28,12 @@ export {
   proposedChanges,
   proposedComments,
   proposedLook,
+  proposedQuotes,
   type ProposedSource,
   proposedSources,
   sectionsOf,
   type SourceMatch,
+  type SourceQuote,
   sourceMatches,
   withoutChanges,
   withSourceNumbers,

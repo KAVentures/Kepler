@@ -315,6 +315,8 @@ export type SavedPaper = {
   bytes: number;
   /** Pages read from a picture, by page number, with how sure the reader was in percent. */
   scanned?: Record<string, number>;
+  /** The PDF itself is saved beside its text. */
+  pdf?: boolean;
 };
 export const papersFile: StudyFileKind<{ items: SavedPaper[] }> = {
   name: "papers.json",
@@ -335,7 +337,8 @@ export const papersFile: StudyFileKind<{ items: SavedPaper[] }> = {
         Number(item.parts) <= 100 &&
         (item.scanned === undefined ||
           (isObject(item.scanned) &&
-            Object.values(item.scanned).every((sure) => typeof sure === "number"))),
+            Object.values(item.scanned).every((sure) => typeof sure === "number"))) &&
+        (item.pdf === undefined || typeof item.pdf === "boolean"),
     )
       ? { items: data.items as SavedPaper[] }
       : null,
