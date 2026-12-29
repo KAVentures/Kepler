@@ -5,8 +5,11 @@ import type { Citation } from "./researchPlatforms";
 
 const extraBib = "kepler-sources";
 
-/** The manuscript with its original citation keys, plus records for sources added in Kepler. */
-export function exportLatex(draft: Draft) {
+/**
+ * The manuscript with its original citation keys, plus records for sources added in Kepler. A
+ * paper that was never LaTeX has no reference file of its own, so it gets the records of all.
+ */
+export function exportLatex(draft: Draft, records: "added" | "all" = "added") {
   const used = new Set(Array.from(citationMarkers(draft.body), (marker) => marker.id));
   const keys = new Map<string, string>();
   const added: { key: string; record: Citation }[] = [];
@@ -15,7 +18,7 @@ export function exportLatex(draft: Draft) {
     const original = source.record?.key;
     const key = original ?? "kepler" + id.slice(1);
     keys.set(id, key);
-    if (original === undefined && used.has(id))
+    if ((records === "all" || original === undefined) && used.has(id))
       added.push({
         key,
         record: source.record ?? {

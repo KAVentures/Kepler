@@ -269,6 +269,7 @@ import {
   nodeToPlainText,
 } from "./chat/MarkdownCodeBlock.logic";
 import { reportMarkdownActionFailure } from "./chat/markdownActionFailure";
+import { ReplyToSuggestion } from "../kepler/ReplyToSuggestion";
 
 const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 
@@ -2329,6 +2330,10 @@ const CHAT_MARKDOWN_COMPONENTS = {
         </PreviewableMarkdownFence>
       );
     }
+    const suggestion =
+      !isStreaming &&
+      /^(?:comment|diff)$/u.test(language) &&
+      /\bmanuscript\b/u.test(extractPreCodeMeta(node, text) ?? "");
     return (
       <MarkdownCodeBlock
         code={codeBlock.code}
@@ -2341,6 +2346,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
             : undefined
         }
         isStreaming={isStreaming}
+        viewToggle={suggestion && <ReplyToSuggestion />}
       >
         {highlightedCode}
       </MarkdownCodeBlock>

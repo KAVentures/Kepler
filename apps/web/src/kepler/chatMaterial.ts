@@ -22,6 +22,8 @@ export const useChatMaterial = create<{
   readonly models: Record<string, readonly AskedModel[]>;
   /** How the AIs of each chat work together. Absent while only its own AI answers. */
   readonly modes: Record<string, TogetherMode | undefined>;
+  /** The way of working together that a chat has just come back from. Shown until the next message. */
+  readonly returned: Record<string, TogetherMode | undefined>;
   readonly sources: Record<string, readonly Source[]>;
   /** The chat whose list of AIs is open. */
   readonly choosing: string | null;
@@ -29,12 +31,35 @@ export const useChatMaterial = create<{
   readonly asking: Record<string, string | undefined>;
   /** The passage of a source that is open beside the manuscript of each chat. */
   readonly passages: Record<string, OpenPassage | undefined>;
-}>(() => ({ models: {}, modes: {}, sources: {}, choosing: null, asking: {}, passages: {} }));
+}>(() => ({
+  models: {},
+  modes: {},
+  returned: {},
+  sources: {},
+  choosing: null,
+  asking: {},
+  passages: {},
+}));
 
 export const setAskedModels = (threadId: string, models: readonly AskedModel[]) =>
   useChatMaterial.setState((state) => ({ models: { ...state.models, [threadId]: models } }));
 export const setTogetherMode = (threadId: string, mode: TogetherMode | undefined) =>
-  useChatMaterial.setState((state) => ({ modes: { ...state.modes, [threadId]: mode } }));
+  useChatMaterial.setState((state) => ({
+    modes: { ...state.modes, [threadId]: mode },
+    returned: { ...state.returned, [threadId]: undefined },
+  }));
+/**
+ * Several AIs answer one message, then the chat is an ordinary chat again. The ticked AIs stay
+ * ticked for the next time. A choice made while the message was on its way is for the next one.
+ */
+export const endTogether = (threadId: string, sent: TogetherMode | undefined) =>
+  useChatMaterial.setState((state) => {
+    if (state.modes[threadId] !== sent) return state;
+    return {
+      modes: { ...state.modes, [threadId]: undefined },
+      returned: { ...state.returned, [threadId]: sent },
+    };
+  });
 /** Picking a model while several AIs work together adds it to them, and it then leads. */
 export function joinTeam(threadId: string, team: readonly AskedModel[], model: AskedModel) {
   const same = (other: AskedModel) =>

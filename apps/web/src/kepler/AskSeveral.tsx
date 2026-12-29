@@ -113,6 +113,7 @@ export function AskSeveral({
   const stored = useChatMaterial((state) => state.models[threadId]);
   const open = useChatMaterial((state) => state.choosing === threadId);
   const mode = useChatMaterial((state) => state.modes[threadId]);
+  const returned = useChatMaterial((state) => state.returned[threadId]);
   const asked = stored ?? [];
   const all = entries.filter(isProviderInstancePickerReady).flatMap((entry) => {
     const models = (options.get(entry.instanceId) ?? []).filter(
@@ -171,203 +172,210 @@ export function AskSeveral({
   const unavailable = asked.filter((model) => !all.some(same(model)));
   const on = mode !== undefined && missing <= 0 && !unavailable.length;
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (next) useChatMaterial.setState({ choosing: threadId });
-        else close();
-      }}
-    >
-      <PopoverTrigger
-        render={
-          <ComposerControl aria-pressed={on}>
-            {mode ? <UsersIcon /> : <MessageCircleIcon />}
-            <span data-composer-control-label>
-              {on
-                ? gt`${{ mode: label }}, ${{ count: asked.length }} AIs`
-                : mode
-                  ? gt`Finish choosing AIs`
-                  : label}
-            </span>
-            <ChevronDownIcon />
-          </ComposerControl>
-        }
-      />
-      <PopoverPopup align="start" side="top" width="md">
-        <div className="space-y-3 text-sm">
-          {!picking && (
-            <AskMenu
-              name={name}
-              several={all.length > 1}
-              mode={mode}
-              tasks={tasks}
-              sources
-              choose={(item) => {
-                setTogetherMode(threadId, item);
-                if (item) setMenu(false);
-                else close();
-              }}
-              started={close}
-            />
-          )}
-          {picking && (
-            <>
-              <div className="flex items-start gap-1">
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={gt`Back to all choices`}
-                  onClick={() => setMenu(true)}
-                >
-                  <ChevronLeftIcon />
-                </Button>
-                <div>
-                  <p className="font-medium">{label}</p>
-                  <p className="text-xs text-muted-foreground">{hints[mode]}</p>
-                </div>
-              </div>
-              <div className="space-y-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!suggested.length}
-                  onClick={() =>
-                    setAskedModels(
-                      threadId,
-                      suggested.map((choice) => withEffort(choice, mode)),
-                    )
-                  }
-                >
-                  <BotIcon />
-                  <T>Suggest models</T>
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  <T>Picks AIs from different companies, first the ones your plans cover.</T>
-                </p>
-              </div>
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={gt`Find another model`}
-                aria-label={gt`Find another model`}
+    <>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next) useChatMaterial.setState({ choosing: threadId });
+          else close();
+        }}
+      >
+        <PopoverTrigger
+          render={
+            <ComposerControl aria-pressed={on}>
+              {mode ? <UsersIcon /> : <MessageCircleIcon />}
+              <span data-composer-control-label>
+                {on
+                  ? gt`${{ mode: label }}, ${{ count: asked.length }} AIs`
+                  : mode
+                    ? gt`Finish choosing AIs`
+                    : label}
+              </span>
+              <ChevronDownIcon />
+            </ComposerControl>
+          }
+        />
+        <PopoverPopup align="start" side="top" width="md">
+          <div className="space-y-3 text-sm">
+            {!picking && (
+              <AskMenu
+                name={name}
+                several={all.length > 1}
+                mode={mode}
+                tasks={tasks}
+                sources
+                choose={(item) => {
+                  setTogetherMode(threadId, item);
+                  if (item) setMenu(false);
+                  else close();
+                }}
+                started={close}
               />
-              <ul className="max-h-64 space-y-1 overflow-y-auto" aria-label={gt`AIs to ask`}>
-                {shown.map((choice) => {
-                  const { instanceId, model, entry, option } = choice;
-                  const own = asked.find(same(choice));
-                  const checked = own !== undefined;
-                  const efforts = effortsOf(entry, model);
-                  const effort = own?.effort?.value ?? efforts?.usual;
-                  return (
-                    <li key={instanceId + "/" + model} className="flex items-center gap-1">
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-accent">
-                        <Checkbox
-                          checked={checked}
-                          disabled={!checked && asked.length >= MOST}
-                          onCheckedChange={() =>
-                            setAskedModels(
-                              threadId,
-                              checked
-                                ? asked.filter((other) => !same(choice)(other))
-                                : [...asked, withEffort(choice)],
-                            )
-                          }
-                        />
-                        <span className="min-w-0 flex-1 truncate">
-                          {getDisplayModelName(option)}
-                        </span>
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {roomBilling(entry.snapshot) === "perUse"
-                            ? gt`${{ name: option.subProvider ?? entry.displayName }}, billed per use`
-                            : (option.subProvider ?? entry.displayName)}
-                        </span>
-                      </label>
-                      {checked && efforts && effort && (
-                        <Select
-                          value={effort}
-                          onValueChange={(value) => {
-                            if (value)
+            )}
+            {picking && (
+              <>
+                <div className="flex items-start gap-1">
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={gt`Back to all choices`}
+                    onClick={() => setMenu(true)}
+                  >
+                    <ChevronLeftIcon />
+                  </Button>
+                  <div>
+                    <p className="font-medium">{label}</p>
+                    <p className="text-xs text-muted-foreground">{hints[mode]}</p>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!suggested.length}
+                    onClick={() =>
+                      setAskedModels(
+                        threadId,
+                        suggested.map((choice) => withEffort(choice, mode)),
+                      )
+                    }
+                  >
+                    <BotIcon />
+                    <T>Suggest models</T>
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    <T>Picks AIs from different companies, first the ones your plans cover.</T>
+                  </p>
+                </div>
+                <Input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={gt`Find another model`}
+                  aria-label={gt`Find another model`}
+                />
+                <ul className="max-h-64 space-y-1 overflow-y-auto" aria-label={gt`AIs to ask`}>
+                  {shown.map((choice) => {
+                    const { instanceId, model, entry, option } = choice;
+                    const own = asked.find(same(choice));
+                    const checked = own !== undefined;
+                    const efforts = effortsOf(entry, model);
+                    const effort = own?.effort?.value ?? efforts?.usual;
+                    return (
+                      <li key={instanceId + "/" + model} className="flex items-center gap-1">
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-accent">
+                          <Checkbox
+                            checked={checked}
+                            disabled={!checked && asked.length >= MOST}
+                            onCheckedChange={() =>
                               setAskedModels(
                                 threadId,
-                                asked.map((other) =>
-                                  same(choice)(other)
-                                    ? { ...other, effort: { id: efforts.id, value } }
-                                    : other,
-                                ),
-                              );
-                          }}
-                        >
-                          <SelectTrigger
-                            size="xs"
-                            variant="ghost"
-                            aria-label={gt`Effort of ${{ name: getDisplayModelName(option) }}`}
+                                checked
+                                  ? asked.filter((other) => !same(choice)(other))
+                                  : [...asked, withEffort(choice)],
+                              )
+                            }
+                          />
+                          <span className="min-w-0 flex-1 truncate">
+                            {getDisplayModelName(option)}
+                          </span>
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {roomBilling(entry.snapshot) === "perUse"
+                              ? gt`${{ name: option.subProvider ?? entry.displayName }}, billed per use`
+                              : (option.subProvider ?? entry.displayName)}
+                          </span>
+                        </label>
+                        {checked && efforts && effort && (
+                          <Select
+                            value={effort}
+                            onValueChange={(value) => {
+                              if (value)
+                                setAskedModels(
+                                  threadId,
+                                  asked.map((other) =>
+                                    same(choice)(other)
+                                      ? { ...other, effort: { id: efforts.id, value } }
+                                      : other,
+                                  ),
+                                );
+                            }}
                           >
-                            <SelectValue>
-                              {efforts.levels.find(({ id }) => id === effort)?.label ?? effort}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectPopup align="end" alignItemWithTrigger={false}>
-                            {efforts.levels.map((level) => (
-                              <SelectItem key={level.id} value={level.id} label={level.label}>
-                                {level.label}
-                              </SelectItem>
-                            ))}
-                          </SelectPopup>
-                        </Select>
-                      )}
-                    </li>
-                  );
-                })}
-                {shown.length === 0 && (
-                  <li className="text-muted-foreground">{gt`No model matches that.`}</li>
+                            <SelectTrigger
+                              size="xs"
+                              variant="ghost"
+                              aria-label={gt`Effort of ${{ name: getDisplayModelName(option) }}`}
+                            >
+                              <SelectValue>
+                                {efforts.levels.find(({ id }) => id === effort)?.label ?? effort}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectPopup align="end" alignItemWithTrigger={false}>
+                              {efforts.levels.map((level) => (
+                                <SelectItem key={level.id} value={level.id} label={level.label}>
+                                  {level.label}
+                                </SelectItem>
+                              ))}
+                            </SelectPopup>
+                          </Select>
+                        )}
+                      </li>
+                    );
+                  })}
+                  {shown.length === 0 && (
+                    <li className="text-muted-foreground">{gt`No model matches that.`}</li>
+                  )}
+                </ul>
+                {unavailable.length > 0 && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() =>
+                      setAskedModels(
+                        threadId,
+                        asked.filter((model) => all.some(same(model))),
+                      )
+                    }
+                  >
+                    <T>Remove unavailable models</T>
+                  </Button>
                 )}
-              </ul>
-              {unavailable.length > 0 && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() =>
-                    setAskedModels(
-                      threadId,
-                      asked.filter((model) => all.some(same(model))),
-                    )
-                  }
-                >
-                  <T>Remove unavailable models</T>
-                </Button>
-              )}
-              <p className="text-xs text-muted-foreground" role="status">
-                {unavailable.length
-                  ? gt`A selected model is unavailable. Choose a replacement or switch to Chat.`
-                  : missing > 1
-                    ? gt`Pick two or more.`
-                    : missing > 0
-                      ? gt`Pick at least one more.`
-                      : asked.some(same(lead))
-                        ? gt`${{ name: nameOf(lead) }} leads: it asks the others and writes up the answers. Only the AIs you tick are used. Stays on in this chat until you choose Chat again.`
-                        : gt`This chat cannot change AI right now, so ${{ name: nameOf(lead) }} asks the others and writes up the answers. Start a new chat to use only the AIs you tick.`}
-              </p>
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setTogetherMode(threadId, undefined);
-                    close();
-                  }}
-                >
-                  {gt`Only ask ${{ name }}`}
-                </Button>
-                <Button size="sm" disabled={!on} onClick={close}>
-                  <T>Done</T>
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </PopoverPopup>
-    </Popover>
+                <p className="text-xs text-muted-foreground" role="status">
+                  {unavailable.length
+                    ? gt`A selected model is unavailable. Choose a replacement or switch to Chat.`
+                    : missing > 1
+                      ? gt`Pick two or more.`
+                      : missing > 0
+                        ? gt`Pick at least one more.`
+                        : asked.some(same(lead))
+                          ? gt`${{ name: nameOf(lead) }} leads: it asks the others and writes up the answers. Only the AIs you tick are used. After this message, the chat goes back to Chat.`
+                          : gt`This chat cannot change AI right now, so ${{ name: nameOf(lead) }} asks the others and writes up the answers. Start a new chat to use only the AIs you tick.`}
+                </p>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setTogetherMode(threadId, undefined);
+                      close();
+                    }}
+                  >
+                    {gt`Only ask ${{ name }}`}
+                  </Button>
+                  <Button size="sm" disabled={!on} onClick={close}>
+                    <T>Done</T>
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </PopoverPopup>
+      </Popover>
+      {returned && !mode && (
+        <span className="min-w-0 truncate ps-1 text-xs text-muted-foreground" role="status">
+          {gt`${{ mode: names[returned] }} sent. Back to ${{ chat: names.chat }}.`}
+        </span>
+      )}
+    </>
   );
 }
 

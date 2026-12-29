@@ -26,14 +26,14 @@ import {
 } from "../components/ui/select";
 import { ManuscriptMenus } from "./ManuscriptMenus";
 import { ManuscriptImport } from "./ManuscriptImport";
-import { styleOf } from "./manuscriptFile";
+import { AskForFormat } from "./AskForFormat";
+import type { ManuscriptFormat } from "./manuscriptFormats";
+import { mainPath, styleOf } from "./manuscriptFile";
 import type { ManuscriptSession } from "./manuscriptSession";
 import type { Draft } from "./manuscriptWorkflow";
 import { MatchPaper } from "./MatchPaper";
-import { downloadBlob } from "./referenceExchange";
-import { shelfFile } from "./studyData";
-import { useStudyFile } from "./studyFiles";
-import { fileName } from "./versions";
+import { draftFile, shelfFile } from "./studyData";
+import { studyFile, useStudyFile } from "./studyFiles";
 import { VersionsPanel } from "./VersionsPanel";
 
 const submission: ManuscriptLook = {
@@ -162,7 +162,7 @@ export function ManuscriptTools({
 }) {
   const gt = useGT();
   const shelf = useStudyFile(project, shelfFile);
-  const [open, setOpen] = useState<"files" | "match">();
+  const [open, setOpen] = useState<"files" | "match" | "format">();
   const style = styleOf(draft);
   const looks = [
     [gt`Double spaced, for submitting`, submission],
@@ -173,6 +173,17 @@ export function ManuscriptTools({
     void session.arrange(look).then((done) => {
       if (!done) tell(gt`The layout could not be changed. Nothing was replaced.`);
     });
+  const save = (format: ManuscriptFormat) => {
+    const failed = gt`The file could not be made. Try again.`;
+    tell("");
+    void Promise.all([import("./manuscriptFormats"), session.download()])
+      .then(async ([{ downloadManuscript }, word]) => {
+        if (!word) return tell(failed);
+        const { value } = studyFile(project, draftFile).getSnapshot();
+        await downloadManuscript(format, word, value, shelf.value.items);
+      })
+      .catch(() => tell(failed));
+  };
   return (
     <div className="flex flex-wrap items-center gap-1.5 px-3">
       <ManuscriptMenus
@@ -230,23 +241,24 @@ export function ManuscriptTools({
           <T>Export</T>
         </MenuTrigger>
         <MenuPopup>
-          <MenuItem
-            onClick={() =>
-              void session.download().then((bytes) => {
-                if (!bytes) return tell(gt`The Word file could not be made. Try again.`);
-                downloadBlob(
-                  (fileName(draft.title) || "Manuscript") + ".docx",
-                  new Blob([new Uint8Array(bytes)], {
-                    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                  }),
-                );
-              })
-            }
-          >
+          <MenuItem onClick={() => save("word")}>
             <T>Word file</T>
           </MenuItem>
           <MenuItem onClick={() => session.print()}>
             <T>PDF or print</T>
+          </MenuItem>
+          <MenuItem onClick={() => save("latex")}>
+            <T>LaTeX, also for Overleaf</T>
+          </MenuItem>
+          <MenuItem onClick={() => save("markdown")}>
+            <T>Markdown</T>
+          </MenuItem>
+          <MenuItem onClick={() => save("html")}>
+            <T>Web page</T>
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem onClick={() => setOpen("format")}>
+            <T>Ask AI for another format…</T>
           </MenuItem>
         </MenuPopup>
       </Menu>
@@ -267,6 +279,14 @@ export function ManuscriptTools({
           draft={draft}
           edit={edit}
           close={() => setOpen(undefined)}
+        />
+      )}
+      {open === "format" && (
+        <AskForFormat
+          manuscript={project.workspaceRoot + "/" + mainPath}
+          project={project}
+          close={() => setOpen(undefined)}
+          ask={(text) => void session.cite().then(() => ask(text))}
         />
       )}
       {open === "match" && (

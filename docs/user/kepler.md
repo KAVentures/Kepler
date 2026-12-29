@@ -29,7 +29,7 @@ Only the AIs you tick are used. One of them leads: it passes your question on, w
 
 Next to each AI you tick, choose how hard it should think, where it offers levels. Higher levels take longer and use more of your account.
 
-The others work in separate subagents, which you can open to read what each one said. Under your message, **Reviewer activity** shows which of them finished, failed or never started. Your choice stays on in that chat until you choose **Chat** again, and every message uses each account you ticked. Agreement between AIs is not proof.
+The others work in separate subagents, which you can open to read what each one said. Under your message, **Reviewer activity** shows which of them finished, failed or never started. Each account you ticked is used for that one message. The chat then goes back to **Chat** by itself, and a note beside the button says so. To ask several AIs again, choose a way of working again. Your ticks are still there. Agreement between AIs is not proof.
 
 The same list has **Literature review**, **Review my work** and **Review my sources**, so you can start them in any chat. What you had already typed stays in the message.
 
@@ -42,9 +42,12 @@ When an answer leads to a next step, the AI can offer up to three buttons under 
 Open **Manuscript** with the **+** in the side panel or from the command palette. It shows your paper as pages, and you type on them as in Word. Every chat in the study shows the same manuscript. It is an ordinary Word file, `Kepler/Main.docx`, so you can also open it in Word and share it. Close it in one place before you edit it in the other.
 
 - **Open a paper you have.** Choose **Open** and pick a Word file. It keeps its figures, tables, comments and tracked changes. If its pictures are too large to save, Kepler makes them smaller and leaves your own file alone. A PDF gives only its text.
+- **Or attach it to a message.** A Word, LaTeX, Markdown or text file with the usual parts of a paper is also saved as the manuscript of your study. Kepler asks first if you already have a manuscript, and keeps the old one as a version. It also asks about a PDF, because that is often somebody else's paper. Several papers attached together are never saved as your manuscript.
 - **Go back.** Kepler keeps a copy when you start editing and about every 15 minutes while you write. The arrows next to **Open** step through these copies. Looking changes nothing. **Use this version** brings one back and keeps the one you had.
 - **Ask about anything on the page.** Highlight text or click a figure, and a small box appears.
-- **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. **Fix** on a comment asks the AI of this chat for a change that settles it, which you then keep or discard. **Close** closes the comment, and **Later** moves it to **Comments saved for later** above the pages. **Fix all** and **Close all** act on every comment that is not saved for later. Until you keep a change, it does not count as part of your text.
+- **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** a change. **Fix** on a comment asks the AI of this chat for a change that settles it, which you then keep or discard. **Close** closes the comment, and **Later** moves it to **Comments saved for later** above the pages. Until you keep a change, it does not count as part of your text.
+- **Decide on several at once.** The list above the pages groups open suggestions by the message that led to them, the newest first. Tick the ones you want, or tick a message to choose all of its suggestions. **Keep**, **Discard**, **Fix** and **Close** below the list then act on the ticked ones and leave the rest alone. Without ticks they act on everything open. **Fix** sends all the comments in one message. Suggestions made before version 0.3.26, and those from coauthors, are under **Other suggestions**.
+- **Reply to a suggestion.** Press **Reply** on a comment or change to say what you think or what should be different. Reply to as many as you like, then press **Send replies** to send them in one message. A change you replied to leaves your pages, so the AI can suggest a new one. In the chat, **Reply** above a suggestion does the same through the message box: your comments collect there until you send.
 - **See what a suggestion rests on.** When an AI suggests a sentence with a citation, the bar above the pages shows the passage of the source it used. Kepler looks the passage up in your saved papers itself. **Open page** takes you to it, so you can read it before you choose **Keep** or **Discard**. Without the PDF you see the saved text or abstract instead. Make the panel full size to see the paper and your manuscript side by side.
 - **Ask AI** above the pages has the same choices as the list below the message box.
 - **Cite.** Click in the text and choose **Sources → Cite a source**. Kepler writes the citation and the reference list, and rewrites both when you choose another citation style. Check them against your journal's own rules before you submit.
@@ -63,7 +66,8 @@ Open **Manuscript** with the **+** in the side panel or from the command palette
 
 - **Read without the page layout.** **Read text** shows the words at a comfortable size, without figures or comments. **Edit pages** takes you back.
 - **Review and export.** This button opens the review studio in the same panel. Choose reviewers, check what each one receives, then send. **Evidence and data** checks a CSV file for blank cells, repeated rows and repeated IDs on your computer. It changes nothing.
-- **Export** a Word file, or print to PDF.
+- **Export** a Word file, LaTeX, Markdown or a web page, or print to PDF. Suggestions you have not decided on stay in the Word file as tracked changes and are left out of LaTeX, Markdown and the web page. LaTeX comes as a ZIP with your figures and references, which you can upload to Overleaf. Check equations and complicated tables after any of these.
+- **Ask AI for another format…** in the same menu is for everything else, such as slides or the template of a journal. The AI of the chat makes a copy and links to it. Your manuscript stays as it is.
 
 LaTeX manuscripts open as text, not as pages.
 

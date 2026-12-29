@@ -41,6 +41,7 @@ export function ManuscriptPages({
   edit,
   ask,
   fix,
+  reply,
 }: {
   project: EnvironmentProject;
   threadRef: ScopedThreadRef;
@@ -52,12 +53,15 @@ export function ManuscriptPages({
   author: string;
   /** Where the pictures are that a suggestion names. */
   folders: () => readonly StudyFolder[];
-  settled: (id: string) => void;
+  /** It is on the pages now, where this mark finds it again. */
+  settled: (id: string, mark: string) => void;
   lost: (id: string, why: Lost) => void;
   edit: (patch: Partial<Draft>) => void;
   ask: (question: string, passage?: Passage) => void;
   /** Asks for a change that settles these margin comments. */
   fix: (remarks: string) => void;
+  /** Sends what the researcher answers to suggestions. */
+  reply: (remarks: string) => void;
 }) {
   const gt = useGT();
   const session = manuscriptSession(project);
@@ -76,23 +80,30 @@ export function ManuscriptPages({
   const box = useRef<HTMLDivElement>(null);
   const placing = useRef(false);
   const refresh = () => void session.review().then(setSuggested);
+  const replies = draft.replies ?? {};
+  const answered = (items: readonly Suggestion[]) => {
+    const marks = new Set(items.map(({ mark }) => mark));
+    edit({
+      replies: Object.fromEntries(Object.entries(replies).filter(([mark]) => !marks.has(mark))),
+    });
+  };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a finished reply marks its suggestions in the Word file once, and only an open editor can place them
   useEffect(() => {
     const next = waiting[0];
     if (!next || shown !== pages.file || !shown || old || placing.current) return;
     placing.current = true;
-    const place: Promise<Lost | "placed"> =
+    const place: Promise<{ mark: string } | { why: Lost }> =
       next.kind === "comment"
         ? session
             .comment(next.comment.quote, next.comment.text, author)
-            .then((done) => (done ? "placed" : "text"))
+            .then((mark) => (mark === null ? { why: "text" } : { mark }))
         : session.suggest(next.change, author, folders());
     void place
-      .catch(() => "failed" as const)
+      .catch(() => ({ why: "failed" as const }))
       .then((outcome) => {
         placing.current = false;
-        if (outcome === "placed") settled(next.id);
-        else lost(next.id, outcome);
+        if ("mark" in outcome) settled(next.id, outcome.mark);
+        else lost(next.id, outcome.why);
         refresh();
       });
   });
@@ -230,6 +241,7 @@ export function ManuscriptPages({
       )}
       <Suggestions
         items={suggested}
+        origins={draft.origins ?? []}
         basis={basis}
         later={draft.later ?? []}
         setLater={(later) => edit({ later })}
@@ -237,12 +249,33 @@ export function ManuscriptPages({
           setReading(false);
           session.show(suggestion);
         }}
+        // The editor refuses every decision while it opens the file again, as after an export.
+        ready={shown !== null && shown === pages.file}
+        replies={replies}
+        write={(mark, text) => {
+          const open = new Set(suggested.map((item) => item.mark));
+          const kept = Object.entries(replies).filter(([other]) => open.has(other));
+          edit({ replies: { ...Object.fromEntries(kept), [mark]: text } });
+        }}
         decide={async (items, keep) => {
           await session.decide(items, keep);
+          answered(items);
           refresh();
         }}
         fix={(items) => {
-          void session.remarks(items).then(fix);
+          void session.remarks(items, replies).then(fix);
+          answered(items);
+        }}
+        reply={async (items) => {
+          const remarks = await session.remarks(items, replies);
+          // A change that has to be different makes way for the next one.
+          await session.decide(
+            items.filter(({ comment }) => !comment),
+            false,
+          );
+          answered(items);
+          refresh();
+          reply(remarks);
         }}
       />
       {reading && (
@@ -276,7 +309,14 @@ export function ManuscriptPages({
           <PageEditor
             session={session}
             file={pages.file}
-            shown={() => setShown(pages.file)}
+            shown={() =>
+              void session.review().then((items) => {
+                // Newer pages may have opened in the meantime, and they answer for themselves.
+                if (session.getSnapshot().file !== pages.file) return;
+                setSuggested(items);
+                setShown(pages.file);
+              })
+            }
             changed={refresh}
           />
         ) : (
