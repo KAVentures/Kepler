@@ -9,7 +9,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
-import { draftPath } from "./manuscriptTarget";
+import { draftPath, draftProject } from "./manuscriptTarget";
 import type { StudioSource as Source } from "./manuscriptWorkflow";
 import { draftFile } from "./studyData";
 import { studyFile } from "./studyFiles";
@@ -32,6 +32,23 @@ export const setTogetherMode = (threadId: string, mode: TogetherMode | undefined
   useChatMaterial.setState((state) => ({ modes: { ...state.modes, [threadId]: mode } }));
 export const setChatSources = (threadId: string, sources: readonly Source[]) =>
   useChatMaterial.setState((state) => ({ sources: { ...state.sources, [threadId]: sources } }));
+
+export function saveOpenManuscript(
+  ref: ScopedThreadRef,
+  project: EnvironmentProject,
+  text: string,
+) {
+  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
+  if (
+    !panel.surfaces.some((surface) => surface.kind === "manuscript") ||
+    /^\/\w+(\s|$)/u.test(text)
+  )
+    return null;
+  const target = draftProject(ref) ?? project;
+  return import("./manuscriptSession")
+    .then(({ saveForReview }) => saveForReview(target))
+    .catch(() => false);
+}
 
 export function withChatMaterial(ref: ScopedThreadRef, text: string) {
   const { models, modes, sources } = useChatMaterial.getState();

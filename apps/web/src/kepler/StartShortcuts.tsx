@@ -15,20 +15,23 @@ export function StartShortcuts({
   write,
 }: {
   threadRef: ScopedThreadRef;
-  write: (text: string) => void;
+  write: (text: string, starters: readonly string[]) => void;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
   const choices = roomChoices(useAtomValue(primaryServerProvidersAtom));
   const open = (kind: "manuscript" | "sources") =>
     useRightPanelStore.getState().open(threadRef, kind);
+  const literature = gt`Help me with a literature review. My question is:` + " ";
+  const review = gt`Review my manuscript like a careful peer reviewer. Start with the most important problems and suggest exact changes.`;
+  const starters = [literature, review];
   const shortcuts = [
     {
       icon: LibraryIcon,
       label: gt`Literature review`,
       start: () => {
         open("sources");
-        write(gt`Help me with a literature review. My question is:` + " ");
+        write(literature, starters);
       },
     },
     {
@@ -36,9 +39,7 @@ export function StartShortcuts({
       label: gt`Review my work`,
       start: () => {
         open("manuscript");
-        write(
-          gt`Review my manuscript like a careful peer reviewer. Start with the most important problems and suggest exact changes.`,
-        );
+        write(review, starters);
       },
     },
     {

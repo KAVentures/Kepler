@@ -4505,8 +4505,11 @@ export default function ChatView(props: ChatViewProps) {
                         {activeThreadRef && activeProject ? (
                           <StartShortcuts
                             threadRef={activeThreadRef}
-                            write={(text) => {
-                              setComposerDraftPrompt(composerDraftTarget, text);
+                            write={(text, starters) => {
+                              const draft = promptRef.current;
+                              if (!draft.trim() || starters.includes(draft)) {
+                                setComposerDraftPrompt(composerDraftTarget, text);
+                              }
                               requestAnimationFrame(() => composerRef.current?.focusAtEnd());
                             }}
                           />

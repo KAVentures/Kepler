@@ -19,7 +19,7 @@ import { type Passage, questionAbout } from "./AskAbout";
 import { useChatMaterial } from "./chatMaterial";
 import { LatexManuscript, Proposal } from "./LatexManuscript";
 import { ManuscriptPages, type Proposed } from "./ManuscriptPages";
-import { manuscriptSession } from "./manuscriptSession";
+import { manuscriptSession, saveForReview } from "./manuscriptSession";
 import { FilesDialog } from "./ManuscriptTools";
 import { useLookSummary } from "./MatchPaper";
 import { StudyStatus } from "./StudyStatus";
@@ -74,6 +74,7 @@ export function ManuscriptPanel({
   const { file, value: draft, status, saving, problem } = useStudyFile(project, draftFile);
   const decided = draft.decided ?? NONE;
   const [lost, setLost] = useState<readonly string[]>([]);
+  const [retry, setRetry] = useState("");
   const [files, setFiles] = useState(false);
   const { items, look, lookId } = useProposals(threadRef);
   const author = useAuthor(threadRef);
@@ -83,7 +84,16 @@ export function ManuscriptPanel({
   const ask = (question: string, passage?: Passage) => {
     const text = passage ? questionAbout(question, passage) : question;
     // The AI reads the saved text, so the newest words have to be there first.
-    void (latex ? file.flush() : manuscriptSession(project).flush()).then(() => send(text));
+    void saveForReview(project)
+      .catch(() => false)
+      .then((saved) => {
+        if (!saved) {
+          setRetry(text);
+          return;
+        }
+        setRetry("");
+        send(text);
+      });
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a request made under a reply waits until the manuscript it is about is open
   useEffect(() => {
@@ -133,6 +143,18 @@ export function ManuscriptPanel({
           </Button>
         )}
       </div>
+      {retry && (
+        <div role="alert" className="mx-3 rounded-lg border p-2">
+          <T>Question not sent. Resolve the save problem first.</T>
+          <p className="line-clamp-2">{retry}</p>
+          <Button size="xs" onClick={() => ask(retry)}>
+            <T>Retry</T>
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => setRetry("")}>
+            <T>Dismiss</T>
+          </Button>
+        </div>
+      )}
       {problem && (
         <div className="px-3">
           <StudyStatus file={file} problem={problem} />

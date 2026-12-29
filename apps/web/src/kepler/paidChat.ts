@@ -12,6 +12,7 @@ import { create } from "zustand";
 import { readLocalStorageValue, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "../state/server";
+import { deriveProviderInstanceEntries, isProviderInstancePickerReady } from "../providerInstances";
 import { useChatMaterial } from "./chatMaterial";
 import { readMonthlyLimit, readSpending } from "./PaidSending";
 
@@ -25,6 +26,24 @@ export const usePaidQuestion = create<{
     readonly answer: (send: boolean) => void;
   } | null;
 }>(() => ({ open: null }));
+
+/** Validate again at dispatch because connected accounts can change with the picker closed. */
+export function incompleteTeam({ threadId, environmentId }: ScopedThreadRef) {
+  const { models, modes } = useChatMaterial.getState();
+  const mode = modes[threadId];
+  if (!mode) return false;
+  const asked = models[threadId] ?? [];
+  if (asked.length < fewestModels(mode)) return true;
+  const entries = deriveProviderInstanceEntries(
+    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.providers ?? [],
+  );
+  return asked.some(
+    ({ instanceId }) =>
+      !entries.some(
+        (entry) => entry.instanceId === instanceId && isProviderInstancePickerReady(entry),
+      ),
+  );
+}
 
 /** Null when the message may go at once. Otherwise resolves to whether it may be sent. */
 export function askBeforePaying(

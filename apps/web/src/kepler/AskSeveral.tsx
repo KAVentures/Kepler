@@ -1,3 +1,4 @@
+import { Button } from "../components/ui/button";
 import {
   type AskedModel,
   fewestModels,
@@ -8,7 +9,7 @@ import { rankComposerModelMentions } from "@t3tools/client-runtime/composer-mode
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isReasoningSelect } from "@t3tools/client-runtime/model-traits";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { ChevronDownIcon, MessageCircleIcon, UsersIcon } from "lucide-react";
 import { useState } from "react";
 import { ComposerControl } from "../components/chat/ComposerControl";
@@ -80,7 +81,7 @@ export function AskSeveral({
       usual: option === usual,
     }));
   });
-  if (all.length < 2) return null;
+  if (all.length < 2 && !mode) return null;
   const nameOf = (chosen: AskedModel) => {
     const found = all.find(same(chosen));
     return found ? getDisplayModelName(found.option) : chosen.model;
@@ -123,7 +124,8 @@ export function AskSeveral({
   ];
   const chosen = modes.find((item) => item.mode === mode)!;
   const missing = mode ? fewestModels(mode) - asked.length : 0;
-  const on = mode !== undefined && missing <= 0;
+  const unavailable = asked.filter((model) => !all.some(same(model)));
+  const on = mode !== undefined && missing <= 0 && !unavailable.length;
   return (
     <Popover
       open={open}
@@ -137,7 +139,11 @@ export function AskSeveral({
           <ComposerControl aria-pressed={on}>
             {mode ? <UsersIcon /> : <MessageCircleIcon />}
             <span data-composer-control-label>
-              {on ? gt`${{ mode: chosen.label }}, ${{ count: asked.length }} AIs` : chosen.label}
+              {on
+                ? gt`${{ mode: chosen.label }}, ${{ count: asked.length }} AIs`
+                : mode
+                  ? gt`Finish choosing AIs`
+                  : chosen.label}
             </span>
             <ChevronDownIcon />
           </ComposerControl>
@@ -249,12 +255,29 @@ export function AskSeveral({
                   <li className="text-muted-foreground">{gt`No model matches that.`}</li>
                 )}
               </ul>
+              {unavailable.length > 0 && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() =>
+                    setAskedModels(
+                      threadId,
+                      asked.filter((model) => all.some(same(model))),
+                    )
+                  }
+                >
+                  <T>Remove unavailable models</T>
+                </Button>
+              )}
               <p className="text-xs text-muted-foreground" role="status">
-                {missing > 1
-                  ? gt`Pick two or more.`
-                  : missing > 0
-                    ? gt`Pick at least one more.`
-                    : gt`Stays on in this chat until you choose Chat again.`}
+                {unavailable.length
+                  ? gt`A selected model is unavailable. Choose a replacement or switch to Chat.`
+                  : missing > 1
+                    ? gt`Pick two or more.`
+                    : missing > 0
+                      ? gt`Pick at least one more.`
+                      : gt`Stays on in this chat until you choose Chat again.`}
               </p>
             </>
           )}

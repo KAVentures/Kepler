@@ -418,3 +418,19 @@ export function manuscriptSession(study: EnvironmentProject) {
   sessions.set(key, session);
   return session;
 }
+
+/** Both the Word pages and the plain text used by reviewers must be current. */
+export async function saveForReview(project: EnvironmentProject) {
+  const file = studyFile(project, draftFile);
+  if (file.getSnapshot().status !== "ready") return false;
+  if (!isLatex(file.getSnapshot().value.body)) {
+    const pages = manuscriptSession(project);
+    if (
+      pages.getSnapshot().status !== "ready" ||
+      pages.getSnapshot().problem ||
+      !(await pages.flush())
+    )
+      return false;
+  }
+  return (await file.flush()) && !file.getSnapshot().problem;
+}

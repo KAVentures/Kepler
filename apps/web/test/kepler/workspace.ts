@@ -1191,6 +1191,41 @@ export function registerResearchWorkspaceTests() {
     expect(launch).not.toHaveBeenCalled();
   });
 
+  it("protects a typed research question when switching tasks and sending with too few reviewers", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+    });
+    using _folder = installStudyFolder();
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(1280, 800);
+    await using _app = await openApp("/");
+    const composer = page.getByTestId("composer-editor");
+    await composer.click();
+    const question = "Only check the sample size. Do not rewrite.";
+    await userEvent.keyboard(question);
+    await page.getByRole("button", { name: "Literature review" }).click();
+    await expect.element(page.getByText("Source library")).toBeVisible();
+    await expect.element(composer).toHaveTextContent(question);
+    await page.getByRole("button", { name: "Review my work" }).click();
+    await expect.element(page.getByLabelText("Document input")).toBeInTheDocument();
+    await expect.element(composer).toHaveTextContent(question);
+    await page.getByRole("button", { name: "Research together" }).click();
+    const pick = page.getByRole("checkbox", { name: /GPT-5.4/ });
+    await expect.element(pick).toBeInTheDocument();
+    pick.element().focus();
+    await userEvent.keyboard(" ");
+    await expect.element(pick).toBeChecked();
+    await userEvent.keyboard("{Escape}");
+    await composer.click();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByText("Pick at least one more.")).toBeInTheDocument();
+    await expect.element(composer).toHaveTextContent(question);
+    expect(launch).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    useChatMaterial.setState(useChatMaterial.getInitialState());
+    await closeManuscript();
+  });
   it("starts in a chat, with the manuscript, sources and several AIs one click away", async () => {
     using _environment = installFakeEnvironment([], {
       providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],

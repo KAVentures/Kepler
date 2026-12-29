@@ -22,11 +22,14 @@ export const setManuscriptProject = (thread: ScopedThreadRef, projectId: string)
   writeLocalStorageValue(key(thread), projectId, "", Schema.String);
 
 /** Where an AI finds the draft. A chat can run in a copy of the project folder, so it is absolute. */
-export function draftPath(thread: ScopedThreadRef) {
+export function draftProject(thread: ScopedThreadRef) {
   const chosen = readLocalStorageValue(key(thread), "", Schema.String);
   const id = chosen || readThreadShell(thread)?.projectId;
-  const project = id
+  return id
     ? readProject(scopeProjectRef(thread.environmentId, id as EnvironmentProject["id"]))
     : null;
+}
+export function draftPath(thread: ScopedThreadRef) {
+  const project = draftProject(thread);
   return project ? project.workspaceRoot.replace(/[\\/]+$/u, "") + "/" + ownDraft : ownDraft;
 }

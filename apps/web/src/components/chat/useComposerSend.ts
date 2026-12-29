@@ -125,8 +125,13 @@ import {
   multipleModelSendBlock,
   referencedThreadContexts,
 } from "./composerSend.logic";
-import { setChatSources, withChatMaterial } from "../../kepler/chatMaterial";
-import { askBeforePaying } from "../../kepler/paidChat";
+import {
+  setChatSources,
+  withChatMaterial,
+  useChatMaterial,
+  saveOpenManuscript,
+} from "../../kepler/chatMaterial";
+import { askBeforePaying, incompleteTeam } from "../../kepler/paidChat";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import type { SideChatMessage } from "./useSideChat";
 import {
@@ -1095,6 +1100,17 @@ export function useComposerSend(input: ComposerSendInput) {
       environmentContexts: composerEnvironmentContextsSnapshot,
       messageText: messageTextForSend,
     } = sendSnapshot;
+    if (
+      !/^\/\w+(\s|$)/u.test(messageTextForSend) &&
+      incompleteTeam(scopeThreadRef(environmentId, threadIdForSend))
+    ) {
+      useChatMaterial.setState({ choosing: threadIdForSend });
+      toastManager.add({
+        type: "error",
+        title: m(msg("Message not sent. Finish choosing available AIs or switch to Chat.")),
+      });
+      return;
+    }
     let projectIsGitRepo = knownIsGitRepo;
     if (
       knownIsGitRepo === undefined &&
@@ -1283,6 +1299,19 @@ export function useComposerSend(input: ComposerSendInput) {
     };
     sendInFlightRef.current = true;
     const sendGeneration = ++composerSendGenerationRef.current;
+    const pendingManuscript = saveOpenManuscript(
+      scopeThreadRef(environmentId, threadIdForSend),
+      activeProject,
+      messageTextForSend,
+    );
+    if (pendingManuscript && !(await pendingManuscript)) {
+      sendInFlightRef.current = false;
+      setThreadError(
+        threadIdForSend,
+        m(msg("Message not sent. Save your manuscript or resolve the conflicting changes first.")),
+      );
+      return;
+    }
     const attachmentCapabilitiesBeforeUpload = readLiveAttachmentCapabilities();
     if (attachmentCapabilitiesBeforeUpload.fileBlockReason !== null) {
       sendInFlightRef.current = false;
@@ -2114,6 +2143,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
     args[0]?.preventDefault();
     toastManager.close(notSentToastId);
+    const roster = useChatMaterial.getState();
     const paying =
       activeThread && !sendInFlightRef.current
         ? askBeforePaying(
@@ -2124,7 +2154,15 @@ export function useComposerSend(input: ComposerSendInput) {
     if (paying === null) return sendToRoute(...args);
     const { result, draftReady, sameRoute } = await waitBeforeSend(paying);
     if (!result || !draftReady) return;
-    if (!sameRoute) return reportDraftChangedBeforeSend();
+    const current = useChatMaterial.getState();
+    if (
+      !sameRoute ||
+      (activeThread &&
+        (roster.models[activeThread.id] !== current.models[activeThread.id] ||
+          roster.modes[activeThread.id] !== current.modes[activeThread.id] ||
+          roster.sources[activeThread.id] !== current.sources[activeThread.id]))
+    )
+      return reportDraftChangedBeforeSend();
     return sendToRouteLatest(...args);
   };
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the
