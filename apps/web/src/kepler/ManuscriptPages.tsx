@@ -15,6 +15,8 @@ import { ManuscriptTools } from "./ManuscriptTools";
 import type { Draft } from "./manuscriptWorkflow";
 import { type Suggestion, Suggestions } from "./Suggestions";
 
+// Resizing across the mobile breakpoint remounts the right panel.
+const readers = new WeakSet<ReturnType<typeof manuscriptSession>>();
 const PageEditor = lazyPanel(() => import("./PageEditor"));
 
 export type Proposed = { id: string } & (
@@ -49,6 +51,12 @@ export function ManuscriptPages({
   const pages = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [suggested, setSuggested] = useState<Suggestion[]>([]);
   const [shown, setShown] = useState<object | null>(null);
+  const [reading, updateReading] = useState(() => readers.has(session));
+  const setReading = (next: boolean) => {
+    if (next) readers.add(session);
+    else readers.delete(session);
+    updateReading(next);
+  };
   const [notice, setNotice] = useState("");
   const [old, setOld] = useState<OldPages | null>(null);
   const [selected, setSelected] = useState<{ passage: Passage; top: number } | null>(null);
@@ -147,7 +155,28 @@ export function ManuscriptPages({
         edit={edit}
         ask={ask}
         tell={setNotice}
-        versions={versions}
+        versions={
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              aria-pressed={reading}
+              disabled={!pages.file}
+              onClick={async () => {
+                if (reading) return setReading(false);
+                if (!(await session.flush().catch(() => false))) {
+                  setNotice(gt`Save the latest changes before opening the reading view.`);
+                  return;
+                }
+                setSelected(null);
+                setReading(true);
+              }}
+            >
+              {reading ? gt`Edit pages` : gt`Read text`}
+            </Button>
+            {versions}
+          </>
+        }
       />
       {notice && (
         <p role="status" className="px-3 text-muted-foreground">
@@ -191,14 +220,33 @@ export function ManuscriptPages({
       )}
       <Suggestions
         items={suggested}
-        show={session.show}
+        show={(suggestion) => {
+          setReading(false);
+          session.show(suggestion);
+        }}
         decide={async (items, keep) => {
           await session.decide(items, keep);
           refresh();
         }}
       />
+      {reading && (
+        <article
+          aria-label={gt`Manuscript reading view`}
+          className="min-h-0 flex-1 overflow-y-auto border-t px-5 py-4"
+        >
+          <div className="mx-auto max-w-prose">
+            <p className="mb-5 text-xs text-muted-foreground">
+              <T>Text only. Return to pages for figures, comments and formatting.</T>
+            </p>
+            <div className="text-base leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {draft.body || gt`No manuscript text yet.`}
+            </div>
+          </div>
+        </article>
+      )}
       <div
         ref={box}
+        style={reading ? { display: "none" } : undefined}
         className="relative flex min-h-0 flex-1 flex-col border-t"
         onPointerUp={select}
         onKeyUp={(event) => {
