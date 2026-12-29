@@ -106,6 +106,7 @@ export type Origin = {
   /** Its suggestions, by who made them and when, or what a comment says. */
   marks: string[];
 };
+export type Settled = { mark?: string; done?: "kept" | "dropped" };
 export type Draft = {
   title: string;
   body: string;
@@ -119,6 +120,8 @@ export type Draft = {
   citations?: CitationStyle;
   /** Suggestions already placed or refused. Kept with the text, so no other device offers them again. */
   decided?: string[];
+  /** The mark of each suggestion on the pages, and what the researcher did with it. */
+  settled?: Record<string, Settled>;
   /** Open comments set aside for later, by who wrote them and what they say. */
   later?: string[];
   /** Which question each open suggestion came from, the newest last. */
@@ -126,10 +129,27 @@ export type Draft = {
   /** What the researcher answers to an open suggestion and has not sent yet. */
   replies?: Record<string, string>;
 };
+/** The draft once a suggestion has a mark on the pages, or once the researcher settled it. */
+export const withSettled = (draft: Draft, id: string, how: Settled) => ({
+  decided: [...(draft.decided ?? []).filter((other) => other !== id), id].slice(-500),
+  settled: Object.fromEntries(
+    [
+      ...Object.entries(draft.settled ?? {}).filter(([other]) => other !== id),
+      [id, { ...draft.settled?.[id], ...how }] as const,
+    ].slice(-500),
+  ),
+});
 /** What the draft says, without where its suggestions come from and which were dealt with. */
 export const draftJson = (draft: Draft, space?: number) =>
   JSON.stringify(
-    { ...draft, decided: undefined, later: undefined, origins: undefined, replies: undefined },
+    {
+      ...draft,
+      decided: undefined,
+      settled: undefined,
+      later: undefined,
+      origins: undefined,
+      replies: undefined,
+    },
     null,
     space,
   );

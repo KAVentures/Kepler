@@ -334,7 +334,7 @@ function Open({
       ) : (
         <>
           <Button size="xs" disabled={busy} onClick={() => run([item], true)}>
-            <T>Keep</T>
+            <T>Accept</T>
           </Button>
           <Button size="xs" variant="outline" disabled={busy} onClick={() => run([item], false)}>
             <T>Discard</T>
@@ -476,8 +476,8 @@ function Open({
               <>
                 <Button size="xs" disabled={busy} onClick={() => run(changes, true)}>
                   {some
-                    ? gt`Keep ${{ count: changes.length }}`
-                    : gt`Keep all ${{ count: changes.length }}`}
+                    ? gt`Accept ${{ count: changes.length }}`
+                    : gt`Accept all ${{ count: changes.length }}`}
                 </Button>
                 <Button
                   size="xs"

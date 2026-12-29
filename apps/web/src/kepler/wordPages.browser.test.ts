@@ -1,6 +1,7 @@
 import type { CitedWork } from "@t3tools/client-runtime/research-room";
 import JSZip from "jszip";
 import { describe, expect, it } from "vite-plus/test";
+import { markOf } from "./Suggestions";
 import { wordFromMarkdown } from "./wordFile";
 import { WordPages } from "./wordPages";
 
@@ -105,6 +106,29 @@ describe("Word pages", () => {
     expect(markdown).toContain("New closing words.");
     expect(markdown).not.toContain("Morning");
   });
+  it.each([true, false])(
+    "settles one suggestion and leaves the others (kept: %s)",
+    async (keep) => {
+      const pages = await WordPages.open(await wordFromMarkdown(text));
+      const next = text
+        .replace("40 adults", "42 adults")
+        .replace("- Morning\n", "")
+        .replace("| Rest | 20 |", "| Rest | 21 |")
+        .replace(
+          "## References",
+          "| **Age** |\n| --- |\n| 30 |\n\nNew closing words.\n\n## References",
+        );
+      await pages.write(next, claude);
+      const other = { author: "Codex", at: "2026-01-02T03:04:06Z" };
+      await pages.write(text.replace("# Naps", "# Short naps"), other);
+      expect(pages.settle(markOf({ author: "Claude", date: claude.at }), keep)).toBe(true);
+      expect(pages.settle(markOf({ author: "Claude", date: claude.at }), keep)).toBe(false);
+      const { pages: saved, xml } = await again(pages);
+      expect(await saved.text()).toBe(keep ? next : text);
+      expect(xml).not.toContain('w:author="Claude"');
+      expect(xml).toContain('w:author="Codex"');
+    },
+  );
 
   it("formats citations, changes their style and still reads them as sources", async () => {
     const pages = await WordPages.open(await wordFromMarkdown(text));

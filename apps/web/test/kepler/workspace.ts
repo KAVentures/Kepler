@@ -1457,20 +1457,20 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByTestId("composer-editor")).toBeVisible();
     useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
     const list = page.getByRole("region", { name: "Suggested changes" });
-    await expect.element(list.getByRole("button", { name: "Keep all 3" })).toBeVisible();
+    await expect.element(list.getByRole("button", { name: "Accept all 3" })).toBeVisible();
     const group = list.getByRole("group", { name: "Make the claims softer" });
     // Without the styles a box has no size to click on.
     const boxes = group.element().querySelectorAll<HTMLElement>("[role=checkbox]");
     boxes[1]!.click();
     boxes[3]!.click();
-    await list.getByRole("button", { name: "Keep 2" }).click();
+    await list.getByRole("button", { name: "Accept 2" }).click();
     await vi.waitFor(() =>
       expect(folder.json("draft.json").body).toBe(
         "Naps may help.\n\nSleep cures all.\n\nRest has a cost.",
       ),
     );
     await expect.element(list.getByText(/Suggestion 1 of 1/)).toBeVisible();
-    await expect.element(list.getByRole("button", { name: /^Keep all/ })).not.toBeInTheDocument();
+    await expect.element(list.getByRole("button", { name: /^Accept all/ })).not.toBeInTheDocument();
     await closeManuscript();
   });
   it("sends replies to suggestions together", async () => {
@@ -1574,6 +1574,80 @@ export function registerResearchWorkspaceTests() {
       await vi.waitFor(() => expect(composer.element().textContent).toContain(remark));
     }
   });
+  it("settles suggestions from their boxes in the chat, with the manuscript open or closed", async () => {
+    const thread = threadWithHistory("settle", 1);
+    const run = thread.runs[0]!;
+    const reply = [
+      "```diff manuscript\n-Naps prove it.\n+Naps may help.\n```",
+      "```diff manuscript\n-Rest is free.\n+Rest is cheap.\n```",
+      "```diff manuscript\n-We slept.\n+We rested.\n```",
+      "```comment manuscript\n> Rest is free\nName the cost.\n```",
+    ].join("\n\n");
+    using _environment = installFakeEnvironment(
+      [
+        {
+          ...thread,
+          items: thread.items.map((item) =>
+            item.type === "assistant_message" ? { ...item, text: reply } : item,
+          ),
+          messages: [
+            {
+              id: MessageId.make("settle-assistant-0"),
+              threadId: thread.id,
+              runId: run.id,
+              nodeId: null,
+              role: "assistant" as const,
+              text: reply,
+              attachments: [],
+              streaming: false,
+              createdBy: "agent" as const,
+              creationSource: "provider" as const,
+              createdAt: run.requestedAt,
+              updatedAt: run.requestedAt,
+            },
+          ],
+        },
+      ],
+      { providers: [CODEX_PROVIDER] },
+    );
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({
+        ...emptyDraft,
+        body: "Title\n\nNaps prove it.\n\nRest is free.\n\nWe slept.",
+      }),
+    });
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/settle");
+    const box = (i: number) => page.getByRole("toolbar", { name: "Code block actions" }).nth(i);
+    const press = async (i: number, name: string) => {
+      const button = box(i).getByRole("button", { name, exact: true });
+      await expect.element(button).toBeEnabled();
+      (button.element() as HTMLElement).click();
+    };
+    const body = () => folder.json("draft.json").body;
+    await press(0, "Accept");
+    await expect.element(box(0).getByText("Accepted")).toBeInTheDocument();
+    expect(body()).toBe("Title\n\nNaps may help.\n\nRest is free.\n\nWe slept.");
+    // The others are marked on the pages once these open, and settle there.
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    await expect.element(page.getByText(/Suggestion 1 of 3/)).toBeVisible();
+    await press(1, "Discard");
+    await expect.element(box(1).getByText("Discarded")).toBeInTheDocument();
+    await press(3, "Close");
+    await expect.element(box(3).getByText("Closed")).toBeInTheDocument();
+    await expect.element(page.getByText(/Suggestion 1 of 1/)).toBeVisible();
+    // What is decided on the pages shows in the chat.
+    await page
+      .getByRole("region", { name: "Suggested changes" })
+      .getByRole("button", { name: "Accept", exact: true })
+      .click();
+    await expect.element(box(2).getByText("Accepted")).toBeInTheDocument();
+    await vi.waitFor(
+      () => expect(body()).toBe("Title\n\nNaps may help.\n\nRest is free.\n\nWe rested."),
+      10_000,
+    );
+    await closeManuscript();
+  });
   it("opens a Word file as it is and goes back to the pages before it", async () => {
     using _environment = installFakeEnvironment([], { providers: [CODEX_PROVIDER] });
     using folder = installStudyFolder();
@@ -1599,7 +1673,7 @@ export function registerResearchWorkspaceTests() {
     expect(folder.json("versions.json").items).toHaveLength(2);
     await closeManuscript();
   });
-  it("marks a suggested change on the pages and counts it only after Keep", async () => {
+  it("marks a suggested change on the pages and counts it only after Accept", async () => {
     const thread = threadWithHistory("edit", 1);
     const run = thread.runs[0]!;
     using _environment = installFakeEnvironment([
@@ -1641,7 +1715,7 @@ export function registerResearchWorkspaceTests() {
     };
     expect(await word()).toMatch(/<w:ins [^>]*>/);
     expect(folder.json("draft.json").body).toBe("Title\n\nNaps prove it.");
-    await page.getByRole("button", { name: "Keep", exact: true }).click();
+    await page.getByRole("button", { name: "Accept", exact: true }).click();
     await vi.waitFor(
       () => expect(folder.json("draft.json").body).toBe("Title\n\nNaps may help."),
       15_000,
@@ -1719,9 +1793,9 @@ export function registerResearchWorkspaceTests() {
     };
     expect(await word()).toContain("<w:drawing>");
     expect(await word()).toContain("Sleep Letters");
-    await page.getByRole("button", { name: "Keep", exact: true }).click();
+    await page.getByRole("button", { name: "Accept", exact: true }).click();
     await expect.element(page.getByText(/Suggestion 1 of 1/)).toBeVisible();
-    await page.getByRole("button", { name: "Keep", exact: true }).click();
+    await page.getByRole("button", { name: "Accept", exact: true }).click();
     await vi.waitFor(
       () =>
         expect(folder.json("draft.json").body).toBe(
@@ -1800,7 +1874,7 @@ export function registerResearchWorkspaceTests() {
       .toBe(words);
     await paper.getByRole("button", { name: "Close the source" }).click();
     await expect.element(paper).not.toBeInTheDocument();
-    await expect.element(change.getByRole("button", { name: "Keep", exact: true })).toBeVisible();
+    await expect.element(change.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
     fetching.mockRestore();
     await closeManuscript();
   });

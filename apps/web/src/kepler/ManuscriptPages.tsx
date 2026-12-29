@@ -8,6 +8,7 @@ import { Button } from "../components/ui/button";
 import { lazyPanel } from "../lib/lazyPanel";
 import { AskAbout, type Passage } from "./AskAbout";
 import { EarlierVersions, type OldPages } from "./EarlierVersions";
+import type { Lost } from "./lostReason";
 import { manuscriptSession } from "./manuscriptSession";
 import { ManuscriptTools } from "./ManuscriptTools";
 import type { Draft } from "./manuscriptWorkflow";
@@ -24,9 +25,6 @@ export type Proposed = { id: string } & (
   | { kind: "comment"; comment: ManuscriptComment }
 );
 
-/** Why a suggestion is not on the pages. */
-export type Lost = "text" | "picture" | "failed";
-
 /** The manuscript as pages, with what an AI suggests marked on them. */
 export function ManuscriptPages({
   project,
@@ -37,6 +35,7 @@ export function ManuscriptPages({
   author,
   folders,
   settled,
+  decided,
   lost,
   edit,
   ask,
@@ -55,6 +54,7 @@ export function ManuscriptPages({
   folders: () => readonly StudyFolder[];
   /** It is on the pages now, where this mark finds it again. */
   settled: (id: string, mark: string) => void;
+  decided: (items: readonly Suggestion[], keep: boolean) => void;
   lost: (id: string, why: Lost) => void;
   edit: (patch: Partial<Draft>) => void;
   ask: (question: string, passage?: Passage) => void;
@@ -98,14 +98,16 @@ export function ManuscriptPages({
             .comment(next.comment.quote, next.comment.text, author)
             .then((mark) => (mark === null ? { why: "text" } : { mark }))
         : session.suggest(next.change, author, folders());
-    void place
-      .catch(() => ({ why: "failed" as const }))
-      .then((outcome) => {
-        placing.current = false;
-        if ("mark" in outcome) settled(next.id, outcome.mark);
-        else lost(next.id, outcome.why);
-        refresh();
-      });
+    session.place(
+      place
+        .catch(() => ({ why: "failed" as const }))
+        .then((outcome) => {
+          placing.current = false;
+          if ("mark" in outcome) settled(next.id, outcome.mark);
+          else lost(next.id, outcome.why);
+          refresh();
+        }),
+    );
   });
   function select(event: { clientY?: number; target: EventTarget }) {
     const target = event.target as Element;
@@ -259,6 +261,7 @@ export function ManuscriptPages({
         }}
         decide={async (items, keep) => {
           await session.decide(items, keep);
+          decided(items, keep);
           answered(items);
           refresh();
         }}
@@ -270,6 +273,10 @@ export function ManuscriptPages({
           const remarks = await session.remarks(items, replies);
           // A change that has to be different makes way for the next one.
           await session.decide(
+            items.filter(({ comment }) => !comment),
+            false,
+          );
+          decided(
             items.filter(({ comment }) => !comment),
             false,
           );

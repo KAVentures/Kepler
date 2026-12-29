@@ -1,3 +1,4 @@
+import { splitResearchMessage } from "@t3tools/client-runtime/research-room";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -329,7 +330,10 @@ export function QueuedRunsControl({
             ? ""
             : trimMessageText(
                 composerFileLinksToPlainText(
-                  replaceComposerContextReferences(item.text, (reference) => reference.label),
+                  replaceComposerContextReferences(
+                    splitResearchMessage(item.text).question,
+                    (reference) => reference.label,
+                  ),
                 ),
               );
           const lastCollapsedRow = collapsible && !showAll && position === visibleItems.length - 1;
