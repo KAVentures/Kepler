@@ -21,7 +21,7 @@ import {
 import { readWordFile } from "./largeFiles";
 import type { Draft, StudioSource } from "./manuscriptWorkflow";
 import { draftFile, type Version } from "./studyData";
-import { groupSuggestions, type Suggestion } from "./Suggestions";
+import { groupSuggestions, markOf, type Suggestion } from "./Suggestions";
 import { studyFile, type StudyFolder } from "./studyFiles";
 import { keepDraft, keepPages, readVersion } from "./versions";
 import { WordPages } from "./wordPages";
@@ -331,10 +331,10 @@ export class ManuscriptSession {
     return this.cite();
   }
 
-  /** Adds a margin comment. False when the words it is about are not in the text. */
+  /** Adds a margin comment. Null when the words it is about are not in the text. */
   readonly comment = async (quote: string, text: string, author: string) => {
     const editor = this.editor;
-    if (!editor) return false;
+    if (!editor) return null;
     // Emphasis is shown, not written, and a citation reads differently on the page.
     const words = quote
       .replaceAll(/[*_`]/gu, "")
@@ -342,12 +342,12 @@ export class ManuscriptSession {
       .toSorted((a, b) => b.length - a.length)[0]!
       .trim();
     const [found] = words ? await editor.findParagraphs(words, { limit: 1 }) : [];
-    if (!found) return false;
+    if (!found) return null;
     const { paraId } = found;
     const id = await editor.insertComment({ paraId, text, author, search: words });
-    if (id === null) return false;
+    if (id === null) return null;
     this.edited();
-    return true;
+    return markOf({ author, comment: { text } });
   };
 
   readonly review = async () => {
@@ -372,28 +372,33 @@ export class ManuscriptSession {
       return { ...item, text };
     });
   };
-  /** The words each comment is about, with the comment and its replies, for an AI to act on. */
-  readonly remarks = async (items: readonly Suggestion[]) => {
+  /** The words each suggestion is about, with what was said about it, for an AI to act on. */
+  readonly remarks = async (
+    items: readonly Suggestion[],
+    answers: Readonly<Record<string, string>> = {},
+  ) => {
     await this.flush();
     const { wordComments } = await import("./wordFile");
     const threads = this.open ? await wordComments(this.open.bytes).catch(() => []) : [];
     const plain = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
     return items
-      .flatMap(({ comment, author }) => {
-        if (!comment) return [];
+      .map(({ mark, comment, author, text: paragraph = "" }) => {
+        const answer = answers[mark]?.trim();
+        const mine = answer ? ["My reply: " + answer] : [];
+        if (!comment)
+          return ["Your suggestion:", "> " + plain(paragraph).slice(0, 2000), ...mine].join("\n\n");
         const text = plain(comment.text);
         const at = threads.findIndex(({ notes }) => plain(notes[0]!.text) === text);
         // Two comments can say the same about different words.
         const [thread] = at < 0 ? [] : threads.splice(at, 1);
         const said = thread?.notes ?? [{ author, text }];
         return [
-          [
-            ...(thread?.quote ? ["> " + thread.quote] : []),
-            ...said.map((note) => `${note.author}: ${note.text}`),
-          ].join("\n\n"),
-        ];
+          ...(thread?.quote ? ["> " + thread.quote] : []),
+          ...said.map((note) => `${note.author}: ${note.text}`),
+          ...mine,
+        ].join("\n\n");
       })
-      .join("\n\n");
+      .join("\n\n---\n\n");
   };
   readonly show = ({ ids: [id], comment }: Suggestion) => {
     if (comment) void this.editor?.scrollToComment(comment.id);
@@ -416,34 +421,36 @@ export class ManuscriptSession {
       return pages.shown() !== before;
     });
 
-  /** Marks a change of an AI on the pages. Anything but "placed" says why that did not work. */
+  /** Marks a change of an AI on the pages. Without a mark, `why` says why that did not work. */
   readonly suggest = async (
     change: ManuscriptChange,
     author: string,
     folders: readonly StudyFolder[],
-  ): Promise<"placed" | "text" | "picture" | "failed"> => {
+  ): Promise<{ mark: string } | { why: "text" | "picture" | "failed" }> => {
     // Word keeps whole seconds, and one time for each change tells them apart.
     this.suggested = Math.max(Date.now(), this.suggested + 1000);
     const at = new Date(this.suggested).toISOString().slice(0, 19) + "Z";
     const { pictures, missing } = await picturesOf(folders, change.after);
-    if (missing.length) return "picture";
-    let outcome: "placed" | "text" | "failed" = "failed";
+    if (missing.length) return { why: "picture" };
+    let why: "text" | "failed" = "failed";
+    let same = false;
     const kept = new Set(change.before.split("\n"));
     const lines = change.after.split("\n").filter((line) => line.trim() && !figuresIn(line).length);
     const reveal = lines.find((line) => !kept.has(line)) ?? lines[0] ?? "";
     const saved = await this.change(
       async (pages, draft) => {
         const body = applyChange(draft.body, change);
-        outcome = body === null ? "text" : "placed";
+        same = body !== null;
+        if (!same) why = "text";
         // Nothing to mark means that the manuscript already reads like this.
         if (body === null || !(await pages.write(body, { author, at }, pictures))) return false;
         pages.cite(styleOf(draft), await worksOf(this.study, draft));
-        outcome = "failed";
+        same = false;
         return true;
       },
       { reveal: reveal.replace(/^#+ /u, "").split("[")[0]!.slice(0, 60) },
     ).catch(() => false);
-    return saved ? "placed" : outcome;
+    return saved || same ? { mark: markOf({ author, date: at }) } : { why };
   };
   readonly selection = async () => {
     const editor = this.editor;

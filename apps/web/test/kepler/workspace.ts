@@ -26,6 +26,8 @@ import { useRightPanelStore } from "../../src/rightPanelStore";
 import { useChatMaterial } from "../../src/kepler/chatMaterial";
 import { setManuscriptProject } from "../../src/kepler/manuscriptTarget";
 import { manuscriptSession } from "../../src/kepler/manuscriptSession";
+import { draftFile } from "../../src/kepler/studyData";
+import { studyFile } from "../../src/kepler/studyFiles";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { installStudyFolder } from "./studyFolder";
 import { base64Bytes } from "../../src/lib/base64";
@@ -70,6 +72,8 @@ async function closeManuscript() {
     .element(page.getByRole("group", { name: "Manuscript pages" }))
     .not.toBeInTheDocument();
   await manuscriptSession(project as EnvironmentProject).flush();
+  // An edit that is still waiting would keep the next test from reading its own draft.
+  await studyFile(project as EnvironmentProject, draftFile).flush();
 }
 
 // Reuse the chat integration suite’s transport and full application boot.
@@ -1380,6 +1384,196 @@ export function registerResearchWorkspaceTests() {
     await userEvent.keyboard("{Escape}");
     useChatMaterial.setState(useChatMaterial.getInitialState());
   });
+  it("hands a format it cannot make to the AI of the chat, with the file to start from", async () => {
+    using _environment = installFakeEnvironment([], { providers: [CODEX_PROVIDER] });
+    using folder = installStudyFolder();
+    folder.files.set("Kepler/Main.docx", await wordFromMarkdown("We enrolled 40 mice."));
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/");
+    await page.getByRole("button", { name: "Review my work" }).click();
+    const pages = page.getByRole("group", { name: "Manuscript pages" });
+    await expect.element(pages.getByText("We enrolled 40 mice.")).toBeVisible();
+    // A format Kepler does not make goes to the AI of the chat, with the file to start from.
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await expect.element(page.getByRole("menuitem", { name: /^LaTeX/ })).toBeVisible();
+    await page.getByRole("menuitem", { name: /^Ask AI for another format/ }).click();
+    await page.getByLabelText("Which format?").fill("a poster");
+    await userEvent.keyboard("{Enter}");
+    // The review that was already typed stays the researcher's to send.
+    await vi.waitFor(() =>
+      expect(page.getByTestId("composer-editor").element().textContent).toMatch(
+        /format: a poster.*Main\.docx/u,
+      ),
+    );
+    await closeManuscript();
+  });
+  it("decides on the ticked suggestions together and leaves the others", async () => {
+    const thread = threadWithHistory("several", 1);
+    const run = thread.runs[0]!;
+    const message = (id: string, role: "user" | "assistant", text: string) => ({
+      id: MessageId.make(id),
+      threadId: thread.id,
+      runId: run.id,
+      nodeId: null,
+      role,
+      text,
+      attachments: [],
+      streaming: false,
+      createdBy: role === "user" ? ("user" as const) : ("agent" as const),
+      creationSource: role === "user" ? ("web" as const) : ("provider" as const),
+      createdAt: run.requestedAt,
+      updatedAt: run.requestedAt,
+    });
+    const change = (before: string, after: string) =>
+      "```diff manuscript\n-" + before + "\n+" + after + "\n```";
+    using _environment = installFakeEnvironment(
+      [
+        {
+          ...thread,
+          messages: [
+            message("several-question", "user", "Make the claims softer"),
+            message(
+              "several-answer",
+              "assistant",
+              [
+                change("Naps prove it.", "Naps may help."),
+                change("Sleep cures all.", "Sleep may help."),
+                change("Rest is free.", "Rest has a cost."),
+              ].join("\n\n"),
+            ),
+          ],
+        },
+      ],
+      { providers: [CODEX_PROVIDER] },
+    );
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({
+        ...emptyDraft,
+        body: "Naps prove it.\n\nSleep cures all.\n\nRest is free.",
+      }),
+    });
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/several");
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    const list = page.getByRole("region", { name: "Suggested changes" });
+    await expect.element(list.getByRole("button", { name: "Keep all 3" })).toBeVisible();
+    const group = list.getByRole("group", { name: "Make the claims softer" });
+    // Without the styles a box has no size to click on.
+    const boxes = group.element().querySelectorAll<HTMLElement>("[role=checkbox]");
+    boxes[1]!.click();
+    boxes[3]!.click();
+    await list.getByRole("button", { name: "Keep 2" }).click();
+    await vi.waitFor(() =>
+      expect(folder.json("draft.json").body).toBe(
+        "Naps may help.\n\nSleep cures all.\n\nRest has a cost.",
+      ),
+    );
+    await expect.element(list.getByText(/Suggestion 1 of 1/)).toBeVisible();
+    await expect.element(list.getByRole("button", { name: /^Keep all/ })).not.toBeInTheDocument();
+    await closeManuscript();
+  });
+  it("sends replies to suggestions together", async () => {
+    const thread = threadWithHistory("replies", 1);
+    const run = thread.runs[0]!;
+    const change = (before: string, after: string) =>
+      "```diff manuscript\n-" + before + "\n+" + after + "\n```";
+    using _environment = installFakeEnvironment(
+      [
+        {
+          ...thread,
+          messages: [
+            {
+              id: MessageId.make("replies-answer"),
+              threadId: thread.id,
+              runId: run.id,
+              nodeId: null,
+              role: "assistant" as const,
+              text: [
+                change("Naps prove it.", "Naps may help."),
+                "```comment manuscript\n> Rest is free\nName the cost.\n```",
+              ].join("\n\n"),
+              attachments: [],
+              streaming: false,
+              createdBy: "agent" as const,
+              creationSource: "provider" as const,
+              createdAt: run.requestedAt,
+              updatedAt: run.requestedAt,
+            },
+          ],
+        },
+      ],
+      { providers: [CODEX_PROVIDER] },
+    );
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({
+        ...emptyDraft,
+        body: "Naps prove it.\n\nRest is free.",
+      }),
+    });
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/replies");
+    const composer = page.getByTestId("composer-editor");
+    await expect.element(composer).toBeVisible();
+    // Half a message is there already, so the replies join it instead of going out.
+    await composer.fill("One more thing.");
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    const list = page.getByRole("region", { name: "Suggested changes" });
+    await expect.element(list.getByRole("button", { name: "Fix all 1" })).toBeVisible();
+    const write = async (text: string) => {
+      await list.getByRole("button", { name: "Reply", exact: true }).click();
+      await list.getByRole("textbox", { name: "Your reply" }).fill(text);
+    };
+    await write("Too soft. Say it did help.");
+    await list.getByRole("button", { name: "Next change" }).click();
+    await write("Leave that to the discussion.");
+    expect(folder.json("draft.json").body).toContain("Naps prove it.");
+    await list.getByRole("button", { name: "Send replies (2)" }).click();
+    await vi.waitFor(() => {
+      const { textContent } = composer.element();
+      expect(textContent).toMatch(/Naps may help\..*My reply: Too soft\./su);
+      expect(textContent).toMatch(/Name the cost\..*My reply: Leave that/su);
+    });
+    // The change makes way for the next one, and the comment stays until it is settled.
+    await expect.element(list.getByText(/Comment 1 of 1/)).toBeVisible();
+    await closeManuscript();
+  });
+  it("collects comments on suggestions in the message box", async () => {
+    const thread = threadWithHistory("remark", 1);
+    const reply = [
+      "```diff manuscript\n-Naps prove it.\n+Naps may help.\n```",
+      "```comment manuscript\n> Rest is free\nName the cost.\n```",
+    ].join("\n\n");
+    using _environment = installFakeEnvironment(
+      [
+        {
+          ...thread,
+          items: thread.items.map((item) =>
+            item.type === "assistant_message" ? { ...item, text: reply } : item,
+          ),
+        },
+      ],
+      { providers: [CODEX_PROVIDER] },
+    );
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/remark");
+    const composer = page.getByTestId("composer-editor");
+    await expect.element(composer).toBeVisible();
+    // Until its colours are there, a block is a placeholder that nobody can select.
+    await vi.waitFor(
+      () => expect(document.querySelectorAll("pre.diffs code")).toHaveLength(2),
+      10_000,
+    );
+    for (const [i, remark] of ["Why may?", "What cost?"].entries()) {
+      const block = page.getByRole("toolbar", { name: "Code block actions" }).nth(i);
+      const reply = block.getByRole("button", { name: "Reply" });
+      await expect.element(reply).toBeInTheDocument();
+      (reply.element() as HTMLElement).click();
+      await page.getByRole("textbox", { name: "Comment on selected text" }).fill(remark);
+      await userEvent.keyboard("{Enter}");
+      await vi.waitFor(() => expect(composer.element().textContent).toContain(remark));
+    }
+  });
   it("opens a Word file as it is and goes back to the pages before it", async () => {
     using _environment = installFakeEnvironment([], { providers: [CODEX_PROVIDER] });
     using folder = installStudyFolder();
@@ -1747,7 +1941,7 @@ export function registerResearchWorkspaceTests() {
     // A comment is settled by the AI of this chat, not by the ones that look for problems.
     useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
     const remarks = page.getByRole("region", { name: "Suggested changes" });
-    await expect.element(remarks.getByText("Says more than the trial did.")).toBeVisible();
+    await expect.element(remarks.getByText("Says more than the trial did.").first()).toBeVisible();
     await expect.element(remarks.getByRole("button", { name: "Close all 2" })).toBeVisible();
     await remarks.getByRole("button", { name: "Next change" }).click();
     await remarks.getByRole("button", { name: "Later" }).click();
@@ -1819,12 +2013,59 @@ export function registerResearchWorkspaceTests() {
       expect(sent).toMatchObject({ modelSelection: { instanceId: "claudeAgent", model } });
       expect(JSON.stringify(sent)).not.toContain("codex");
     });
-    await page.getByRole("button", { name: "Review, 2 AIs" }).click();
+    // One message by several AIs, then an ordinary chat again, with the ticks kept for next time.
+    await expect.element(page.getByText("Review sent. Back to Chat.")).toBeVisible();
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    await page.getByRole("button", { name: /Ask several AIs/ }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Review/ })
+      .first()
+      .click();
     await expect.element(page.getByText(/leads: it asks the others/)).toBeVisible();
     // Back in an ordinary chat, its own AI answers again.
     await page.getByRole("button", { name: /^Only ask/ }).click();
     await expect.element(page.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
     useChatMaterial.setState(useChatMaterial.getInitialState());
+  });
+  it("saves an attached manuscript in the study and asks before it replaces one", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [CODEX_PROVIDER],
+    });
+    using folder = installStudyFolder();
+    using _uploads = acceptUploads();
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/");
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    const word = async (name: string, markdown: string) =>
+      new File([base64Bytes(await wordFromMarkdown(markdown))], name);
+    const attach = (file: File) => {
+      const files = new DataTransfer();
+      files.items.add(file);
+      const input = document.querySelector<HTMLInputElement>("input[type=file].hidden")!;
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const paper = (result: string) =>
+      "# Introduction\n\nWhy.\n\n# Methods\n\nHow.\n\n# Results\n\n" + result;
+    attach(await word("Letter.docx", "Dear editor, thank you for the reviews."));
+    await expect.element(page.getByText("Letter.docx").first()).toBeVisible();
+    attach(await word("Naps.docx", paper("Naps helped.")));
+    await expect.element(page.getByText("Saved as your manuscript")).toBeVisible();
+    expect(folder.json("draft.json")).toMatchObject({ title: "Naps", body: paper("Naps helped.") });
+
+    attach(await word("Naps 2.docx", paper("Naps did not help.")));
+    await expect.element(page.getByText("Replace your manuscript with this file?")).toBeVisible();
+    expect(folder.json("draft.json").body).toBe(paper("Naps helped."));
+    await page.getByRole("button", { name: "Replace", exact: true }).click();
+    await vi.waitFor(() =>
+      expect(folder.json("draft.json").body).toBe(paper("Naps did not help.")),
+    );
+    expect(folder.json("versions.json").items).toHaveLength(1);
+    await page.getByRole("button", { name: "Open manuscript" }).first().click();
+    const pages = page.getByRole("group", { name: "Manuscript pages" });
+    await expect.element(pages.getByText("Naps did not help.")).toBeVisible();
+    await closeManuscript();
   });
   it("starts every kind of work from the list under the message box", async () => {
     using _environment = installFakeEnvironment([], {

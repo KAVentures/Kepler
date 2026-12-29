@@ -64,6 +64,18 @@ export const isDraft = (value: unknown): value is Draft =>
   Array.isArray(value.sources) &&
   value.sources.every(isSource) &&
   (value.decided === undefined || isStrings(value.decided)) &&
+  (value.replies === undefined ||
+    (isObject(value.replies) && isStrings(Object.values(value.replies)))) &&
+  (value.origins === undefined ||
+    (Array.isArray(value.origins) &&
+      value.origins.every(
+        (origin: unknown) =>
+          isObject(origin) &&
+          typeof origin.id === "string" &&
+          typeof origin.question === "string" &&
+          typeof origin.at === "string" &&
+          isStrings(origin.marks),
+      ))) &&
   (value.later === undefined || isStrings(value.later));
 const isTask = (value: unknown): value is Task =>
   typeof value === "string" && Object.hasOwn(tasks, value);

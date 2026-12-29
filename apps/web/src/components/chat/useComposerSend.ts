@@ -126,6 +126,7 @@ import {
   referencedThreadContexts,
 } from "./composerSend.logic";
 import {
+  endTogether,
   setChatSources,
   withChatMaterial,
   useChatMaterial,
@@ -1247,6 +1248,7 @@ export function useComposerSend(input: ComposerSendInput) {
     );
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
+    const togetherForSend = useChatMaterial.getState().modes[threadIdForSend];
     const outgoingMessageText = formatOutgoingPrompt({
       provider: ctxSelectedProvider,
       model: ctxSelectedModel,
@@ -2054,7 +2056,10 @@ export function useComposerSend(input: ComposerSendInput) {
     markMessageSent();
     sendInFlightRef.current = false;
     setSetupQueueSendThreadKey((current) => (current === activeThreadKey ? null : current));
-    if (turnStartSucceeded) setChatSources(threadIdForSend, []);
+    if (turnStartSucceeded) {
+      setChatSources(threadIdForSend, []);
+      if (!/^\/\w+(\s|$)/u.test(messageTextForSend)) endTogether(threadIdForSend, togetherForSend);
+    }
     if (!turnStartSucceeded) {
       setDockedDraftHeroThreadKey((currentThreadKey) =>
         currentThreadKey === activeThreadKey ? null : currentThreadKey,

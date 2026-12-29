@@ -98,6 +98,14 @@ export const tasks = {
     "Use reviewer comments in notes. Prepare a point-by-point response with quoted criticism, proposed response, proposed changes and manuscript locations. Separate proposed from completed edits.",
 };
 export type Task = keyof typeof tasks;
+export type Origin = {
+  /** The reply that made the suggestions. */
+  id: string;
+  question: string;
+  at: string;
+  /** Its suggestions, by who made them and when, or what a comment says. */
+  marks: string[];
+};
 export type Draft = {
   title: string;
   body: string;
@@ -113,10 +121,18 @@ export type Draft = {
   decided?: string[];
   /** Open comments set aside for later, by who wrote them and what they say. */
   later?: string[];
+  /** Which question each open suggestion came from, the newest last. */
+  origins?: Origin[];
+  /** What the researcher answers to an open suggestion and has not sent yet. */
+  replies?: Record<string, string>;
 };
-/** What the draft says, without which suggestions were dealt with or set aside. */
+/** What the draft says, without where its suggestions come from and which were dealt with. */
 export const draftJson = (draft: Draft, space?: number) =>
-  JSON.stringify({ ...draft, decided: undefined, later: undefined }, null, space);
+  JSON.stringify(
+    { ...draft, decided: undefined, later: undefined, origins: undefined, replies: undefined },
+    null,
+    space,
+  );
 export type Stage = "review" | "synthesis" | "verification";
 export type Assignment = { key: string; label: string; role: string; prompt: string };
 /** The exact message stays in the job's own chat, so it is not stored a second time. */

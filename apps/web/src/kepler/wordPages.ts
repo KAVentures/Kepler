@@ -10,7 +10,14 @@ import { diffArrays } from "diff";
 import type JSZip from "jszip";
 import { base64Bytes } from "../lib/base64";
 import { textChanges } from "./textChanges";
-import { plainMarkdown, type WordBlock, wordBlocks, wordNumbering, wordStyles } from "./wordFile";
+import {
+  markdownFromWord,
+  plainMarkdown,
+  type WordBlock,
+  wordBlocks,
+  wordNumbering,
+  wordStyles,
+} from "./wordFile";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -396,6 +403,75 @@ export class WordPages {
       last = kind;
     }
     return text;
+  }
+
+  /**
+   * The whole text for another file format, with undecided changes left out. Each picture becomes
+   * a file in `figures`. Citations read as on the page, or as [S1] without the reference list.
+   */
+  async forExport(numbered: boolean) {
+    const copy = this.doc.cloneNode(true) as Document;
+    const body = kid(copy.documentElement, "body")!;
+    for (const node of this.nodes(body))
+      if (
+        proposedParagraph(node) ||
+        proposedTable(node) ||
+        (numbered && val(kid(kid(node, "pPr"), "pStyle")) === referenceStyle)
+      )
+        node.remove();
+    withoutProposals(body);
+    if (numbered)
+      for (const control of all(body, "sdt")) {
+        const ids = citedIn(control);
+        if (ids) control.replaceWith(textRun(copy, markerText(ids)));
+      }
+    const links = parse(
+      (await this.zip.file("word/_rels/document.xml.rels")?.async("string")) ?? "<none/>",
+    );
+    const targets = new Map(
+      [...links.getElementsByTagName("Relationship")].map((link) => [
+        link.getAttribute("Id") ?? "",
+        link.getAttribute("Target") ?? "",
+      ]),
+    );
+    const pictures = new Map<string, Uint8Array>();
+    const places: { path: string; description: string }[] = [];
+    for (const run of all(body, "r"))
+      for (const holder of run.children) {
+        const tokens: string[] = [];
+        const drawings = [...holder.getElementsByTagName("*")];
+        // The same picture is there a second time for old versions of Word.
+        const modern = drawings.filter(({ localName }) => localName === "blip");
+        for (const blip of modern.length
+          ? modern
+          : drawings.filter(({ localName }) => localName === "imagedata")) {
+          const id = blip.getAttributeNS(R, "embed") || blip.getAttributeNS(R, "id") || "";
+          const target = targets.get(id)?.replace(/^\/word\//u, "") ?? "";
+          const file = this.zip.file("word/" + target);
+          if (!file) continue;
+          const path = "figures/" + target.split("/").at(-1);
+          pictures.set(path, await file.async("uint8array"));
+          const named = drawings.find(({ localName }) => localName === "docPr");
+          places.push({ path, description: named?.getAttribute("descr") ?? "" });
+          tokens.push(`\uE003${places.length - 1}\uE004`);
+        }
+        if (!tokens.length) continue;
+        const text = make(copy, "t");
+        text.textContent = tokens.join("");
+        holder.replaceWith(text);
+      }
+    const { default: Zip } = await import("jszip");
+    const zip = new Zip();
+    for (const [path, file] of Object.entries(this.zip.files))
+      if (!file.dir && !/^word\/media\//u.test(path))
+        zip.file(path, await file.async("uint8array"));
+    zip.file(main, new XMLSerializer().serializeToString(copy));
+    const text = await markdownFromWord(await zip.generateAsync({ type: "uint8array" }));
+    const markdown = text.replaceAll(/\uE003(\d+)\uE004/gu, (_, at: string) => {
+      const { path, description } = places[Number(at)]!;
+      return `![${description.replaceAll(/[[\]\\\n]/gu, " ")}](${path})`;
+    });
+    return { markdown, pictures };
   }
 
   private id() {

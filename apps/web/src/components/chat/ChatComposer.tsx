@@ -281,6 +281,7 @@ import {
 import { AskSeveral } from "../../kepler/AskSeveral";
 import { joinTeam } from "../../kepler/chatMaterial";
 import { useTeam } from "../../kepler/teamLead";
+import { useAttachedManuscript } from "../../kepler/useAttachedManuscript";
 import { ChatSources } from "../../kepler/ChatSources";
 import {
   ComposerAttachButton,
@@ -3968,8 +3969,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       insertLocalFileFallbackPaths: insertLocalFileFallbackPathsStable,
     });
 
+  const keepManuscript = useAttachedManuscript(routeThreadRef, activeProjectId);
   const addComposerAttachmentsAndFocus = (files: File[]) => {
     if (speechInput.freezesEditor) return;
+    if (questionAttachmentTarget === null) void keepManuscript(files);
     const draftKey = attachmentTargetKeyRef.current;
     // Inserting a chip refocuses the editor after the draft renders. Intake can finish after a
     // switch to another chat; leave that chat's focus alone.
@@ -4334,6 +4337,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (folders.length > 0) addComposerFoldersStable(folders);
       if (files.length > 0) {
         const draftKey = attachmentTargetKeyRef.current;
+        if (questionAttachmentTarget === null) void keepManuscript(files);
         void addComposerAttachments(files, {
           skipImageInlineChip: bypassAutoAttachment,
         }).then((inserted) => {

@@ -13,16 +13,16 @@ import {
   DialogTitle,
 } from "../components/ui/dialog";
 import { ChangeChoices } from "./ChangeChoices";
-import { readLatex } from "./latexFile";
+import type { readLatex } from "./latexFile";
 import type { Draft } from "./manuscriptWorkflow";
-import { readPaper } from "./researchPapers";
+import { readManuscript } from "./readManuscript";
 import { Differences } from "./RevisionComparison";
 import { draftFile, shelfFile, wordCount } from "./studyData";
 import { maxFileBytes, studyFile } from "./studyFiles";
 import { FileButton } from "./StudyStatus";
 import { chosenText, textChanges } from "./textChanges";
 import { keepDraft } from "./versions";
-import { inspectWordImport, notesWithComments, type WordComment } from "./wordFile";
+import { notesWithComments, type WordComment } from "./wordFile";
 
 type Props = {
   project: EnvironmentProject;
@@ -31,34 +31,6 @@ type Props = {
   /** Opens a Word file as it is, where the manuscript is shown as pages. */
   openWord?: (file: File) => void;
 };
-
-export async function readPlainText(file: File) {
-  if (file.size > 64000000) throw new Error();
-  const text = await file.text();
-  if (!text.trim() || text.length > 500000) throw new Error();
-  return text;
-}
-
-const latexFile = /\.(?:tex|bib|zip)$/iu;
-
-async function read(project: EnvironmentProject, files: File[]) {
-  if (files.some((item) => latexFile.test(item.name)))
-    return { kind: "latex", ...(await readLatex(project, files)) } as const;
-  const file = files[0]!;
-  if (file.size > 64000000) throw new Error();
-  if (/\.docx$/iu.test(file.name))
-    return { kind: "word", ...(await inspectWordImport(file)) } as const;
-  if (/\.pdf$/iu.test(file.name)) {
-    const pages = await readPaper(file);
-    return {
-      kind: "pdf",
-      text: pages.join("\n\n"),
-      blank: pages.flatMap((p, i) => (p ? [] : [i + 1])),
-    } as const;
-  }
-  if (!/\.(?:md|txt)$/iu.test(file.name)) throw new Error();
-  return { kind: "text", text: await readPlainText(file) } as const;
-}
 
 function LatexNotes({ data }: { data: Awaited<ReturnType<typeof readLatex>> }) {
   const gt = useGT();
@@ -147,7 +119,7 @@ function WordComments({
 type Preview = {
   name: string;
   draft: Draft;
-  result: Promise<Awaited<ReturnType<typeof read>> | null>;
+  result: Promise<Awaited<ReturnType<typeof readManuscript>> | null>;
 };
 
 function Review({
@@ -451,7 +423,7 @@ export function ManuscriptImport({ project, draft, apply, openWord }: Props) {
           setPreview({
             name: files.map((file) => file.name).join(", "),
             draft,
-            result: read(project, files).catch(() => null),
+            result: readManuscript(project, files).catch(() => null),
           });
         }}
       >

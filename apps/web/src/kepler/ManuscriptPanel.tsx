@@ -10,10 +10,12 @@ import {
   type ProposedSource,
   proposedSources,
   type SourceQuote,
+  splitResearchMessage,
   withSourceNumbers,
 } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as DateTime from "effect/DateTime";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
@@ -22,21 +24,32 @@ import { toastManager } from "../components/ui/toast";
 import { useThreadProjection } from "../state/entities";
 import { primaryServerProvidersAtom } from "../state/server";
 import { type Passage, questionAbout } from "./AskAbout";
+import { AskForFormat } from "./AskForFormat";
 import { setTogetherMode, useChatMaterial } from "./chatMaterial";
 import { LatexManuscript, Proposal } from "./LatexManuscript";
 import { type Lost, ManuscriptPages, type Proposed } from "./ManuscriptPages";
-import { chatFolders } from "./manuscriptTarget";
+import { chatFolders, draftPath } from "./manuscriptTarget";
 import { manuscriptSession, saveForReview } from "./manuscriptSession";
 import { FilesDialog } from "./ManuscriptTools";
 import { useLookSummary } from "./MatchPaper";
 import { addNewSources, type NewSources } from "./newSources";
 import { StudyStatus } from "./StudyStatus";
+import type { Origin } from "./manuscriptWorkflow";
 import { draftFile } from "./studyData";
 import { useStudyFile } from "./studyFiles";
 
 const NONE: readonly string[] = [];
 const NO_SOURCES: readonly ProposedSource[] = [];
 const NO_QUOTES: readonly SourceQuote[] = [];
+
+/** Remembers which reply a suggestion on the pages came from. */
+function withMark(origins: readonly Origin[], reply: Omit<Origin, "marks">, mark: string) {
+  if (!origins.some(({ id }) => id === reply.id))
+    return [...origins, { ...reply, marks: [mark] }].slice(-30);
+  return origins.map((origin) =>
+    origin.id === reply.id ? { ...origin, marks: [...origin.marks, mark].slice(-200) } : origin,
+  );
+}
 
 /** What the newest reply with suggestions holds. Older ones were written for older text. */
 function useProposals(threadRef: ScopedThreadRef) {
@@ -59,18 +72,29 @@ function useProposals(threadRef: ScopedThreadRef) {
     ];
     const look = proposedLook(text);
     const sources = proposedSources(text);
-    if (items.length || look || sources.length)
+    if (items.length || look || sources.length) {
+      const asked = messages.slice(0, at).findLast((message) => message.role === "user");
       return {
         items,
+        origin: {
+          id,
+          question: splitResearchMessage(asked?.text ?? "")
+            .question.replaceAll(/\s+/gu, " ")
+            .trim()
+            .slice(0, 160),
+          at: DateTime.formatIso(messages[at]!.createdAt),
+        },
         look,
         lookId: id + ":look",
         sources,
         sourcesId: id + ":sources",
         quotes: proposedQuotes(text),
       };
+    }
   }
   return {
     items: [],
+    origin: null,
     look: null,
     lookId: "",
     sources: NO_SOURCES,
@@ -131,16 +155,22 @@ export function ManuscriptPanel({
   const [lost, setLost] = useState<Readonly<Record<string, Lost | undefined>>>({});
   const [retry, setRetry] = useState("");
   const [files, setFiles] = useState(false);
+  const [format, setFormat] = useState(false);
   const [dismissed, setDismissed] = useState("");
-  const { items, look, lookId, sources, sourcesId, quotes } = useProposals(threadRef);
+  const { items, look, lookId, sources, sourcesId, quotes, origin } = useProposals(threadRef);
   const author = useAuthor(threadRef);
   const asked = useChatMaterial((state) => state.asking[threadRef.threadId]);
   const latex = isLatex(draft.body);
   const ready = status !== "loading";
   const edit = (patch: Partial<typeof draft>) =>
     void file.save({ ...file.getSnapshot().value, ...patch });
-  const settle = (id: string) =>
-    edit({ decided: [...(file.getSnapshot().value.decided ?? []), id].slice(-500) });
+  const settle = (id: string, mark?: string) => {
+    const now = file.getSnapshot().value;
+    edit({
+      decided: [...(now.decided ?? []), id].slice(-500),
+      ...(mark !== undefined && origin && { origins: withMark(now.origins ?? [], origin, mark) }),
+    });
+  };
   const undecided = items.filter(({ id }) => !decided.includes(id));
   const { found, adding, again } = useNewSources(
     project,
@@ -192,6 +222,14 @@ export function ManuscriptPanel({
     setTogetherMode(threadRef.threadId, undefined);
     ask(gt`Change my manuscript so that it settles this:` + "\n\n" + remarks);
   };
+  const reply = (remarks: string) => {
+    setTogetherMode(threadRef.threadId, undefined);
+    ask(
+      gt`My replies to your suggestions for my manuscript. The changes named here are no longer on my pages. Suggest a new change wherever a reply asks for something else:` +
+        "\n\n" +
+        remarks,
+    );
+  };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a request made under a reply waits until the manuscript it is about is open
   useEffect(() => {
     if (!asked || !ready) return;
@@ -230,9 +268,14 @@ export function ManuscriptPanel({
           {problem ? gt`Not saved` : saving ? gt`Saving…` : gt`Saved`}
         </span>
         {latex && (
-          <Button size="sm" variant="outline" onClick={() => setFiles(true)}>
-            <T>Open a file or an earlier version</T>
-          </Button>
+          <>
+            <Button size="sm" variant="outline" onClick={() => setFiles(true)}>
+              <T>Open a file or an earlier version</T>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setFormat(true)}>
+              <T>Ask AI for another format…</T>
+            </Button>
+          </>
         )}
       </div>
       {retry && (
@@ -347,6 +390,7 @@ export function ManuscriptPanel({
           edit={edit}
           ask={ask}
           fix={fix}
+          reply={reply}
         />
       )}
       {files && (
@@ -357,6 +401,15 @@ export function ManuscriptPanel({
           session={manuscriptSession(project)}
           edit={edit}
           close={() => setFiles(false)}
+        />
+      )}
+      {format && (
+        <AskForFormat
+          latex
+          manuscript={draftPath(threadRef)}
+          project={project}
+          close={() => setFormat(false)}
+          ask={ask}
         />
       )}
     </div>
