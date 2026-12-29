@@ -108,6 +108,7 @@ import { loneVideoFrame } from "@t3tools/client-runtime/lone-video-frame";
 import { linkPastedSecretReferences } from "@t3tools/client-runtime/secret-request";
 import { SavedSecretChip } from "./SavedSecretChip";
 import { splitResearchMessage } from "@t3tools/client-runtime/research-room";
+import { ReviewerActivity } from "../../kepler/ReviewerActivity";
 import { AskedModels } from "../../kepler/AskSeveral";
 import { SentSources } from "../../kepler/ChatSources";
 import { UserMessageContextReferenceChip } from "./UserMessageContextChips";
@@ -1186,7 +1187,16 @@ function UserTimelineRow({
     <>
       {sentSources.length > 0 && <SentSources sources={sentSources} />}
       {askedModels.length > 0 && (
-        <AskedModels environmentId={ctx.activeThreadEnvironmentId} models={askedModels} />
+        <>
+          <AskedModels environmentId={ctx.activeThreadEnvironmentId} models={askedModels} />
+          {ctx.threadRef && (
+            <ReviewerActivity
+              threadRef={ctx.threadRef}
+              runId={row.message.runId}
+              models={askedModels}
+            />
+          )}
+        </>
       )}
     </>
   );
