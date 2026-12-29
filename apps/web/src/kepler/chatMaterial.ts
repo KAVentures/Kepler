@@ -35,6 +35,12 @@ export const setAskedModels = (threadId: string, models: readonly AskedModel[]) 
   useChatMaterial.setState((state) => ({ models: { ...state.models, [threadId]: models } }));
 export const setTogetherMode = (threadId: string, mode: TogetherMode | undefined) =>
   useChatMaterial.setState((state) => ({ modes: { ...state.modes, [threadId]: mode } }));
+/** Picking a model while several AIs work together adds it to them, and it then leads. */
+export function joinTeam(threadId: string, team: readonly AskedModel[], model: AskedModel) {
+  const same = (other: AskedModel) =>
+    other.instanceId === model.instanceId && other.model === model.model;
+  if (team.length && !team.some(same)) setAskedModels(threadId, [...team, model]);
+}
 export const setChatSources = (threadId: string, sources: readonly Source[]) =>
   useChatMaterial.setState((state) => ({ sources: { ...state.sources, [threadId]: sources } }));
 

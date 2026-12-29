@@ -93,12 +93,16 @@ export function AskSeveral({
   entries,
   options,
   writer,
+  lead,
 }: {
   threadRef: ScopedThreadRef;
   write: WriteRequest;
   entries: readonly ProviderInstanceEntry[];
   options: ReadonlyMap<ProviderInstanceId, readonly AppModelOption[]>;
+  /** The AI of the chat itself. */
   writer: AskedModel;
+  /** Who takes the next message. */
+  lead: AskedModel;
 }) {
   const gt = useGT();
   const names = useModeNames();
@@ -340,7 +344,9 @@ export function AskSeveral({
                     ? gt`Pick two or more.`
                     : missing > 0
                       ? gt`Pick at least one more.`
-                      : gt`Stays on in this chat until you choose Chat again.`}
+                      : asked.some(same(lead))
+                        ? gt`${{ name: nameOf(lead) }} leads: it asks the others and writes up the answers. Only the AIs you tick are used. Stays on in this chat until you choose Chat again.`
+                        : gt`This chat cannot change AI right now, so ${{ name: nameOf(lead) }} asks the others and writes up the answers. Start a new chat to use only the AIs you tick.`}
               </p>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button

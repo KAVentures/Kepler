@@ -14,7 +14,7 @@ export function useModeHints(name: string) {
     compare: gt`Each AI answers on its own. You see the answers next to each other.`,
     discuss: gt`Each AI answers, reads what the others said and answers again.`,
     review: gt`Other AIs look for problems in an answer or in your manuscript.`,
-    synthesize: gt`Each AI answers on its own. ${{ name }} puts the answers together into one.`,
+    synthesize: gt`Each AI answers on its own, and one of them puts the answers together.`,
   };
 }
 

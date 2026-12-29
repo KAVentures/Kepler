@@ -21,7 +21,9 @@ Choose **Chat** under the message box to change who answers. **Chat** means that
 - **Compare**: each AI you tick answers on its own, and you see the answers next to each other.
 - **Discuss**: the AIs answer, read each other's answers and answer again.
 - **Review**: other AIs look for problems in the last answer, your manuscript or whatever you name.
-- **Synthesize**: the AIs answer on their own, and the AI of this chat writes one combined answer.
+- **Synthesize**: the AIs answer on their own, and one of them writes one combined answer.
+
+Only the AIs you tick are used. One of them leads: it passes your question on, waits for the answers and writes them up, which uses a bit more of its account. The AI of the chat leads if you ticked it, and otherwise the first one you ticked that has usage left. The button with the model shows who leads. To let another AI lead, choose it there. If you did not tick it yet, that ticks it. The chat then goes on with the AI that led, and you can change it back at any time.
 
 **Suggest models** ticks AIs for you. It picks them from different companies, because they make different mistakes, and starts with the ones your plans cover. For **Review** it prefers AIs from other companies than the one in your chat.
 

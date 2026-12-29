@@ -4,10 +4,11 @@ import {
   useComposerDraftModelState,
 } from "../../composerDraftStore";
 import { draftModelSelectionApplies } from "../../lib/chatThreadActions";
+import type { AskedModel } from "@t3tools/client-runtime/research-room";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   NO_PROVIDER_MODEL_SELECTION,
@@ -17,6 +18,7 @@ import {
 import { type UnifiedSettings } from "@t3tools/contracts/settings";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import { resolveComposerProviderSelection } from "../ChatView.logic";
+import { teamLead } from "../../kepler/teamLead";
 
 const NO_PROVIDER_MODELS: ServerProvider["models"] = [];
 
@@ -35,6 +37,12 @@ export function useComposerProviderModel(
     readonly projectModelSelection: ModelSelection | null | undefined;
     readonly promptInjectionState: ReturnType<typeof getComposerPromptInjectionState>;
     readonly threadStarted: boolean;
+    /** Kepler: the AIs working together in this chat, one of which takes the message. */
+    readonly team: readonly AskedModel[];
+    readonly getModelDisabledReason: (
+      instanceId: ProviderInstanceId,
+      model: string,
+    ) => string | null;
   },
 ) {
   const {
@@ -49,8 +57,39 @@ export function useComposerProviderModel(
     lockedProvider,
     lockedInstanceId,
     threadStarted,
+    team,
+    getModelDisabledReason,
   } = input;
-  const draftModelState = useComposerDraftModelState(threadRef);
+  const storedModelState = useComposerDraftModelState(threadRef);
+  const pickedInstanceId = draftModelSelectionApplies(storedModelState, threadStarted)
+    ? storedModelState.activeProvider
+    : null;
+  const ownModelSelection =
+    (pickedInstanceId ? storedModelState.modelSelectionByProvider[pickedInstanceId] : null) ??
+    threadModelSelection ??
+    projectModelSelection;
+  const lead = teamLead(
+    team,
+    ownModelSelection,
+    lockedProvider === null
+      ? providerStatuses
+      : providerStatuses.filter(({ driver }) => driver === lockedProvider),
+    getModelDisabledReason,
+  );
+  const leads =
+    lead !== null &&
+    (lead.instanceId !== ownModelSelection?.instanceId || lead.model !== ownModelSelection.model);
+  const draftModelState = leads
+    ? {
+        ...storedModelState,
+        activeProvider: lead.instanceId,
+        modelSelectionByProvider: {
+          ...storedModelState.modelSelectionByProvider,
+          [lead.instanceId]: lead,
+        },
+        modelSelectionExplicit: true,
+      }
+    : storedModelState;
   const providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry> = providerInstanceEntriesFor(
     providerStatuses,
     settings,
@@ -92,6 +131,8 @@ export function useComposerProviderModel(
   });
   return {
     providerInstanceEntries,
+    /** The model of the chat itself while another AI leads the ones working together. */
+    ownModelSelection: leads ? ownModelSelection : null,
     ...selection,
     selectedInstanceId,
     selectedProvider,
