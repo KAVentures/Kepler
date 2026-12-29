@@ -38,6 +38,8 @@ export function AskAbout({
         gt`Does the text describe it correctly?`,
       ]
     : [
+        gt`Check this claim against the cited evidence`,
+        gt`Is this claim overstated?`,
         gt`Make this clearer`,
         gt`Make this shorter`,
         gt`What would a critical reviewer say about this?`,
@@ -48,7 +50,7 @@ export function AskAbout({
       role="dialog"
       aria-label={figure ? gt`Ask about the selected figure` : gt`Ask about the highlighted text`}
       style={{ top }}
-      className="absolute inset-x-3 z-10 space-y-2 rounded-xl border bg-popover p-3 text-sm shadow-lg"
+      className="absolute inset-x-3 z-10 max-h-[60%] space-y-2 overflow-y-auto rounded-xl border bg-popover p-3 text-sm shadow-lg"
       onSubmit={(event) => {
         event.preventDefault();
         if (question.trim()) ask(question.trim());
@@ -75,7 +77,13 @@ export function AskAbout({
       </div>
       <div className="flex flex-wrap gap-1">
         {quick.map((text) => (
-          <Button key={text} size="xs" variant="outline" onClick={() => ask(text)}>
+          <Button
+            key={text}
+            size="xs"
+            className="h-auto max-w-full whitespace-normal text-start"
+            variant="outline"
+            onClick={() => ask(text)}
+          >
             {text}
           </Button>
         ))}
