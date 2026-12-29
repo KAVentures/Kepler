@@ -1860,6 +1860,66 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText("This message may cost money")).not.toBeInTheDocument();
     expect(launch).not.toHaveBeenCalled();
   });
+  it("previews a two-provider review and screens papers beside chat without sending", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+    });
+    using _folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({
+        ...emptyDraft,
+        title: "Sleep and recall",
+        body: "A replication study.",
+      }),
+    });
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(1280, 800);
+    await using _app = await openApp("/");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Literature review").click();
+    await button("Screen papers for a systematic review").click();
+    await expect.element(page.getByText("Systematic review screening")).toBeVisible();
+    await button("Back to sources").click();
+    await button("Go to manuscript").click();
+    const pages = page.getByRole("group", { name: "Manuscript pages" });
+    await expect.element(pages.getByText("A replication study.")).toBeVisible();
+    await button("Review and export").click();
+    await expect.element(page.getByLabelText("Review type")).toHaveValue("Review swarm");
+    const models = page
+      .getByRole("combobox")
+      .filter({ has: page.getByRole("option", { name: "Add a reviewer from Providers" }) });
+    await models.selectOptions(models.getByRole("option", { name: /gpt-5\.4/i }));
+    await models.selectOptions(models.getByRole("option", { name: /Claude Opus 4\.6/ }));
+    await button("Check before sending").click();
+    await expect.element(page.getByText(/manuscript \(words: 3\)/)).toBeVisible();
+    await expect
+      .element(page.getByRole("list", { name: "Who receives this" }).getByRole("listitem").nth(1))
+      .toBeVisible();
+    await button("Evidence and data").click();
+    await expect.element(page.getByText("Analysis data")).toBeVisible();
+    await expect.element(page.getByLabelText("Manuscript text")).not.toBeInTheDocument();
+    await button("Back to manuscript").click();
+    await expect.element(pages.getByText("A replication study.")).toBeVisible();
+    await button("Review and export").click();
+    await button("Review").click();
+    await expect.element(page.getByRole("list", { name: "Who receives this" })).toBeVisible();
+    await button("Back to manuscript").click();
+    pages.getByLabelText("Document input").element().focus();
+    await userEvent.keyboard("Revised ");
+    await button("Review and export").click();
+    await expect.element(button("Check before sending")).toBeVisible();
+    await expect
+      .element(page.getByRole("list", { name: "Who receives this" }))
+      .not.toBeInTheDocument();
+    await button("Check before sending").click();
+    await expect.element(page.getByText(/manuscript \(words: 4\)/)).toBeVisible();
+    await button("Back to manuscript").click();
+    await expect
+      .element(page.getByTestId("composer-editor"))
+      .toHaveTextContent("Help me with a literature review. My question is:");
+    expect(launch).not.toHaveBeenCalled();
+    await closeManuscript();
+  });
   it("previews distinct manuscript reviewer roles before launching two independent chats", async () => {
     using _environment = installFakeEnvironment([], {
       providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
