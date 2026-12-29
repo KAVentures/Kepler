@@ -1,5 +1,8 @@
 import {
   type CitationStyle,
+  isCitationStyle,
+  type OwnCitations,
+  ownCitations,
   type CitedWork,
   isLatex,
   sourceId,
@@ -34,7 +37,8 @@ function citedWorks(draft: Draft, shelf: readonly StudioSource[]) {
     for (const [i, source] of items.entries()) works.set(sourceId(source, i), workOf(source));
   return works;
 }
-export const styleOf = (draft: Draft): CitationStyle => draft.citations ?? "apa";
+export const styleOf = ({ citations }: Draft): CitationStyle | OwnCitations =>
+  isCitationStyle(citations) ? citations : (ownCitations(citations) ?? "apa");
 
 export async function worksOf(study: EnvironmentProject, draft: Draft) {
   const shelf = studyFile(study, shelfFile);

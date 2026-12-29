@@ -29,6 +29,7 @@ import { setTogetherMode, useChatMaterial } from "./chatMaterial";
 import { LatexManuscript, Proposal } from "./LatexManuscript";
 import type { Lost } from "./lostReason";
 import { ManuscriptPages, type Proposed } from "./ManuscriptPages";
+import { CitationPreview } from "./CitationPreview";
 import { chatFolders, draftPath } from "./manuscriptTarget";
 import { manuscriptSession, saveForReview } from "./manuscriptSession";
 import { FilesDialog } from "./ManuscriptTools";
@@ -305,6 +306,9 @@ export function ManuscriptPanel({
           <p>
             <T>Suggested layout:</T> {summary(look)}
           </p>
+          {typeof look.citations === "object" && (
+            <CitationPreview style={look.citations} sources={draft.sources} />
+          )}
           <div className="flex gap-2">
             <Button size="sm" onClick={() => arrange(look)}>
               <T>Use it</T>

@@ -1,6 +1,6 @@
 import {
-  type CitationStyle,
   citationStyles,
+  isCitationStyle,
   type ManuscriptLook,
 } from "@t3tools/client-runtime/research-room";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -21,11 +21,14 @@ import {
   Select,
   SelectItem,
   SelectPopup,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
 import { ManuscriptMenus } from "./ManuscriptMenus";
 import { ManuscriptImport } from "./ManuscriptImport";
+import { AskForCitations } from "./AskForCitations";
+import { setTogetherMode } from "./chatMaterial";
 import { AskForFormat } from "./AskForFormat";
 import type { ManuscriptFormat } from "./manuscriptFormats";
 import { mainPath, styleOf } from "./manuscriptFile";
@@ -165,8 +168,9 @@ export function ManuscriptTools({
 }) {
   const gt = useGT();
   const shelf = useStudyFile(project, shelfFile);
-  const [open, setOpen] = useState<"files" | "match" | "format">();
+  const [open, setOpen] = useState<"files" | "match" | "format" | "citations">();
   const style = styleOf(draft);
+  const own = typeof style === "object" ? style : draft.ownCitations;
   const looks = [
     [gt`Double spaced, for submitting`, submission],
     [gt`Two columns, like a journal`, journal],
@@ -191,6 +195,7 @@ export function ManuscriptTools({
     <div className="flex flex-wrap items-center gap-1.5 px-3">
       <ManuscriptMenus
         threadRef={threadRef}
+        projectId={project.id}
         author={author}
         sources={shelf.value.items}
         cite={(source) =>
@@ -204,14 +209,18 @@ export function ManuscriptTools({
         }
         ask={ask}
       />
-      <Select<CitationStyle>
-        value={style}
+      <Select
+        value={typeof style === "object" ? "own" : style}
         onValueChange={(next) => {
-          if (next && next !== style) void session.cite(next);
+          if (next === "other") setOpen("citations");
+          else if (next === "own") void session.cite(own);
+          else if (isCitationStyle(next)) void session.cite(next);
         }}
       >
         <SelectTrigger aria-label={gt`Citation style`} className="w-32" size="sm">
-          <SelectValue>{citationStyles[style]}</SelectValue>
+          <SelectValue>
+            {typeof style === "object" ? style.name : citationStyles[style]}
+          </SelectValue>
         </SelectTrigger>
         <SelectPopup>
           {Object.entries(citationStyles).map(([key, name]) => (
@@ -219,6 +228,15 @@ export function ManuscriptTools({
               {name}
             </SelectItem>
           ))}
+          {own && (
+            <SelectItem value="own" label={own.name}>
+              {own.name}
+            </SelectItem>
+          )}
+          <SelectSeparator />
+          <SelectItem value="other" label={gt`Other…`}>
+            <T>Other…</T>
+          </SelectItem>
         </SelectPopup>
       </Select>
       <Menu>
@@ -290,6 +308,15 @@ export function ManuscriptTools({
           project={project}
           close={() => setOpen(undefined)}
           ask={(text) => void session.cite().then(() => ask(text))}
+        />
+      )}
+      {open === "citations" && (
+        <AskForCitations
+          close={() => setOpen(undefined)}
+          ask={(text) => {
+            setTogetherMode(threadRef.threadId, undefined);
+            ask(text);
+          }}
         />
       )}
       {open === "match" && (

@@ -1,3 +1,4 @@
+import { withStyleGuide } from "./ownCitations.ts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   applyChange,
@@ -44,6 +45,9 @@ describe("research messages", () => {
         models,
         mode,
       });
+    const guided = researchMessage(withStyleGuide("Use Cell"), { ...together, sources });
+    expect(guided).toContain('"reference"');
+    expect(splitResearchMessage(guided).question).toBe("Use Cell");
     const plain = { sources: [], manuscript: null, models: [] };
     expect(researchMessage("Hello", plain)).toBe("Hello");
     expect(researchMessage("/compact", together)).toBe("/compact");

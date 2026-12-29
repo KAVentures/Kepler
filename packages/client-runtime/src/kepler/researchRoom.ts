@@ -42,10 +42,12 @@ export * from "./researchMessage.ts";
 export {
   citationStyles,
   type CitationStyle,
+  isCitationStyle,
   type CitedWork,
   formatCitations,
   type StyledText,
 } from "./citationStyles.ts";
+export { type OwnCitations, ownCitations, withStyleGuide } from "./ownCitations.ts";
 export { roomBilling, tightestWindow, type Billing } from "./roomBilling.ts";
 export {
   auditCitations,

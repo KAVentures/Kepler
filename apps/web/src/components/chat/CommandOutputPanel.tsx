@@ -166,11 +166,14 @@ export function CommandOutputNotice({ path }: { path: string | null }) {
 const MIN_OUTPUT_HEIGHT = 16;
 const MAX_OUTPUT_HEIGHT = 640;
 
-function OutputResizeHandle({
+export function OutputResizeHandle({
   output,
+  label: named,
   onResize,
 }: {
   output: RefObject<HTMLDivElement | null>;
+  /** Absent for the output of a command. */
+  label?: string;
   onResize: (height: number | undefined) => void;
 }) {
   const gt = useGT();
@@ -180,7 +183,7 @@ function OutputResizeHandle({
   const viewport = useViewportSize();
   const maxHeight = Math.min(MAX_OUTPUT_HEIGHT, Math.floor(viewport.height * 0.6));
   const resize = (next: number) => onResize(Math.max(minHeight, Math.min(maxHeight, next)));
-  const label = gt`Resize command output`;
+  const label = named ?? gt`Resize command output`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- track the actual panel size, including any horizontal scrollbar, for keyboard resizing
   useLayoutEffect(() => {
     const log = output.current;

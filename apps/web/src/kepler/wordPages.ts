@@ -1,5 +1,6 @@
 import {
   type CitationStyle,
+  type OwnCitations,
   type CitedWork,
   figuresIn,
   type ManuscriptLook,
@@ -927,7 +928,7 @@ export class WordPages {
    * citation stays a field that knows its sources, so the style can change at any time. Sources
    * that are not known keep their number.
    */
-  cite(style: CitationStyle, works: ReadonlyMap<string, CitedWork>) {
+  cite(style: CitationStyle | OwnCitations, works: ReadonlyMap<string, CitedWork>) {
     const places: { control: Element; ids: string[] }[] = [];
     for (const paragraph of all(this.body, "p")) {
       const found = Array.from(

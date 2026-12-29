@@ -387,7 +387,7 @@ function Open({
           <summary className="cursor-pointer text-xs text-muted-foreground">
             <T>All suggestions, by message</T>
           </summary>
-          <div className="max-h-56 overflow-x-hidden overflow-y-auto">
+          <div className="overflow-x-hidden">
             {groups.map(([origin, found]) => {
               const on = found.filter(({ mark }) => ticks.includes(mark)).length;
               const name = origin?.question || gt`Other suggestions`;
@@ -466,7 +466,7 @@ function Open({
               );
             })}
           </div>
-          <div className="flex flex-wrap gap-1.5 pt-2">
+          <div className="sticky bottom-0 -mb-1.5 flex flex-wrap gap-1.5 bg-muted py-2">
             {answered.length > 0 && (
               <Button size="xs" disabled={busy} onClick={() => sendReplies(answered)}>
                 {gt`Send replies (${{ count: answered.length }})`}

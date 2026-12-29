@@ -10,6 +10,7 @@ import {
   roomPrompt,
   sourceId,
   type CitationStyle,
+  type OwnCitations,
   type RoomExcerpt,
   type roomChoices,
 } from "@t3tools/client-runtime/research-room";
@@ -117,7 +118,9 @@ export type Draft = {
   artifact: string;
   filename: string;
   /** How the document shows its citations. APA when nobody chose one. */
-  citations?: CitationStyle;
+  citations?: CitationStyle | OwnCitations;
+  /** The last style that is not in the list, so it can be chosen again. */
+  ownCitations?: OwnCitations;
   /** Suggestions already placed or refused. Kept with the text, so no other device offers them again. */
   decided?: string[];
   /** The mark of each suggestion on the pages, and what the researcher did with it. */

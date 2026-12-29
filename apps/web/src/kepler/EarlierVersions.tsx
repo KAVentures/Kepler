@@ -3,6 +3,7 @@ import { T, useGT } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../components/ui/button";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import type { ManuscriptSession } from "./manuscriptSession";
 import { useTime } from "./StudyStatus";
 import { type Version, versionsFile } from "./studyData";
@@ -62,29 +63,43 @@ export function EarlierVersions({
       aria-label={gt`Earlier versions`}
       className={shown ? "flex flex-1 flex-wrap items-center gap-1.5" : "flex items-center"}
     >
-      <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        aria-label={gt`Go to the version before this`}
-        disabled={busy || at >= versions.length - 1}
-        onClick={() => void go(at + 1)}
+      <SharedTooltipTrigger
+        label={gt`Look at the version before this. Your manuscript stays as it is.`}
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost-muted"
+            aria-label={gt`Go to the version before this`}
+            disabled={busy || at >= versions.length - 1}
+            onClick={() => void go(at + 1)}
+          />
+        }
       >
         <ChevronLeftIcon />
-      </Button>
-      {shown && (
-        <span role="status" className="min-w-0 truncate">
-          {shown.version.name || gt`Earlier version`} · {time(shown.version.at)}
-        </span>
-      )}
-      <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        aria-label={gt`Go to the version after this`}
-        disabled={busy || !shown}
-        onClick={() => void go(at - 1)}
+      </SharedTooltipTrigger>
+      <span role="status" className="min-w-0 truncate">
+        {shown ? (
+          <>
+            {shown.version.name || gt`Earlier version`} · {time(shown.version.at)}
+          </>
+        ) : (
+          <T>Current version</T>
+        )}
+      </span>
+      <SharedTooltipTrigger
+        label={gt`Look at the version after this. Your manuscript stays as it is.`}
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost-muted"
+            aria-label={gt`Go to the version after this`}
+            disabled={busy || !shown}
+            onClick={() => void go(at - 1)}
+          />
+        }
       >
         <ChevronRightIcon />
-      </Button>
+      </SharedTooltipTrigger>
       {shown && (
         <span className="ms-auto flex gap-1.5">
           <Button size="sm" disabled={busy} onClick={() => void use(shown.version)}>
@@ -94,6 +109,14 @@ export function EarlierVersions({
             <T>Back to current</T>
           </Button>
         </span>
+      )}
+      {shown && (
+        <p className="basis-full text-xs text-muted-foreground">
+          <T>
+            You are only looking. Press “Use this version” to bring it back. Your current version is
+            kept too.
+          </T>
+        </p>
       )}
     </div>
   );

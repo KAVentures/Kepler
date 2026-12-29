@@ -1,6 +1,7 @@
 import {
   applyChange,
   type CitationStyle,
+  type OwnCitations,
   figuresIn,
   isLatex,
   type ManuscriptChange,
@@ -276,7 +277,7 @@ export class ManuscriptSession {
     }));
   };
 
-  readonly cite = (style?: CitationStyle) =>
+  readonly cite = (style?: CitationStyle | OwnCitations) =>
     this.change(async (pages, draft) => {
       const next = style ? { ...draft, citations: style } : draft;
       if (style) await studyFile(this.study, draftFile).save(next, true);
@@ -289,7 +290,11 @@ export class ManuscriptSession {
       pages.arrange(look);
       const { citations } = look;
       if (!citations) return true;
-      const next = { ...draft, citations };
+      const next = {
+        ...draft,
+        citations,
+        ...(typeof citations === "object" && { ownCitations: citations }),
+      };
       await studyFile(this.study, draftFile).save(next, true);
       pages.cite(citations, await worksOf(this.study, next));
       return true;

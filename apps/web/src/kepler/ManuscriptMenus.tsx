@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { roomChoices } from "@t3tools/client-runtime/research-room";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT } from "gt-react";
 import { BookMarkedIcon, ChevronDownIcon, MessageCircleIcon } from "lucide-react";
@@ -10,6 +11,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover"
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useRightPanelSheetLayout } from "../hooks/useRightPanelSheetLayout";
 import { useRightPanelStore } from "../rightPanelStore";
+import { useThreadShell } from "../state/entities";
 import { primaryServerProvidersAtom } from "../state/server";
 import { AskMenu } from "./AskMenu";
 import { setTogetherMode, useChatMaterial } from "./chatMaterial";
@@ -20,12 +22,15 @@ import { useResearchTasks } from "./researchTasks";
 /** The work an AI can do, within reach of the pages. */
 export function ManuscriptMenus({
   threadRef,
+  projectId,
   author,
   sources,
   cite,
   ask,
 }: {
   threadRef: ScopedThreadRef;
+  /** The project of the manuscript. */
+  projectId: EnvironmentProject["id"];
   /** The AI of this chat. */
   author: string;
   sources: StudioSource[];
@@ -33,6 +38,8 @@ export function ManuscriptMenus({
   ask: (request: string) => void;
 }) {
   const gt = useGT();
+  // The library beside a chat is the one of the chat's own project.
+  const ownStudy = useThreadShell(threadRef)?.projectId === projectId;
   const several = roomChoices(useAtomValue(primaryServerProvidersAtom)).length > 1;
   const covers = useRightPanelSheetLayout();
   const [asking, setAsking] = useState(false);
@@ -91,6 +98,11 @@ export function ManuscriptMenus({
           <MenuItem onClick={() => setCiting(true)}>
             <T>Cite a source…</T>
           </MenuItem>
+          {ownStudy && (
+            <MenuItem onClick={() => useRightPanelStore.getState().open(threadRef, "sources")}>
+              <T>Sources library</T>
+            </MenuItem>
+          )}
           <MenuSeparator />
           {[tasks.find, tasks.check].map(({ label, hint, request }) => (
             <MenuItem key={label} onClick={() => send(request)}>

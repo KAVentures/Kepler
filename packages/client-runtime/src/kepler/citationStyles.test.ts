@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { type CitationStyle, type CitedWork, formatCitations } from "./citationStyles.ts";
+import { proposedLook } from "./manuscriptChanges.ts";
 
 const works = new Map<string, CitedWork>([
   [
@@ -106,5 +107,42 @@ describe("citation styles", () => {
       "(“Deep learning”, n.d.)",
       "Deep learning. (n.d.).",
     ]);
+  });
+
+  it("applies a style that an AI described", () => {
+    const look = (style: unknown) =>
+      proposedLook("```json manuscript look\n" + JSON.stringify({ citations: style }) + "\n```");
+    const authors = { given: "J.A.", between: ", ", last: ", and ", most: 3, shown: 1 };
+    const cell = {
+      name: "Cell",
+      cite: { open: "(", close: ")", item: "{names}, {year}", between: "; " },
+      reference:
+        "{authors}[ ({year})]. {title}.[ *{journal}*][ **{volume}**][({issue})][, {pages}].",
+      authors: { ...authors, junk: 1 },
+    };
+    const run = (style: unknown, groups: string[][]) => {
+      const own = look(style)?.citations as CitationStyle;
+      return format(own, groups);
+    };
+    expect(run(cell, [["S1", "S2"], ["S3"]])).toEqual([
+      "(Grady et al., 2019; Lahl and Pietrowsky, 2008)",
+      "(“Deep learning”, n.d.)",
+      "Deep learning.",
+      "Grady, J.S. et al. (2019). Contextualizing music to enhance music therapy. *Psychology of Popular Media Culture* **8**(3), 207–217.",
+      "Lahl, O., and Pietrowsky, R. (2008). Napping and recall. *J Sleep Res* **17**, 3–10.",
+    ]);
+    const numbers = {
+      ...cell,
+      cite: { open: "[", close: "]", item: "{number}", between: ", " },
+      label: "[{number}] ",
+      order: "name",
+    };
+    // The alphabet decides the numbers: Deep learning, Grady, Lahl.
+    expect(run(numbers, [["S2"], ["S1", "S2", "S3"]]).slice(0, 3)).toEqual([
+      "[3]",
+      "[1–3]",
+      "[1] Deep learning.",
+    ]);
+    expect(look({ ...cell, reference: "{authors}" })).toBeNull();
   });
 });

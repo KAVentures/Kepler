@@ -1648,6 +1648,73 @@ export function registerResearchWorkspaceTests() {
     );
     await closeManuscript();
   });
+  it("takes a citation style from the AI and opens the library from the manuscript", async () => {
+    const thread = threadWithHistory("style", 1);
+    const run = thread.runs[0]!;
+    const style = {
+      name: "Naps Weekly",
+      cite: { open: "[", close: "]", item: "{number}" },
+      reference: "{authors}: {title}[, {year}].",
+      authors: { given: "JA", comma: " " },
+    };
+    using _environment = installFakeEnvironment(
+      [
+        {
+          ...thread,
+          messages: [
+            {
+              id: MessageId.make("style-answer"),
+              threadId: thread.id,
+              runId: run.id,
+              nodeId: null,
+              role: "assistant" as const,
+              text:
+                "```json manuscript look\n" +
+                JSON.stringify({ citations: style }) +
+                "\n```\n\nDone.",
+              attachments: [],
+              streaming: false,
+              createdBy: "agent" as const,
+              creationSource: "provider" as const,
+              createdAt: run.requestedAt,
+              updatedAt: run.requestedAt,
+            },
+          ],
+        },
+      ],
+      { providers: [CODEX_PROVIDER], acceptCommands: true },
+    );
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({ ...emptyDraft, body: "Naps help." }),
+    });
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/style");
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    // An example shows what it does before anything changes.
+    const suggested = page.getByRole("region", { name: "Suggested layout" });
+    await expect.element(suggested.getByText("[1]")).toBeVisible();
+    await expect.element(suggested.getByText(/Smith JA and Lee K/)).toBeVisible();
+    await expect.element(page.getByText("Naps help.")).toBeVisible();
+    await suggested.getByRole("button", { name: "Use it" }).click();
+    const styles = page.getByRole("combobox", { name: "Citation style" });
+    await expect.element(styles).toHaveTextContent("Naps Weekly");
+    expect(folder.json("draft.json").citations.name).toBe("Naps Weekly");
+
+    await styles.click();
+    await page.getByRole("option", { name: "Other…" }).click();
+    await page.getByRole("textbox", { name: "Which citation style?" }).fill("Cell");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(JSON.stringify(dispatchedCommands())).toMatch(/to this style: Cell.*How Kepler takes/),
+    );
+    await page.getByRole("button", { name: "Sources", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Sources library" }).click();
+    await vi.waitFor(() =>
+      expect(JSON.stringify(useRightPanelStore.getState().byThreadKey)).toContain('"sources"'),
+    );
+    await closeManuscript();
+  });
   it("opens a Word file as it is and goes back to the pages before it", async () => {
     using _environment = installFakeEnvironment([], { providers: [CODEX_PROVIDER] });
     using folder = installStudyFolder();

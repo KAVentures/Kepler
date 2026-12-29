@@ -6,6 +6,7 @@ import {
   type TogetherMode,
 } from "./askTogether.ts";
 import { withManuscript, withoutManuscript } from "./manuscriptChanges.ts";
+import { withoutStyleGuide, withStyleGuide } from "./ownCitations.ts";
 import { evidenceAtSend } from "./researchEvidence.ts";
 import { questionAtSend, roomPrompt, type RoomExcerpt } from "./researchRoom.ts";
 
@@ -30,7 +31,8 @@ export function researchMessage(
   if (/^\/\w+(\s|$)/u.test(text)) return text;
   const question = splitResearchMessage(text).question;
   const evidence = sources.length ? roomPrompt("ask", question, sources, []) : question;
-  const message = manuscript === null ? evidence : withManuscript(evidence, manuscript);
+  const guided = withoutStyleGuide(text) === text ? evidence : withStyleGuide(evidence);
+  const message = manuscript === null ? guided : withManuscript(guided, manuscript);
   return mode && models.length >= fewestModels(mode) ? askTogether(message, models, mode) : message;
 }
 
@@ -42,7 +44,7 @@ export function splitResearchMessage(text: string): {
   readonly mode?: TogetherMode | undefined;
 } {
   const { question, models, mode } = splitAskTogether(text);
-  const sent = withoutManuscript(question);
+  const sent = withoutStyleGuide(withoutManuscript(question));
   const sources = evidenceAtSend(sent);
   return { question: sources.length ? questionAtSend(sent) : sent, models, sources, mode };
 }

@@ -1,5 +1,6 @@
 import { type CitationStyle, isCitationStyle } from "./citationStyles.ts";
 import { isLatex } from "./latex.ts";
+import { type OwnCitations, ownCitations } from "./ownCitations.ts";
 
 export interface ManuscriptChange {
   /** Whole lines as they are now. Empty when the text belongs at the end. */
@@ -33,7 +34,7 @@ export interface ManuscriptLook {
   readonly columns: 1 | 2;
   readonly justified: boolean;
   readonly paper: "a4" | "letter";
-  readonly citations?: CitationStyle | undefined;
+  readonly citations?: CitationStyle | OwnCitations | undefined;
 }
 
 // The app hides everything from here on, so sent messages are recognized by these exact words.
@@ -182,7 +183,9 @@ export function proposedLook(answer: string): Partial<ManuscriptLook> | null {
     columns: data.columns === 1 || data.columns === 2 ? data.columns : undefined,
     justified: typeof data.justified === "boolean" ? data.justified : undefined,
     paper: data.paper === "a4" || data.paper === "letter" ? data.paper : undefined,
-    citations: isCitationStyle(data.citations) ? data.citations : undefined,
+    citations: isCitationStyle(data.citations)
+      ? data.citations
+      : (ownCitations(data.citations) ?? undefined),
   };
   const known = Object.entries(look).filter(([, value]) => value !== undefined);
   return known.length ? (Object.fromEntries(known) as Partial<ManuscriptLook>) : null;
