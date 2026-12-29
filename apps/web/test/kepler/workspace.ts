@@ -2017,6 +2017,25 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByText(/Most observations were made/).last()).toBeVisible();
     expect(launch).not.toHaveBeenCalled();
   });
+  it("lets a new researcher try citation checking before creating a project or signing in", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [],
+      emptyHome: { newProjectsRoot: "/home/researcher/Studies" },
+    });
+    const launch = vi.fn(() => Effect.never);
+    using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, launch);
+    await page.viewport(390, 844);
+    await using _app = await openApp("/");
+    await expect.element(page.getByText("/home/researcher/Studies")).toBeVisible();
+    const name = page.getByRole("textbox", { name: "Project name" });
+    await name.fill("Sleep study");
+    await page.getByText("Try an example study without an account").click();
+    await page.getByRole("button", { name: /A · Readmission/ }).click();
+    await page.getByText(/Citation review/).click();
+    await expect.element(page.getByText(/Check which group this number/)).toBeVisible();
+    await expect.element(name).toHaveValue("Sleep study");
+    expect(launch).not.toHaveBeenCalled();
+  });
   it("offers local work without a configured model and shows the next step for a draft", async () => {
     using _environment = installFakeEnvironment([], { providers: [] });
     using _folder = installStudyFolder();
