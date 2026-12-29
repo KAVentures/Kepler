@@ -64,6 +64,14 @@ export const isDraft = (value: unknown): value is Draft =>
   Array.isArray(value.sources) &&
   value.sources.every(isSource) &&
   (value.decided === undefined || isStrings(value.decided)) &&
+  (value.settled === undefined ||
+    (isObject(value.settled) &&
+      Object.values(value.settled).every(
+        (one) =>
+          isObject(one) &&
+          (one.mark === undefined || typeof one.mark === "string") &&
+          (one.done === undefined || one.done === "kept" || one.done === "dropped"),
+      ))) &&
   (value.replies === undefined ||
     (isObject(value.replies) && isStrings(Object.values(value.replies)))) &&
   (value.origins === undefined ||

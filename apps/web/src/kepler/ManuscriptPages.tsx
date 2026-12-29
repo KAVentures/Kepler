@@ -3,11 +3,15 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import * as Schema from "effect/Schema";
+import { OutputResizeHandle } from "../components/chat/CommandOutputPanel";
+import { useLocalStorage } from "../hooks/useLocalStorage";
 import ChatMarkdown from "../components/ChatMarkdown";
 import { Button } from "../components/ui/button";
 import { lazyPanel } from "../lib/lazyPanel";
 import { AskAbout, type Passage } from "./AskAbout";
 import { EarlierVersions, type OldPages } from "./EarlierVersions";
+import type { Lost } from "./lostReason";
 import { manuscriptSession } from "./manuscriptSession";
 import { ManuscriptTools } from "./ManuscriptTools";
 import type { Draft } from "./manuscriptWorkflow";
@@ -24,9 +28,6 @@ export type Proposed = { id: string } & (
   | { kind: "comment"; comment: ManuscriptComment }
 );
 
-/** Why a suggestion is not on the pages. */
-export type Lost = "text" | "picture" | "failed";
-
 /** The manuscript as pages, with what an AI suggests marked on them. */
 export function ManuscriptPages({
   project,
@@ -37,6 +38,7 @@ export function ManuscriptPages({
   author,
   folders,
   settled,
+  decided,
   lost,
   edit,
   ask,
@@ -55,6 +57,7 @@ export function ManuscriptPages({
   folders: () => readonly StudyFolder[];
   /** It is on the pages now, where this mark finds it again. */
   settled: (id: string, mark: string) => void;
+  decided: (items: readonly Suggestion[], keep: boolean) => void;
   lost: (id: string, why: Lost) => void;
   edit: (patch: Partial<Draft>) => void;
   ask: (question: string, passage?: Passage) => void;
@@ -78,6 +81,9 @@ export function ManuscriptPages({
   const [old, setOld] = useState<OldPages | null>(null);
   const [selected, setSelected] = useState<{ passage: Passage; top: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const remarks = useRef<HTMLDivElement>(null);
+  // Zero leaves it to the pages and what there is to show.
+  const [height, setHeight] = useLocalStorage("kepler:suggestions-height", 0, Schema.Finite);
   const placing = useRef(false);
   const refresh = () => void session.review().then(setSuggested);
   const replies = draft.replies ?? {};
@@ -98,14 +104,16 @@ export function ManuscriptPages({
             .comment(next.comment.quote, next.comment.text, author)
             .then((mark) => (mark === null ? { why: "text" } : { mark }))
         : session.suggest(next.change, author, folders());
-    void place
-      .catch(() => ({ why: "failed" as const }))
-      .then((outcome) => {
-        placing.current = false;
-        if ("mark" in outcome) settled(next.id, outcome.mark);
-        else lost(next.id, outcome.why);
-        refresh();
-      });
+    session.place(
+      place
+        .catch(() => ({ why: "failed" as const }))
+        .then((outcome) => {
+          placing.current = false;
+          if ("mark" in outcome) settled(next.id, outcome.mark);
+          else lost(next.id, outcome.why);
+          refresh();
+        }),
+    );
   });
   function select(event: { clientY?: number; target: EventTarget }) {
     const target = event.target as Element;
@@ -239,45 +247,65 @@ export function ManuscriptPages({
           </Button>
         </div>
       )}
-      <Suggestions
-        items={suggested}
-        origins={draft.origins ?? []}
-        basis={basis}
-        later={draft.later ?? []}
-        setLater={(later) => edit({ later })}
-        show={(suggestion) => {
-          setReading(false);
-          session.show(suggestion);
-        }}
-        // The editor refuses every decision while it opens the file again, as after an export.
-        ready={shown !== null && shown === pages.file}
-        replies={replies}
-        write={(mark, text) => {
-          const open = new Set(suggested.map((item) => item.mark));
-          const kept = Object.entries(replies).filter(([other]) => open.has(other));
-          edit({ replies: { ...Object.fromEntries(kept), [mark]: text } });
-        }}
-        decide={async (items, keep) => {
-          await session.decide(items, keep);
-          answered(items);
-          refresh();
-        }}
-        fix={(items) => {
-          void session.remarks(items, replies).then(fix);
-          answered(items);
-        }}
-        reply={async (items) => {
-          const remarks = await session.remarks(items, replies);
-          // A change that has to be different makes way for the next one.
-          await session.decide(
-            items.filter(({ comment }) => !comment),
-            false,
-          );
-          answered(items);
-          refresh();
-          reply(remarks);
-        }}
-      />
+      <div
+        ref={remarks}
+        className="shrink-0 space-y-2 overflow-y-auto empty:hidden"
+        style={{ maxHeight: height || "40%" }}
+      >
+        <Suggestions
+          items={suggested}
+          origins={draft.origins ?? []}
+          basis={basis}
+          later={draft.later ?? []}
+          setLater={(later) => edit({ later })}
+          show={(suggestion) => {
+            setReading(false);
+            session.show(suggestion);
+          }}
+          // The editor refuses every decision while it opens the file again, as after an export.
+          ready={shown !== null && shown === pages.file}
+          replies={replies}
+          write={(mark, text) => {
+            const open = new Set(suggested.map((item) => item.mark));
+            const kept = Object.entries(replies).filter(([other]) => open.has(other));
+            edit({ replies: { ...Object.fromEntries(kept), [mark]: text } });
+          }}
+          decide={async (items, keep) => {
+            await session.decide(items, keep);
+            decided(items, keep);
+            answered(items);
+            refresh();
+          }}
+          fix={(items) => {
+            void session.remarks(items, replies).then(fix);
+            answered(items);
+          }}
+          reply={async (items) => {
+            const said = await session.remarks(items, replies);
+            // A change that has to be different makes way for the next one.
+            await session.decide(
+              items.filter(({ comment }) => !comment),
+              false,
+            );
+            decided(
+              items.filter(({ comment }) => !comment),
+              false,
+            );
+            answered(items);
+            refresh();
+            reply(said);
+          }}
+        />
+      </div>
+      {suggested.length > 0 && (
+        <div className="relative z-10 mx-3 -mt-2 shrink-0">
+          <OutputResizeHandle
+            output={remarks}
+            label={gt`Make the suggestions or the manuscript larger`}
+            onResize={(next) => setHeight(next ?? 0)}
+          />
+        </div>
+      )}
       {reading && (
         <article
           aria-label={gt`Manuscript reading view`}

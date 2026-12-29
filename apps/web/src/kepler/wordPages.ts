@@ -1,5 +1,6 @@
 import {
   type CitationStyle,
+  type OwnCitations,
   type CitedWork,
   figuresIn,
   type ManuscriptLook,
@@ -20,6 +21,8 @@ import {
 } from "./wordFile";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+const W15 = "http://schemas.microsoft.com/office/word/2012/wordml";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const main = "word/document.xml";
@@ -477,6 +480,71 @@ export class WordPages {
   private id() {
     return String(this.nextId++);
   }
+  /** Settles one tracked change, named as `markOf` does. False when it is not open any more. */
+  settle(mark: string, keep: boolean) {
+    const mine = (node: Element | undefined) =>
+      !!node &&
+      node.getAttributeNS(W, "author") +
+        "\n" +
+        String(Date.parse(node.getAttributeNS(W, "date") ?? "")) ===
+        mark;
+    const marks = (name: string) => all(this.doc, name).filter(mine);
+    const [gone, stays] = keep ? ["del", "ins"] : ["ins", "del"];
+    if (!marks(gone!).length && !marks(stays!).length) return false;
+    for (const row of all(this.doc, "tr")) {
+      if (!mine(kid(kid(row, "trPr"), gone!))) continue;
+      const table = row.parentElement;
+      row.remove();
+      if (table && !kids(table, "tr").length) table.remove();
+    }
+    const inText = (node: Element) => !isW(node.parentNode, "rPr", "trPr");
+    for (const node of marks(gone!)) if (inText(node)) node.remove();
+    for (const paragraph of all(this.doc, "p"))
+      if (
+        mine(kid(kid(kid(paragraph, "pPr"), "rPr"), gone!)) &&
+        !kids(paragraph, "r", "sdt", "hyperlink", "ins", "del").length
+      )
+        this.remove(paragraph);
+    for (const node of marks(stays!)) {
+      if (!inText(node)) continue;
+      for (const old of all(node, "delText")) this.livingText(old);
+      unwrap(node);
+    }
+    for (const name of ["ins", "del"]) for (const node of marks(name)) node.remove();
+    return true;
+  }
+  private livingText(old: Element) {
+    const text = make(this.doc, "t");
+    text.setAttribute("xml:space", "preserve");
+    text.textContent = old.textContent;
+    old.replaceWith(text);
+  }
+
+  /** Marks a margin comment as resolved, as Word does. False when it is not open any more. */
+  async resolve(mark: string) {
+    const read = async (path: string) => {
+      const xml = await this.zip.file(path)?.async("string");
+      return xml ? parse(xml) : null;
+    };
+    const path = "word/commentsExtended.xml";
+    const [comments, threads] = [await read("word/comments.xml"), await read(path)];
+    if (!comments || !threads) return false;
+    const bare = (text: string) => text.replaceAll(/\s+/gu, "");
+    for (const comment of all(comments, "comment")) {
+      const words = all(comment, "t").map(({ textContent }) => textContent);
+      if (bare(comment.getAttributeNS(W, "author") + words.join("")) !== bare(mark)) continue;
+      const id = all(comment, "p").at(-1)?.getAttributeNS(W14, "paraId");
+      const thread = [...threads.getElementsByTagNameNS(W15, "commentEx")].find(
+        (one) => id && one.getAttributeNS(W15, "paraId") === id,
+      );
+      if (!thread || thread.getAttributeNS(W15, "done") === "1") continue;
+      thread.setAttributeNS(W15, "w15:done", "1");
+      this.zip.file(path, new XMLSerializer().serializeToString(threads));
+      return true;
+    }
+    return false;
+  }
+
   private mark(name: "ins" | "del", by: Proposer) {
     return make(this.doc, name, { id: this.id(), author: by.author, date: by.at });
   }
@@ -860,7 +928,7 @@ export class WordPages {
    * citation stays a field that knows its sources, so the style can change at any time. Sources
    * that are not known keep their number.
    */
-  cite(style: CitationStyle, works: ReadonlyMap<string, CitedWork>) {
+  cite(style: CitationStyle | OwnCitations, works: ReadonlyMap<string, CitedWork>) {
     const places: { control: Element; ids: string[] }[] = [];
     for (const paragraph of all(this.body, "p")) {
       const found = Array.from(

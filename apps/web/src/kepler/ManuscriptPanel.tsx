@@ -27,14 +27,16 @@ import { type Passage, questionAbout } from "./AskAbout";
 import { AskForFormat } from "./AskForFormat";
 import { setTogetherMode, useChatMaterial } from "./chatMaterial";
 import { LatexManuscript, Proposal } from "./LatexManuscript";
-import { type Lost, ManuscriptPages, type Proposed } from "./ManuscriptPages";
+import type { Lost } from "./lostReason";
+import { ManuscriptPages, type Proposed } from "./ManuscriptPages";
+import { CitationPreview } from "./CitationPreview";
 import { chatFolders, draftPath } from "./manuscriptTarget";
 import { manuscriptSession, saveForReview } from "./manuscriptSession";
 import { FilesDialog } from "./ManuscriptTools";
 import { useLookSummary } from "./MatchPaper";
 import { addNewSources, type NewSources } from "./newSources";
 import { StudyStatus } from "./StudyStatus";
-import type { Origin } from "./manuscriptWorkflow";
+import { type Origin, type Settled, withSettled } from "./manuscriptWorkflow";
 import { draftFile } from "./studyData";
 import { useStudyFile } from "./studyFiles";
 
@@ -164,10 +166,11 @@ export function ManuscriptPanel({
   const ready = status !== "loading";
   const edit = (patch: Partial<typeof draft>) =>
     void file.save({ ...file.getSnapshot().value, ...patch });
-  const settle = (id: string, mark?: string) => {
+  const settle = (id: string, how: Settled = {}) => {
     const now = file.getSnapshot().value;
+    const { mark } = how;
     edit({
-      decided: [...(now.decided ?? []), id].slice(-500),
+      ...withSettled(now, id, how),
       ...(mark !== undefined && origin && { origins: withMark(now.origins ?? [], origin, mark) }),
     });
   };
@@ -303,6 +306,9 @@ export function ManuscriptPanel({
           <p>
             <T>Suggested layout:</T> {summary(look)}
           </p>
+          {typeof look.citations === "object" && (
+            <CitationPreview style={look.citations} sources={draft.sources} />
+          )}
           <div className="flex gap-2">
             <Button size="sm" onClick={() => arrange(look)}>
               <T>Use it</T>
@@ -346,11 +352,11 @@ export function ManuscriptPanel({
               body={draft.body}
               why={lost[item.id]}
               retry={() => setLost((ids) => ({ ...ids, [item.id]: undefined }))}
-              discard={() => settle(item.id)}
+              discard={() => settle(item.id, { done: "dropped" })}
               {...(latex && {
                 keep: (body: string) => {
                   edit({ body });
-                  settle(item.id);
+                  settle(item.id, { done: "kept" });
                 },
               })}
             />
@@ -365,7 +371,11 @@ export function ManuscriptPanel({
                 >
                   <T>Fix</T>
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => settle(item.id)}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => settle(item.id, { done: "kept" })}
+                >
                   <T>Close</T>
                 </Button>
               </div>
@@ -384,7 +394,15 @@ export function ManuscriptPanel({
           waiting={open.filter(({ id }) => !lost[id])}
           basis={basis}
           author={author}
-          settled={settle}
+          settled={(id, mark) => settle(id, { mark })}
+          decided={(suggestions, keep) => {
+            const marks = new Set(suggestions.map(({ mark }) => mark));
+            const { settled = {} } = file.getSnapshot().value;
+            // The chat shows what became of each suggestion.
+            for (const id of Object.keys(settled))
+              if (marks.has(settled[id]?.mark ?? ""))
+                settle(id, { done: keep ? "kept" : "dropped" });
+          }}
           folders={() => chatFolders(threadRef)}
           lost={(id, why) => setLost((ids) => ({ ...ids, [id]: why }))}
           edit={edit}

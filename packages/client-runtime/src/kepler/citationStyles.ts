@@ -1,3 +1,5 @@
+import type { OwnCitations } from "./ownCitations.ts";
+
 export const citationStyles = {
   apa: "APA",
   vancouver: "Vancouver",
@@ -107,15 +109,95 @@ function ranges(numbers: readonly number[], separator: string) {
   return parts.join(separator);
 }
 
+/** Fills the fields of a style's own pattern in, with *italics* and **bold**. */
+function filled(pattern: string, fields: Readonly<Record<string, string>>): StyledText[] {
+  let [italic, bold] = [false, false];
+  let parts: StyledText[] = [];
+  const add = (text: string) => {
+    const before = parts.at(-1)?.text ?? "";
+    // A title can end with the mark that the pattern puts after it.
+    const words = /[.?!]$/u.test(before) ? text.replace(/^\./u, "") : text;
+    if (words) parts.push({ text: words, ...(italic && { italic }), ...(bold && { bold }) });
+  };
+  const write = (some: string) => {
+    for (const [token, field] of some.matchAll(/\*\*|\*|\{(\w+)\}|[^*{]+|\{/gu)) {
+      if (token === "**") bold = !bold;
+      else if (token === "*") italic = !italic;
+      else add(field === undefined ? token : (fields[field] ?? ""));
+    }
+  };
+  for (const [part, inside] of pattern.matchAll(/\[([^[\]]*)\]|[^[]+|\[/gu)) {
+    const used = Array.from((inside ?? "").matchAll(/\{(\w+)\}/gu), ([, field]) => field!);
+    if (inside === undefined || !used.length) write(part);
+    else if (used.every((field) => fields[field])) write(inside);
+  }
+  // Nothing before a missing author leaves its punctuation behind.
+  while (parts[0]) {
+    const start = parts[0].text.replace(/^[\s.,;:]+/u, "");
+    if (start) {
+      parts = [{ ...parts[0], text: start }, ...parts.slice(1)];
+      break;
+    }
+    parts = parts.slice(1);
+  }
+  return parts;
+}
+const plain = (parts: readonly StyledText[]) => parts.map(({ text }) => text).join("");
+
+function ownEntry(
+  { authors: how, reference, noYear }: OwnCitations,
+  work: CitedWork,
+  letter: string,
+) {
+  const [dot, gap] = {
+    "J. A.": [".", " "],
+    "J.A.": [".", ""],
+    "J A": ["", " "],
+    JA: ["", ""],
+    full: ["", ""],
+  }[how.given] as [string, string];
+  const names = work.authors
+    .filter((name) => name.trim())
+    .map(personName)
+    .map(({ family, given }, i) => {
+      const short = how.given === "full" ? given : initials(given, dot, gap);
+      if (!short) return family;
+      return (i ? how.others : how.first) === "family"
+        ? family + how.comma + short
+        : short + " " + family;
+    });
+  const authors =
+    names.length > how.most
+      ? names.slice(0, how.shown).join(how.between) + how.rest
+      : names.length > 1
+        ? names.slice(0, -1).join(how.between) + how.last + names.at(-1)!
+        : names.join("");
+  // Without a year, an optional part goes, and a fixed one says so.
+  const pattern = yearOf(work) ? reference : reference.replaceAll(/\{year\}(?![^[]*\])/gu, noYear);
+  const parts = filled(pattern, {
+    authors,
+    year: yearOf(work) && yearOf(work) + letter,
+    title: work.title.replace(/[\s.]+$/u, ""),
+    journal: work.journal ?? "",
+    volume: work.volume ?? "",
+    issue: work.issue ?? "",
+    pages: pagesOf(work),
+    doi: doiOf(work),
+    link: linkOf(work),
+  });
+  const last = parts.at(-1);
+  if (last) last.text = last.text.trimEnd();
+  return parts;
+}
+
 /** A letter for works that share authors and year, such as 2020a and 2020b. */
-function suffixes(style: CitationStyle, works: ReadonlyMap<string, CitedWork>) {
+function suffixes(short: (work: CitedWork) => string, works: ReadonlyMap<string, CitedWork>) {
   const same = new Map<string, string[]>();
   for (const [id, work] of works) {
-    const key = shortAuthors(style, work) + "|" + yearOf(work);
+    const key = short(work) + "|" + yearOf(work);
     same.set(key, [...(same.get(key) ?? []), id]);
   }
   const letters = new Map<string, string>();
-  if (style === "mla") return letters;
   for (const ids of same.values())
     if (ids.length > 1)
       ids
@@ -259,12 +341,73 @@ function entry(style: CitationStyle, work: CitedWork, letter: string): StyledTex
   return parts;
 }
 
+function byName(
+  ids: string[],
+  works: ReadonlyMap<string, CitedWork>,
+  letters: ReadonlyMap<string, string>,
+) {
+  const order = (id: string) => {
+    const work = works.get(id)!;
+    const families = work.authors.map((name) => personName(name).family).join(" ");
+    return (families || work.title) + " " + yearOf(work) + (letters.get(id) ?? "");
+  };
+  ids.sort((a, b) => order(a).localeCompare(order(b)));
+}
+
+function formatOwn(
+  style: OwnCitations,
+  groups: readonly (readonly string[])[],
+  works: ReadonlyMap<string, CitedWork>,
+) {
+  const { open, close, item, between, raised, and, most } = style.cite;
+  const short = (work: CitedWork) => {
+    const names = work.authors.filter((name) => name.trim()).map((name) => personName(name).family);
+    if (!names.length) return shortAuthors("apa", work);
+    return names.length > most
+      ? names[0]! + " et al."
+      : names.length > 1
+        ? names.slice(0, -1).join(", ") + and + names.at(-1)!
+        : names[0]!;
+  };
+  const numbered = item.includes("{number}");
+  const letters = numbered ? new Map<string, string>() : suffixes(short, works);
+  const ids = [...works.keys()];
+  if (style.order === "name") byName(ids, works, letters);
+  const numbers = new Map(ids.map((id, i) => [id, i + 1]));
+  const one = (number: number, id = ids[number - 1]!) => {
+    const work = works.get(id)!;
+    return plain(
+      filled(item, {
+        number: String(number),
+        names: short(work),
+        year: (yearOf(work) || style.noYear) + (letters.get(id) ?? ""),
+      }),
+    );
+  };
+  return {
+    groups: groups.map((group): StyledText => {
+      const cited = group.flatMap((id) => numbers.get(id) ?? []);
+      const text = numbered
+        ? ranges(cited, "\n")
+            .split("\n")
+            .map((range) => range.replaceAll(/\d+/gu, (number) => one(Number(number))))
+        : cited.map((number) => one(number));
+      return { text: open + text.join(between) + close, ...(raised && { raised }) };
+    }),
+    references: ids.map((id) => {
+      const text = ownEntry(style, works.get(id)!, letters.get(id) ?? "");
+      const label = style.label.replaceAll("{number}", String(numbers.get(id)));
+      return { id, text: label ? [{ text: label }, ...text] : text };
+    }),
+  };
+}
+
 /**
  * Formats every citation of one text. `groups` lists the source ids of each place that cites,
  * in the order they appear.
  */
 export function formatCitations(
-  style: CitationStyle,
+  style: CitationStyle | OwnCitations,
   groups: readonly (readonly string[])[],
   known: ReadonlyMap<string, CitedWork>,
 ) {
@@ -273,8 +416,12 @@ export function formatCitations(
     const work = known.get(id);
     if (work) works.set(id, work);
   }
+  if (typeof style === "object") return formatOwn(style, groups, works);
   const numbers = new Map([...works.keys()].map((id, i) => [id, i + 1]));
-  const letters = isNumeric(style) ? new Map<string, string>() : suffixes(style, works);
+  const letters =
+    isNumeric(style) || style === "mla"
+      ? new Map<string, string>()
+      : suffixes((work) => shortAuthors(style, work), works);
   const cite = (ids: readonly string[]): StyledText => {
     const found = ids.filter((id) => works.has(id));
     if (isNumeric(style)) {
@@ -296,14 +443,7 @@ export function formatCitations(
     return { text: "(" + parts.join("; ") + ")" };
   };
   const ids = [...works.keys()];
-  if (!isNumeric(style)) {
-    const order = (id: string) => {
-      const work = works.get(id)!;
-      const families = work.authors.map((name) => personName(name).family).join(" ");
-      return (families || work.title) + " " + yearOf(work) + (letters.get(id) ?? "");
-    };
-    ids.sort((a, b) => order(a).localeCompare(order(b)));
-  }
+  if (!isNumeric(style)) byName(ids, works, letters);
   const references = ids.map((id) => {
     const text = entry(style, works.get(id)!, letters.get(id) ?? "");
     const number = numbers.get(id)!;

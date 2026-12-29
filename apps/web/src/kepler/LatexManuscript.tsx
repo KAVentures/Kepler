@@ -1,15 +1,11 @@
-import {
-  applyChange,
-  figuresIn,
-  type ManuscriptChange,
-} from "@t3tools/client-runtime/research-room";
+import { applyChange, type ManuscriptChange } from "@t3tools/client-runtime/research-room";
 import { T, useGT } from "gt-react";
 import { useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
 import { AskAbout, type Passage } from "./AskAbout";
 import { LatexDownload } from "./LatexDownload";
-import type { Lost } from "./ManuscriptPages";
+import { type Lost, useLostReason } from "./lostReason";
 import type { Draft } from "./manuscriptWorkflow";
 import { type Basis, SuggestionBasis } from "./SuggestionBasis";
 import { textChanges } from "./textChanges";
@@ -32,7 +28,7 @@ export function Proposal({
   retry?: () => void;
   discard: () => void;
 }) {
-  const gt = useGT();
+  const reason = useLostReason();
   const next = keep ? applyChange(body, change) : null;
   const pieces = textChanges(change.before, change.after) ?? [change];
   return (
@@ -49,20 +45,12 @@ export function Proposal({
           ),
         )}
       </p>
-      {next === null && (
-        <p className="text-muted-foreground">
-          {why === "picture"
-            ? gt`Kepler could not open this picture: ${{ path: figuresIn(change.after)[0]?.path ?? "" }}. Ask the AI to save it as a PNG or JPEG file in your project folder, then try again.`
-            : why === "failed"
-              ? gt`This could not be saved in your manuscript. Nothing was changed.`
-              : gt`Kepler cannot tell where in your manuscript this belongs. Ask again to get a change for the text as it is now.`}
-        </p>
-      )}
+      {next === null && <p className="text-muted-foreground">{reason(why, change)}</p>}
       <SuggestionBasis {...basis} text={change.after} />
       <div className="flex gap-2">
         {next !== null && (
           <Button size="sm" onClick={() => keep?.(next)}>
-            <T>Keep</T>
+            <T>Accept</T>
           </Button>
         )}
         {next === null && why !== "text" && retry && (

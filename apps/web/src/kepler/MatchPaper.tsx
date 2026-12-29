@@ -1,3 +1,4 @@
+import { citationStyles } from "@t3tools/client-runtime/research-room";
 import type { ManuscriptLook } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
@@ -30,6 +31,10 @@ export function useLookSummary() {
       !look.font && look.size && gt`${{ size: look.size }} points`,
       look.lineSpacing && gt`line spacing ${{ spacing: look.lineSpacing }}`,
       look.columns && (look.columns === 2 ? gt`two columns` : gt`one column`),
+      look.citations &&
+        (typeof look.citations === "object"
+          ? gt`citations: ${{ style: look.citations.name }}`
+          : gt`citations: ${{ style: citationStyles[look.citations] }}`),
       look.margin && gt`${{ margin: look.margin }} cm margins`,
       look.justified !== undefined &&
         (look.justified ? gt`even right edge` : gt`uneven right edge`),

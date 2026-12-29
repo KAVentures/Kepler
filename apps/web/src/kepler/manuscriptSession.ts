@@ -1,6 +1,7 @@
 import {
   applyChange,
   type CitationStyle,
+  type OwnCitations,
   figuresIn,
   isLatex,
   type ManuscriptChange,
@@ -59,6 +60,7 @@ export class ManuscriptSession {
   private savedEdits = 0;
   private copied = 0;
   private suggested = 0;
+  private onTheWay: Promise<unknown> = Promise.resolve();
   private queue: Promise<unknown> = Promise.resolve();
   private stopWatching: (() => void) | undefined;
 
@@ -275,7 +277,7 @@ export class ManuscriptSession {
     }));
   };
 
-  readonly cite = (style?: CitationStyle) =>
+  readonly cite = (style?: CitationStyle | OwnCitations) =>
     this.change(async (pages, draft) => {
       const next = style ? { ...draft, citations: style } : draft;
       if (style) await studyFile(this.study, draftFile).save(next, true);
@@ -288,7 +290,11 @@ export class ManuscriptSession {
       pages.arrange(look);
       const { citations } = look;
       if (!citations) return true;
-      const next = { ...draft, citations };
+      const next = {
+        ...draft,
+        citations,
+        ...(typeof citations === "object" && { ownCitations: citations }),
+      };
       await studyFile(this.study, draftFile).save(next, true);
       pages.cite(citations, await worksOf(this.study, next));
       return true;
@@ -414,6 +420,19 @@ export class ManuscriptSession {
     // The reference list holds only what is still cited.
     if ((await this.flush()) && items.some(({ ids }) => ids.length)) await this.recite();
   };
+  /** Lets a decision in the chat wait for a suggestion that is on its way to the pages. */
+  readonly place = (placing: Promise<unknown>) => void (this.onTheWay = placing);
+  readonly placed = () => this.onTheWay;
+  /** Settles a suggestion on the pages, also while they are closed. */
+  readonly settle = async (mark: string, comment: boolean, keep: boolean) => {
+    let open = true;
+    const saved = await this.change(async (pages, draft) => {
+      open = comment ? await pages.resolve(mark) : pages.settle(mark, keep);
+      if (open && !comment) pages.cite(styleOf(draft), await worksOf(this.study, draft));
+      return open;
+    }).catch(() => false);
+    return saved ? null : open || !this.open ? ("failed" as const) : ("gone" as const);
+  };
   private readonly recite = () =>
     this.change(async (pages, draft) => {
       const before = pages.shown();
@@ -424,12 +443,14 @@ export class ManuscriptSession {
   /** Marks a change of an AI on the pages. Without a mark, `why` says why that did not work. */
   readonly suggest = async (
     change: ManuscriptChange,
-    author: string,
+    /** Null makes the change at once, without a mark. */
+    author: string | null,
     folders: readonly StudyFolder[],
   ): Promise<{ mark: string } | { why: "text" | "picture" | "failed" }> => {
     // Word keeps whole seconds, and one time for each change tells them apart.
     this.suggested = Math.max(Date.now(), this.suggested + 1000);
     const at = new Date(this.suggested).toISOString().slice(0, 19) + "Z";
+    const by = author === null ? undefined : { author, at };
     const { pictures, missing } = await picturesOf(folders, change.after);
     if (missing.length) return { why: "picture" };
     let why: "text" | "failed" = "failed";
@@ -443,14 +464,14 @@ export class ManuscriptSession {
         same = body !== null;
         if (!same) why = "text";
         // Nothing to mark means that the manuscript already reads like this.
-        if (body === null || !(await pages.write(body, { author, at }, pictures))) return false;
+        if (body === null || !(await pages.write(body, by, pictures))) return false;
         pages.cite(styleOf(draft), await worksOf(this.study, draft));
         same = false;
         return true;
       },
       { reveal: reveal.replace(/^#+ /u, "").split("[")[0]!.slice(0, 60) },
     ).catch(() => false);
-    return saved || same ? { mark: markOf({ author, date: at }) } : { why };
+    return saved || same ? { mark: markOf({ author: author ?? "", date: at }) } : { why };
   };
   readonly selection = async () => {
     const editor = this.editor;

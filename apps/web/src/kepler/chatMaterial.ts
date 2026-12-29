@@ -110,7 +110,13 @@ export function openPassage(ref: ScopedThreadRef, passage: OpenPassage | undefin
 /** Opens the manuscript and asks the AI of the chat about it. */
 export function askWithManuscript(ref: ScopedThreadRef, text: string) {
   useRightPanelStore.getState().open(ref, "manuscript");
-  useChatMaterial.setState(({ asking }) => ({ asking: { ...asking, [ref.threadId]: text } }));
+  useChatMaterial.setState(({ asking }) => ({
+    // Several requests can come in while the manuscript opens.
+    asking: {
+      ...asking,
+      [ref.threadId]: [asking[ref.threadId], text].filter(Boolean).join("\n\n"),
+    },
+  }));
 }
 
 /** A reply without what only a chat shows. */
