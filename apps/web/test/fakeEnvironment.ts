@@ -620,6 +620,7 @@ const encodedDescriptor = Schema.encodeSync(ExecutionEnvironmentDescriptor)(
 export function installFakeEnvironment(
   fixtures: ReadonlyArray<FakeThread>,
   options?: {
+    readonly emptyHome?: { readonly newProjectsRoot: string };
     readonly acceptCommands?: boolean;
     readonly keybindings?: ResolvedKeybindingsConfig;
     readonly extraProjects?: ReadonlyArray<
@@ -643,18 +644,21 @@ export function installFakeEnvironment(
       options?.settings,
       options?.scratchWorkspaceRoot,
     ),
+    ...(options?.emptyHome ?? {}),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
   dispatched = [];
   acceptCommands = options?.acceptCommands === true;
-  projects = [
-    { ...project, repositoryIdentity: options?.repositoryIdentity ?? null },
-    ...(options?.extraProjects ?? []).map((extra) => ({
-      ...project,
-      ...extra,
-      workspaceRoot: `/workspace/${extra.title}`,
-    })),
-  ];
+  projects = options?.emptyHome
+    ? []
+    : [
+        { ...project, repositoryIdentity: options?.repositoryIdentity ?? null },
+        ...(options?.extraProjects ?? []).map((extra) => ({
+          ...project,
+          ...extra,
+          workspaceRoot: `/workspace/${extra.title}`,
+        })),
+      ];
   publishSnapshots();
   holdCommand = options?.holdCommand ?? (() => false);
   globalThis.fetch = async (input, init) => {
