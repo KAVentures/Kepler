@@ -20,7 +20,8 @@ import {
   updateMain,
   type MainState,
 } from "./versions";
-import { mainPath, readWordFile } from "./manuscriptFile";
+import { readWordFile } from "./largeFiles";
+import { mainPath } from "./manuscriptFile";
 import { markdownFromWord } from "./wordFile";
 
 export function VersionsPanel({

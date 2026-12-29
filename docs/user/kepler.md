@@ -38,6 +38,10 @@ Open **Manuscript** with the **+** in the side panel or from the command palette
 - **Decide on suggestions.** What an AI proposes appears as a tracked change, and its remarks as margin comments. **Keep** or **Discard** each one, or **Keep all**. Until you keep a change, it does not count as part of your text.
 - **Cite.** Click in the text and choose a source under **Cite a source**. Kepler writes the citation and the reference list, and rewrites both when you choose another citation style. Check them against your journal's own rules before you submit.
 - **Change the look.** **Layout** has ready-made looks. **Match a paper you like** takes a PDF, a link, or a description in your own words. Kepler can measure the look only from a PDF. For a link or a description, the AI suggests the changes.
+- **Let the AI cite.** Ask it to find a source for a sentence. It can use the papers in **Sources** or add new ones. Kepler looks each new paper up in Crossref, adds it to **Sources**, and writes the citation and the reference. If it finds no published record, it warns you, so check that the paper exists.
+
+- **Let the AI add a figure.** Ask for a figure from your data, or attach an image and ask for it to be placed. It appears on the page as a suggestion that you keep or discard.
+
 - **Read without the page layout.** **Read text** shows the words at a comfortable size, without figures or comments. **Edit pages** takes you back.
 - **Review and export.** This button opens the review studio in the same panel. Choose reviewers, check what each one receives, then send. **Evidence and data** checks a CSV file for blank cells, repeated rows and repeated IDs on your computer. It changes nothing.
 - **Export** a Word file, or print to PDF.

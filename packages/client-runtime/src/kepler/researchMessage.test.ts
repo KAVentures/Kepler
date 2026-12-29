@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   applyChange,
+  figuresIn,
   proposedChanges,
   proposedComments,
   proposedLook,
+  proposedSources,
   withoutChanges,
+  withSourceNumbers,
 } from "./manuscriptChanges.ts";
 import { researchMessage, splitResearchMessage } from "./researchMessage.ts";
 
@@ -65,6 +68,50 @@ describe("research messages", () => {
     expect(proposedLook(answer)).toEqual({ font: "Arial", columns: 2, citations: "nature" });
     expect(proposedLook("```json manuscript look\n{oops\n```")).toBeNull();
     expect(withoutChanges(answer)).toBe("Done.");
+  });
+
+  it("finds a paragraph an AI did not copy exactly and keeps what it did not mean to change", () => {
+    const body =
+      "## Results\n\nThe **mean** score was “4.2” in the nap group and 3.9 at rest [S1].\n\nWe saw no harm in either of the two groups.";
+    const copied = 'The mean score was "4.2" in the nap group and 3.9 at rest [S1].';
+    const added = "![Scores](figures/a (1).png)\nFigure 1. Scores.";
+    expect(applyChange(body, { before: copied, after: copied + "\n" + added })).toBe(
+      body.replace("[S1].", "[S1].\n\n![Scores](figures/a (1).png)\n\nFigure 1. Scores."),
+    );
+    expect(figuresIn(added)).toMatchObject([{ description: "Scores", path: "figures/a (1).png" }]);
+    expect(applyChange(body, { before: "We saw some harm in one group.", after: "x" })).toBeNull();
+    expect(
+      applyChange(body + "\n\n" + body, { before: copied, after: "Two places look like this." }),
+    ).toBeNull();
+    expect(
+      applyChange("**Figure 1. Naps.**", {
+        before: "Figure 1. Naps.",
+        after: "Figure 1. Naps.\nFigure 2. Rest.",
+      }),
+    ).toBe("**Figure 1. Naps.**\n\nFigure 2. Rest.");
+    const table = "- One\n- Two\n\n| a | b |\n| --- | --- |\n| 1 | 2 |";
+    expect(applyChange("", { before: "", after: table })).toBe(table);
+  });
+
+  it("reads papers to add and cites them by the number they get", () => {
+    const answer =
+      '```json manuscript sources\n[{"id":"new1","title":"Short naps","authors":["Mednick, Sara"],"year":2003,"doi":"https://doi.org/10.1/X"},{"title":""}]\n```\nDone.';
+    expect(proposedSources(answer)).toEqual([
+      {
+        id: "new1",
+        title: "Short naps",
+        authors: ["Mednick, Sara"],
+        year: "2003",
+        journal: "",
+        doi: "10.1/X",
+        url: "",
+      },
+    ]);
+    expect(proposedLook(answer)).toBeNull();
+    expect(withoutChanges(answer)).toBe("Done.");
+    expect(withSourceNumbers("Naps help [new1][S2, new1]; new1 stays.", { new1: "S7" })).toBe(
+      "Naps help [S7][S2, S7]; new1 stays.",
+    );
   });
 
   it("adds text before the references", () => {

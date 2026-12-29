@@ -1427,7 +1427,7 @@ export function registerResearchWorkspaceTests() {
     await expect.element(page.getByTestId("composer-editor")).toBeVisible();
     useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
     // The second change has no certain place, so it can only be discarded.
-    await expect.element(page.getByText(/cannot find this exact text/)).toBeVisible();
+    await expect.element(page.getByText(/cannot tell where in your manuscript/)).toBeVisible();
     await expect.element(page.getByText(/Suggestion 1 of 1/)).toBeVisible();
     // It is marked in the Word file, while the text an AI reads stays as it was.
     const word = async () => {
@@ -1445,6 +1445,91 @@ export function registerResearchWorkspaceTests() {
     expect(await word()).not.toMatch(/<w:(?:ins|del) /);
     await closeManuscript();
   });
+  it("adds a paper the AI found and a picture it saved, and lists the paper in the references", async () => {
+    const thread = threadWithHistory("figure", 1);
+    const run = thread.runs[0]!;
+    const reply = [
+      '```json manuscript sources\n[{"id":"new1","title":"Short naps help","authors":["Mednick, Sara"],"year":"2003","doi":"10.1000/naps"}]\n```',
+      "```diff manuscript\n-Naps help.\n+Naps help [new1].\n```",
+      "```diff manuscript\n+![Scores](figures/scores.png)\n+Figure 1. Scores.\n```",
+      "```diff manuscript\n+![Lost](figures/lost.png)\n```",
+    ].join("\n\n");
+    using _environment = installFakeEnvironment([
+      {
+        ...thread,
+        messages: [
+          {
+            id: MessageId.make("figure-answer"),
+            threadId: thread.id,
+            runId: run.id,
+            nodeId: null,
+            role: "assistant" as const,
+            text: reply,
+            attachments: [],
+            streaming: false,
+            createdBy: "agent" as const,
+            creationSource: "provider" as const,
+            createdAt: run.requestedAt,
+            updatedAt: run.requestedAt,
+          },
+        ],
+      },
+    ]);
+    const canvas = document.createElement("canvas");
+    using folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({ ...emptyDraft, body: "Title\n\nNaps help." }),
+      "figures/scores.png": canvas.toDataURL("image/png").split(",")[1]!,
+    });
+    const real = window.fetch;
+    const fetching = vi.spyOn(window, "fetch").mockImplementation((input, init) =>
+      String(input instanceof Request ? input.url : input).startsWith("https://api.crossref.org/")
+        ? Promise.resolve(
+            Response.json({
+              message: {
+                DOI: "10.1000/naps",
+                title: ["Short naps help"],
+                author: [{ given: "Sara", family: "Mednick" }],
+                issued: { "date-parts": [[2003]] },
+                "container-title": ["Sleep Letters"],
+              },
+            }),
+          )
+        : real(input, init),
+    );
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/figure");
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    await expect
+      .element(page.getByText(/could not open this picture: figures\/lost.png/))
+      .toBeVisible();
+    await expect.element(page.getByText("Added to your sources: Short naps help")).toBeVisible();
+    await expect.element(page.getByText(/Suggestion 1 of 2/)).toBeVisible();
+    expect(folder.json("sources.json").items).toMatchObject([
+      { ref: 1, record: { doi: "10.1000/naps", journal: "Sleep Letters" } },
+    ]);
+    const word = async () => {
+      const { default: Zip } = await import("jszip");
+      const zip = await Zip.loadAsync(folder.files.get("Kepler/Main.docx")!, { base64: true });
+      return zip.file("word/document.xml")!.async("string");
+    };
+    expect(await word()).toContain("<w:drawing>");
+    expect(await word()).toContain("Sleep Letters");
+    await page.getByRole("button", { name: "Keep", exact: true }).click();
+    await expect.element(page.getByText(/Suggestion 1 of 1/)).toBeVisible();
+    await page.getByRole("button", { name: "Keep", exact: true }).click();
+    await vi.waitFor(
+      () =>
+        expect(folder.json("draft.json").body).toBe(
+          "Title\n\nNaps help [S1].\n\nFigure 1. Scores.\n\n## References",
+        ),
+      15_000,
+    );
+    expect(await word()).toMatch(/<w:drawing>[\s\S]*Sleep Letters/u);
+    fetching.mockRestore();
+    await closeManuscript();
+  });
+
   it("launches one supervised chat per selected provider only after review", async () => {
     using _environment = installFakeEnvironment([], {
       providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],

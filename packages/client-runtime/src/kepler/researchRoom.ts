@@ -17,6 +17,7 @@ export * from "./scriptRuns.ts";
 export * from "./askTogether.ts";
 export {
   applyChange,
+  figuresIn,
   type ManuscriptChange,
   type ManuscriptComment,
   type ManuscriptLook,
@@ -24,8 +25,11 @@ export {
   proposedChanges,
   proposedComments,
   proposedLook,
+  type ProposedSource,
+  proposedSources,
   sectionsOf,
   withoutChanges,
+  withSourceNumbers,
 } from "./manuscriptChanges.ts";
 export * from "./researchMessage.ts";
 export {

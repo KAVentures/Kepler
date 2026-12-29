@@ -1,4 +1,5 @@
 import type { DocxExportBlock, DocxExportInline } from "@betteroffice/docx";
+import { figuresIn } from "@t3tools/client-runtime/research-room";
 import { base64Bytes } from "../lib/base64";
 
 const escapeXml = (text: string) =>
@@ -110,6 +111,10 @@ export function wordBlocks(markdown: string) {
       flush();
       // A blank line between items keeps one list; anything else after it starts a new one.
       if (!/^\s*\d+[.)]\s/u.test(lines[i + 1] ?? "")) numbered = false;
+    } else if (figuresIn(line).length) {
+      // Its picture is a file of its own, which only WordPages adds.
+      flush();
+      blocks.push({ text: line.trim(), xml: "" });
     } else if (heading) {
       flush();
       numbered = false;

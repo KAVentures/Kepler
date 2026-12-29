@@ -127,6 +127,36 @@ describe("Word pages", () => {
     expect(await vancouver.pages.text()).toBe(text.replace("[S2][S1]", "[S2]"));
   });
 
+  it("adds a figure and a citation as suggestions, in the order they were made", async () => {
+    const canvas = new OffscreenCanvas(40, 20);
+    canvas.getContext("2d")!.fillRect(0, 0, 40, 20);
+    const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+    const pictures = new Map([
+      ["figures/a.png", { bytes, kind: "png" as const, width: 40, height: 20 }],
+    ]);
+    const pages = await WordPages.open(await wordFromMarkdown("Naps help.\n\nEnd."));
+    const figure = 'Naps help.\n\n![A "b" & c](figures/a.png)\n\nFigure 1. Naps.\n\nEnd.';
+    expect(await pages.write(figure, claude, pictures)).toBe(true);
+    expect(await pages.write("Naps help.\n\nThey are short [S2].\n\nEnd.", claude)).toBe(true);
+    pages.cite("apa", works);
+    const { file, xml, pages: saved } = await again(pages);
+    expect(await saved.text()).toBe("Naps help.\n\nEnd.\n\n## References");
+    const order = ["<w:drawing>", "Figure 1. Naps.", "(Mednick &amp; Nakayama, 2003)", "End."];
+    const places = order.map((part) => xml.indexOf(part));
+    expect(places).toEqual(places.toSorted((a, b) => a - b));
+    expect(places[0]).toBeGreaterThan(0);
+    expect(xml).toContain("Short naps");
+    const zip = await JSZip.loadAsync(file);
+    expect(await zip.file("word/media/kepler1.png")!.async("uint8array")).toEqual(bytes);
+    // The Word engine reads the picture where a reader would see it.
+    const { exportDocxMarkdown } = await import("@betteroffice/docx");
+    const { markdown } = await exportDocxMarkdown(file, {
+      revisionView: "accepted",
+      stories: ["body"],
+    });
+    expect(markdown).toMatch(/!\[/u);
+  });
+
   it("sets the look of the whole document", async () => {
     const pages = await WordPages.open(await wordFromMarkdown(text));
     pages.arrange({

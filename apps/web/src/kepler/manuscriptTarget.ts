@@ -8,6 +8,7 @@ import {
   useLocalStorage,
   writeLocalStorageValue,
 } from "../hooks/useLocalStorage";
+import type { StudyFolder } from "./studyFiles";
 import { readProject, readThreadShell, useProjects } from "../state/entities";
 
 const key = (thread: ScopedThreadRef) => "kepler:manuscript:" + scopedThreadKey(thread);
@@ -28,6 +29,16 @@ export function draftProject(thread: ScopedThreadRef) {
   return id
     ? readProject(scopeProjectRef(thread.environmentId, id as EnvironmentProject["id"]))
     : null;
+}
+/** Where the files are that the AI of a chat names, its own copy of the project first. */
+export function chatFolders(thread: ScopedThreadRef): StudyFolder[] {
+  const shell = readThreadShell(thread);
+  const { environmentId } = thread;
+  const own = shell && readProject(scopeProjectRef(environmentId, shell.projectId));
+  return [shell?.worktreePath, own?.workspaceRoot, draftProject(thread)?.workspaceRoot].flatMap(
+    (workspaceRoot, i, all) =>
+      workspaceRoot && all.indexOf(workspaceRoot) === i ? [{ environmentId, workspaceRoot }] : [],
+  );
 }
 export function draftPath(thread: ScopedThreadRef) {
   const project = draftProject(thread);

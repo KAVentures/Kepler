@@ -1,8 +1,4 @@
-import {
-  applyChange,
-  type ManuscriptChange,
-  type ManuscriptComment,
-} from "@t3tools/client-runtime/research-room";
+import type { ManuscriptChange, ManuscriptComment } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -14,6 +10,7 @@ import { EarlierVersions, type OldPages } from "./EarlierVersions";
 import { manuscriptSession } from "./manuscriptSession";
 import { ManuscriptTools } from "./ManuscriptTools";
 import type { Draft } from "./manuscriptWorkflow";
+import type { StudyFolder } from "./studyFiles";
 import { type Suggestion, Suggestions } from "./Suggestions";
 
 // Resizing across the mobile breakpoint remounts the right panel.
@@ -25,12 +22,16 @@ export type Proposed = { id: string } & (
   | { kind: "comment"; comment: ManuscriptComment }
 );
 
+/** Why a suggestion is not on the pages. */
+export type Lost = "text" | "picture" | "failed";
+
 /** The manuscript as pages, with what an AI suggests marked on them. */
 export function ManuscriptPages({
   project,
   draft,
   waiting,
   author,
+  folders,
   settled,
   lost,
   edit,
@@ -41,9 +42,10 @@ export function ManuscriptPages({
   /** What the newest reply suggests and is not on the pages yet. */
   waiting: readonly Proposed[];
   author: string;
+  /** Where the pictures are that a suggestion names. */
+  folders: () => readonly StudyFolder[];
   settled: (id: string) => void;
-  /** Its place in the text could not be found. */
-  lost: (id: string) => void;
+  lost: (id: string, why: Lost) => void;
   edit: (patch: Partial<Draft>) => void;
   ask: (question: string, passage?: Passage) => void;
 }) {
@@ -69,23 +71,18 @@ export function ManuscriptPages({
     const next = waiting[0];
     if (!next || shown !== pages.file || !shown || old || placing.current) return;
     placing.current = true;
-    const place =
+    const place: Promise<Lost | "placed"> =
       next.kind === "comment"
-        ? session.comment(next.comment.quote, next.comment.text, author)
-        : session.change(
-            async (file, now) => {
-              const body = applyChange(now.body, next.change);
-              // Word keeps whole seconds, and one time for each change tells them apart.
-              const at = new Date(Date.now() + waiting.length * 1000).toISOString();
-              return body !== null && file.write(body, { author, at: at.slice(0, 19) + "Z" });
-            },
-            { reveal: next.change.after.split("\n")[0]!.replace(/^#+ /u, "").slice(0, 60) },
-          );
+        ? session
+            .comment(next.comment.quote, next.comment.text, author)
+            .then((done) => (done ? "placed" : "text"))
+        : session.suggest(next.change, author, folders());
     void place
-      .catch(() => false)
-      .then((done) => {
+      .catch(() => "failed" as const)
+      .then((outcome) => {
         placing.current = false;
-        (done ? settled : lost)(next.id);
+        if (outcome === "placed") settled(next.id);
+        else lost(next.id, outcome);
         refresh();
       });
   });

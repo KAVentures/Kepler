@@ -6,11 +6,14 @@ import {
   proposedChanges,
   proposedComments,
   proposedLook,
+  type ProposedSource,
+  proposedSources,
+  withSourceNumbers,
 } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT } from "gt-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { useThreadProjection } from "../state/entities";
@@ -18,15 +21,18 @@ import { primaryServerProvidersAtom } from "../state/server";
 import { type Passage, questionAbout } from "./AskAbout";
 import { useChatMaterial } from "./chatMaterial";
 import { LatexManuscript, Proposal } from "./LatexManuscript";
-import { ManuscriptPages, type Proposed } from "./ManuscriptPages";
+import { type Lost, ManuscriptPages, type Proposed } from "./ManuscriptPages";
+import { chatFolders } from "./manuscriptTarget";
 import { manuscriptSession, saveForReview } from "./manuscriptSession";
 import { FilesDialog } from "./ManuscriptTools";
 import { useLookSummary } from "./MatchPaper";
+import { addNewSources, type NewSources } from "./newSources";
 import { StudyStatus } from "./StudyStatus";
 import { draftFile } from "./studyData";
 import { useStudyFile } from "./studyFiles";
 
 const NONE: readonly string[] = [];
+const NO_SOURCES: readonly ProposedSource[] = [];
 
 /** What the newest reply with suggestions holds. Older ones were written for older text. */
 function useProposals(threadRef: ScopedThreadRef) {
@@ -48,9 +54,40 @@ function useProposals(threadRef: ScopedThreadRef) {
       })),
     ];
     const look = proposedLook(text);
-    if (items.length || look) return { items, look, lookId: id + ":look" };
+    const sources = proposedSources(text);
+    if (items.length || look || sources.length)
+      return { items, look, lookId: id + ":look", sources, sourcesId: id + ":sources" };
   }
-  return { items: [], look: null, lookId: "" };
+  return { items: [], look: null, lookId: "", sources: NO_SOURCES, sourcesId: "" };
+}
+
+/** Adds the papers a reply cites to the sources, so its changes can use their numbers. */
+function useNewSources(
+  project: EnvironmentProject,
+  papers: readonly ProposedSource[],
+  id: string,
+  wanted: boolean,
+  done: () => void,
+) {
+  const [state, setState] = useState<{ id: string; found: NewSources | "failed" }>();
+  const started = useRef("");
+  const found = state?.id === id ? state.found : undefined;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a finished reply adds its papers to the saved sources once
+  useEffect(() => {
+    if (!wanted || found || started.current === id) return;
+    started.current = id;
+    void addNewSources(project, papers)
+      .catch(() => null)
+      .then((added) => {
+        setState({ id, found: added ?? "failed" });
+        if (added) done();
+      });
+  });
+  const again = () => {
+    started.current = "";
+    setState(undefined);
+  };
+  return { found, adding: wanted && !found, again };
 }
 
 function useAuthor(threadRef: ScopedThreadRef) {
@@ -73,14 +110,41 @@ export function ManuscriptPanel({
   const summary = useLookSummary();
   const { file, value: draft, status, saving, problem } = useStudyFile(project, draftFile);
   const decided = draft.decided ?? NONE;
-  const [lost, setLost] = useState<readonly string[]>([]);
+  const [lost, setLost] = useState<Readonly<Record<string, Lost | undefined>>>({});
   const [retry, setRetry] = useState("");
   const [files, setFiles] = useState(false);
-  const { items, look, lookId } = useProposals(threadRef);
+  const { items, look, lookId, sources, sourcesId } = useProposals(threadRef);
   const author = useAuthor(threadRef);
   const asked = useChatMaterial((state) => state.asking[threadRef.threadId]);
   const latex = isLatex(draft.body);
   const ready = status !== "loading";
+  const edit = (patch: Partial<typeof draft>) =>
+    void file.save({ ...file.getSnapshot().value, ...patch });
+  const settle = (id: string) =>
+    edit({ decided: [...(file.getSnapshot().value.decided ?? []), id].slice(-500) });
+  const undecided = items.filter(({ id }) => !decided.includes(id));
+  const { found, adding, again } = useNewSources(
+    project,
+    sources,
+    sourcesId,
+    ready && sources.length > 0 && (!decided.includes(sourcesId) || undecided.length > 0),
+    () => settle(sourcesId),
+  );
+  const numbers = typeof found === "object" ? found.numbers : null;
+  const open =
+    sources.length && !numbers
+      ? []
+      : undecided.map((item) =>
+          item.kind === "change" && numbers
+            ? {
+                ...item,
+                change: {
+                  ...item.change,
+                  after: withSourceNumbers(item.change.after, numbers),
+                },
+              }
+            : item,
+        );
   const ask = (question: string, passage?: Passage) => {
     const text = passage ? questionAbout(question, passage) : question;
     // The AI reads the saved text, so the newest words have to be there first.
@@ -114,11 +178,6 @@ export function ManuscriptPanel({
         )}
       </div>
     );
-  const edit = (patch: Partial<typeof draft>) =>
-    void file.save({ ...file.getSnapshot().value, ...patch });
-  const settle = (id: string) =>
-    edit({ decided: [...(file.getSnapshot().value.decided ?? []), id].slice(-500) });
-  const open = items.filter(({ id }) => !decided.includes(id));
   const arrange = (next: Partial<ManuscriptLook>) => {
     settle(lookId);
     void manuscriptSession(project).arrange(next);
@@ -178,13 +237,38 @@ export function ManuscriptPanel({
           </div>
         </section>
       )}
+      {adding && (
+        <p role="status" className="px-3 text-muted-foreground">
+          <T>Looking up the suggested sources…</T>
+        </p>
+      )}
+      {found === "failed" && (
+        <div role="alert" className="flex items-center justify-between gap-2 px-3">
+          <T>The suggested sources could not be saved.</T>
+          <Button size="xs" variant="outline" onClick={again}>
+            <T>Try again</T>
+          </Button>
+        </div>
+      )}
+      {typeof found === "object" && found.added.length > 0 && (
+        <p role="status" className="px-3 text-muted-foreground">
+          {gt`Added to your sources: ${{ titles: found.added.join("; ") }}`}
+        </p>
+      )}
+      {typeof found === "object" && found.unsure.length > 0 && (
+        <p role="alert" className="mx-3 rounded-lg border p-2">
+          {gt`Added to your sources, but no published record was found. Check that these exist: ${{ titles: found.unsure.join("; ") }}`}
+        </p>
+      )}
       <ul className="space-y-2 px-3 empty:hidden">
         {open.map((item) =>
-          item.kind === "change" && (latex || lost.includes(item.id)) ? (
+          item.kind === "change" && (latex || lost[item.id]) ? (
             <Proposal
               key={item.id}
               change={item.change}
               body={draft.body}
+              why={lost[item.id]}
+              retry={() => setLost((ids) => ({ ...ids, [item.id]: undefined }))}
               discard={() => settle(item.id)}
               {...(latex && {
                 keep: (body: string) => {
@@ -193,7 +277,7 @@ export function ManuscriptPanel({
                 },
               })}
             />
-          ) : item.kind === "comment" && (latex || lost.includes(item.id)) ? (
+          ) : item.kind === "comment" && (latex || lost[item.id]) ? (
             <li key={item.id} className="space-y-2 rounded-lg border p-3">
               <p className="border-s-2 ps-2 text-muted-foreground">{item.comment.quote}</p>
               <p className="whitespace-pre-wrap">{item.comment.text}</p>
@@ -211,10 +295,11 @@ export function ManuscriptPanel({
           key={project.id}
           project={project}
           draft={draft}
-          waiting={open.filter(({ id }) => !lost.includes(id))}
+          waiting={open.filter(({ id }) => !lost[id])}
           author={author}
           settled={settle}
-          lost={(id) => setLost((ids) => [...ids, id])}
+          folders={() => chatFolders(threadRef)}
+          lost={(id, why) => setLost((ids) => ({ ...ids, [id]: why }))}
           edit={edit}
           ask={ask}
         />
