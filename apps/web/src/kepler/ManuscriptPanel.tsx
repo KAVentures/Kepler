@@ -19,7 +19,7 @@ import { Input } from "../components/ui/input";
 import { useThreadProjection } from "../state/entities";
 import { primaryServerProvidersAtom } from "../state/server";
 import { type Passage, questionAbout } from "./AskAbout";
-import { useChatMaterial } from "./chatMaterial";
+import { setTogetherMode, useChatMaterial } from "./chatMaterial";
 import { LatexManuscript, Proposal } from "./LatexManuscript";
 import { type Lost, ManuscriptPages, type Proposed } from "./ManuscriptPages";
 import { chatFolders } from "./manuscriptTarget";
@@ -159,6 +159,11 @@ export function ManuscriptPanel({
         send(text);
       });
   };
+  const fix = (remarks: string) => {
+    // The AIs that wrote these comments only look for problems. The AI of this chat makes the change.
+    setTogetherMode(threadRef.threadId, undefined);
+    ask(gt`Change my manuscript so that it settles this:` + "\n\n" + remarks);
+  };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a request made under a reply waits until the manuscript it is about is open
   useEffect(() => {
     if (!asked || !ready) return;
@@ -281,9 +286,17 @@ export function ManuscriptPanel({
             <li key={item.id} className="space-y-2 rounded-lg border p-3">
               <p className="border-s-2 ps-2 text-muted-foreground">{item.comment.quote}</p>
               <p className="whitespace-pre-wrap">{item.comment.text}</p>
-              <Button size="sm" variant="outline" onClick={() => settle(item.id)}>
-                <T>Done</T>
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => fix("> " + item.comment.quote + "\n\n" + item.comment.text)}
+                >
+                  <T>Fix</T>
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => settle(item.id)}>
+                  <T>Done</T>
+                </Button>
+              </div>
             </li>
           ) : null,
         )}
@@ -302,6 +315,7 @@ export function ManuscriptPanel({
           lost={(id, why) => setLost((ids) => ({ ...ids, [id]: why }))}
           edit={edit}
           ask={ask}
+          fix={fix}
         />
       )}
       {files && (

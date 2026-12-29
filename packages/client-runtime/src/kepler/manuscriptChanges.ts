@@ -53,7 +53,8 @@ export const withManuscript = (text: string, draft = ownDraft) =>
 - When I ask you to change how the document looks, add one block that opens with \`\`\`json manuscript look and holds an object with "font", "headingFont", "size" (points), "lineSpacing" (1 is single), "paragraphGap" (points), "margin" (cm), "columns" (1 or 2), "justified", "paper" ("a4" or "letter") and "citations" (apa, vancouver, ama, nature, ieee, harvard, chicago or mla). Leave out what should stay as it is.
 - Explain your changes briefly outside the blocks.
 - The document shows citations in the style I chose, but the "body" field holds them as markers such as [S1]. Keep the markers as they are. Never write a citation such as (Smith, 2020) or a reference list yourself: the document makes both from the markers.
-- You can cite every source in ${draft.replace(/draft\.json$/u, "sources.json")}. The one with "ref": 3 is [S3]. To cite or add a paper that is not there, add one block that opens with \`\`\`json manuscript sources and holds a list such as [{"id": "new1", "title": "", "authors": ["Family, Given"], "year": "", "journal": "", "doi": "", "url": ""}], and cite it as [new1] in your changes. Kepler looks it up, adds it to my sources and writes the reference. Only use papers you found or were given, and never invent one.`;
+- You can cite every source in ${draft.replace(/draft\.json$/u, "sources.json")}. The one with "ref": 3 is [S3]. To cite or add a paper that is not there, add one block that opens with \`\`\`json manuscript sources and holds a list such as [{"id": "new1", "title": "", "authors": ["Family, Given"], "year": "", "journal": "", "doi": "", "url": ""}], and cite it as [new1] in your changes. Kepler looks it up, adds it to my sources and writes the reference. Only use papers you found or were given, and never invent one.
+- When I ask you to check my sentences against their sources, go through every sentence that cites one. Find the sentence in that source that says the same: in its "text" in the sources file, in the saved pages under "data/papers" next to it ("data/papers.json" lists their titles), or by opening the paper. Then add one block that opens with \`\`\`json manuscript matches and holds a list such as [{"sentence": "", "source": "S3", "quote": "", "match": "yes"}], with one entry for each sentence and source. Copy the sentence and the quote word for word. "match" is "yes" when the quote says what the sentence says, "partly" when it says less or something slightly different, "no" when the source says otherwise or nothing about it, and "unread" when you could not open the text. Never fill in a quote from memory. Kepler looks for each quote in my saved sources itself. Outside the block, say only what needs my attention, including claims that cite nothing.`;
 
 export function withoutManuscript(text: string) {
   const at = text.lastIndexOf(START);
@@ -102,6 +103,38 @@ export const proposedComments = (answer: string): ManuscriptComment[] =>
     return quote && text ? [{ quote, text }] : [];
   });
 
+/** A sentence of the manuscript beside the sentence of its source that should say the same. */
+export interface SourceMatch {
+  readonly sentence: string;
+  /** The source as the manuscript cites it, such as S3. */
+  readonly source: string;
+  readonly quote: string;
+  readonly match: "yes" | "partly" | "no" | "unread";
+}
+const matchKinds = ["yes", "partly", "no", "unread"] as const;
+
+/** The sentences a reply checked. Null when it checked none. */
+export function sourceMatches(answer: string): SourceMatch[] | null {
+  const block = found(answer, "json").findLast(({ name }) => name === "matches")?.text;
+  if (block === undefined) return null;
+  try {
+    const parsed: unknown = JSON.parse(block);
+    if (!Array.isArray(parsed)) return null;
+    const rows = parsed.flatMap((entry: Record<string, unknown> | null) => {
+      const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+      const sentence = text(entry?.sentence);
+      const source = text(entry?.source).replaceAll(/[[\]]/gu, "").toUpperCase();
+      const match = matchKinds.find((kind) => kind === entry?.match);
+      return sentence && /^S\d+$/u.test(source) && match
+        ? [{ sentence, source, quote: text(entry?.quote), match }]
+        : [];
+    });
+    return rows.length ? rows : null;
+  } catch {
+    return null;
+  }
+}
+
 const between = (value: unknown, least: number, most: number) =>
   typeof value === "number" && value >= least && value <= most ? value : undefined;
 const fontName = (value: unknown) =>
@@ -111,7 +144,9 @@ const fontName = (value: unknown) =>
 
 /** The look a reply proposes, without anything Word could not use. */
 export function proposedLook(answer: string): Partial<ManuscriptLook> | null {
-  const block = found(answer, "json").findLast(({ name }) => name !== "sources")?.text;
+  const block = found(answer, "json").findLast(
+    ({ name }) => name !== "sources" && name !== "matches",
+  )?.text;
   if (block === undefined) return null;
   let data: Record<string, unknown>;
   try {

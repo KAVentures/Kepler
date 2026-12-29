@@ -5539,7 +5539,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
                 {composerAttachButton && activeThreadId ? (
                   <AskSeveral
-                    threadId={activeThreadId}
+                    threadRef={scopeThreadRef(environmentId, activeThreadId)}
+                    write={(next) => {
+                      setPrompt(next(promptRef.current));
+                      requestAnimationFrame(scheduleComposerFocus);
+                    }}
                     entries={providerInstanceEntries}
                     options={modelOptionsByInstance}
                     writer={selectedModelSelection}

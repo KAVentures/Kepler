@@ -1230,10 +1230,14 @@ export function registerResearchWorkspaceTests() {
     await userEvent.keyboard(question);
     await page.getByRole("button", { name: "Literature review" }).click();
     await expect.element(page.getByText("Source library")).toBeVisible();
-    await expect.element(composer).toHaveTextContent(question);
+    // The request goes before the typed words, and another request takes its place.
+    const written = () => composer.element().textContent.replaceAll(/\s+/gu, " ");
+    await vi.waitFor(() => expect(written()).toContain(`My question is: ${question}`));
+    await page.getByRole("button", { name: /^Only ask/ }).click();
     await page.getByRole("button", { name: "Review my work" }).click();
     await expect.element(page.getByLabelText("Document input")).toBeInTheDocument();
-    await expect.element(composer).toHaveTextContent(question);
+    await vi.waitFor(() => expect(written()).toMatch(/^Review my manuscript.*Do not rewrite\.$/u));
+    await page.getByRole("button", { name: /^Only ask/ }).click();
     await page.getByRole("button", { name: "Research together" }).click();
     const pick = page.getByRole("checkbox", { name: /GPT-5.4/ });
     await expect.element(pick).toBeInTheDocument();
@@ -1244,7 +1248,7 @@ export function registerResearchWorkspaceTests() {
     await composer.click();
     await userEvent.keyboard("{Enter}");
     await expect.element(page.getByText("Pick at least one more.")).toBeInTheDocument();
-    await expect.element(composer).toHaveTextContent(question);
+    expect(written()).toContain(question);
     expect(launch).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
     useChatMaterial.setState(useChatMaterial.getInitialState());
@@ -1301,7 +1305,10 @@ export function registerResearchWorkspaceTests() {
     await page.getByRole("button", { name: "Literature review" }).click();
     await vi.waitFor(() => expect(composer.element().textContent).toMatch(/literature\s+review/));
     await expect.element(page.getByText("Source library")).toBeVisible();
+    // Both ask who should do it, and the AI of this chat can always do it alone.
+    await page.getByRole("button", { name: /^Only ask/ }).click();
     await page.getByRole("button", { name: "Review my work" }).click();
+    await page.getByRole("button", { name: /^Only ask/ }).click();
     // What someone types on the pages is the Word file and the text an AI reads.
     const pages = page.getByRole("group", { name: "Manuscript pages" });
     const writing = pages.getByLabelText("Document input");
@@ -1530,6 +1537,129 @@ export function registerResearchWorkspaceTests() {
     await closeManuscript();
   });
 
+  it("goes on from what an answer proposes, and from comments and sources that do not match", async () => {
+    const thread = threadWithHistory("onward", 1);
+    const run = thread.runs[0]!;
+    const matches = [
+      { sentence: "Naps help [S1].", source: "S1", quote: "Naps helped all of them", match: "yes" },
+      {
+        sentence: "Rest is free [S1].",
+        source: "S1",
+        quote: "Rest cost them nothing",
+        match: "yes",
+      },
+    ];
+    const steps = [
+      { label: "Settle the dose", message: "How long should a nap be?", mode: "discuss" },
+      { label: "Shorten it", message: "Make the text shorter.", mode: "chat" },
+    ];
+    const reply = [
+      "Two remarks.",
+      "```comment manuscript\n> Naps help\nSays more than the trial did.\n```",
+      "```json manuscript matches\n" + JSON.stringify(matches) + "\n```",
+      "```json next\n" + JSON.stringify(steps) + "\n```",
+    ].join("\n\n");
+    using _environment = installFakeEnvironment(
+      [
+        {
+          ...thread,
+          items: thread.items.map((item) =>
+            item.type === "assistant_message" ? { ...item, text: reply } : item,
+          ),
+          messages: [
+            {
+              id: MessageId.make("onward-assistant-0"),
+              threadId: thread.id,
+              runId: run.id,
+              nodeId: null,
+              role: "assistant" as const,
+              text: reply,
+              attachments: [],
+              streaming: false,
+              createdBy: "agent" as const,
+              creationSource: "provider" as const,
+              createdAt: run.requestedAt,
+              updatedAt: run.requestedAt,
+            },
+          ],
+        },
+      ],
+      { providers: [CODEX_PROVIDER, CLAUDE_PROVIDER] },
+    );
+    using _folder = installStudyFolder({
+      "Kepler/data/draft.json": JSON.stringify({
+        ...emptyDraft,
+        body: "Title\n\nNaps help [S1]. Rest is free [S1]. Mood rose in most groups [S1].",
+      }),
+      "Kepler/data/sources.json": JSON.stringify({
+        next: 2,
+        items: [{ id: "a", ref: 1, title: "Trial", text: "Naps helped\nall of them." }],
+      }),
+    });
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/" + ENVIRONMENT_ID + "/onward");
+    const composer = page.getByTestId("composer-editor");
+    await expect.element(page.getByText("Two remarks.")).toBeVisible();
+    await expect.element(page.getByText(/json next/)).not.toBeInTheDocument();
+    // An AI cannot vouch for its own quote.
+    await page.getByRole("button", { name: "Show sentences" }).click();
+    await expect.element(page.getByText("Word for word in your saved source.")).toBeVisible();
+    await expect.element(page.getByText(/did not find this quote/)).toBeVisible();
+    await expect.element(page.getByText(/that were not checked: 1/)).toBeVisible();
+    await page.getByRole("button", { name: /Settle the dose/ }).click();
+    await expect.element(page.getByRole("list", { name: "AIs to ask" })).toBeVisible();
+    await page.getByRole("button", { name: "Suggest models" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    expect(useChatMaterial.getState().modes[thread.id]).toBe("discuss");
+    expect(
+      useChatMaterial.getState().models[thread.id]?.map(({ instanceId }) => instanceId),
+    ).toEqual(expect.arrayContaining(["codex", "claudeAgent"]));
+    await vi.waitFor(() =>
+      expect(composer.element().textContent).toContain("How long should a nap be?"),
+    );
+    // A comment is settled by the AI of this chat, not by the ones that look for problems.
+    useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    const remarks = page.getByRole("region", { name: "Suggested changes" });
+    await expect.element(remarks.getByText("Says more than the trial did.")).toBeVisible();
+    await remarks.getByRole("button", { name: "Fix" }).click();
+    await vi.waitFor(() =>
+      expect(composer.element().textContent).toMatch(/settles this:.*Naps help.*Says more/su),
+    );
+    expect(useChatMaterial.getState().modes[thread.id]).toBeUndefined();
+    useChatMaterial.setState(useChatMaterial.getInitialState());
+    await closeManuscript();
+  });
+  it("starts every kind of work from the list under the message box", async () => {
+    using _environment = installFakeEnvironment([], {
+      providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],
+    });
+    using _folder = installStudyFolder();
+    await page.viewport(1400, 900);
+    await using _app = await openApp("/");
+    const composer = page.getByTestId("composer-editor");
+    const choices = page.getByRole("button", { name: "Chat", exact: true });
+    await choices.click();
+    await page.getByRole("button", { name: /Ask several AIs/ }).click();
+    await page.getByRole("button", { name: /^Compare/ }).click();
+    await page.getByRole("button", { name: /^Only ask/ }).click();
+    await choices.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Literature review/ })
+      .click();
+    await page.getByRole("button", { name: "Suggest models" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "Synthesize, 2 AIs" }).click();
+    await page.getByRole("button", { name: "Back to all choices" }).click();
+    await page.getByRole("button", { name: /Review my sources/ }).click();
+    await page.getByRole("button", { name: /Check every sentence/ }).click();
+    await expect.element(choices).toBeVisible();
+    await vi.waitFor(() =>
+      expect(composer.element().textContent).toMatch(/^Check my manuscript against its sources/u),
+    );
+    useChatMaterial.setState(useChatMaterial.getInitialState());
+    await closeManuscript();
+  });
   it("launches one supervised chat per selected provider only after review", async () => {
     using _environment = installFakeEnvironment([], {
       providers: [CODEX_PROVIDER, CLAUDE_PROVIDER],

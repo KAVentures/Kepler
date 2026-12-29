@@ -17,6 +17,8 @@ export const fewestModels = (mode: TogetherMode) => (mode === "review" ? 1 : 2);
 const HEADING = "Ask these AIs separately and give me one combined answer: ";
 
 const EFFORT = "\n- Start each AI with exactly the options written after it.";
+// Not every AI gets the app's own instructions, so the format is said here too.
+const NEXT = `\n- If your answer calls for a next step, end with one block that opens with \`\`\`json next and lists one to three of them: [{"label": "", "message": "", "mode": "chat, compare, discuss, review or synthesize"}].`;
 const effortText = ({ effort }: AskedModel) =>
   effort ? ` with options {"${effort.id}":"${effort.value}"}` : "";
 const effortIn = (after: string): AskedModel["effort"] => {
@@ -52,7 +54,7 @@ const STEPS: Record<TogetherMode, string> = {
 - Ask them for problems only: claims without support, errors, missing alternatives and unclear passages, each with the exact words it is about.
 - Then list the problems in the language of my message, the most serious first, and say which AI raised each one and which of them disagree.${CLOSE}`,
 };
-const modes = ["synthesize", "compare", "discuss", "review"] as const;
+export const togetherModes = ["compare", "discuss", "review", "synthesize"] as const;
 
 /** The question as one AI gets it when it has to ask the others first. */
 export function askTogether(
@@ -64,7 +66,7 @@ export function askTogether(
     (asked) => formatComposerModelMention(asked.instanceId, asked.model) + effortText(asked),
   );
   const effort = models.some((asked) => asked.effort) ? EFFORT : "";
-  return `${splitAskTogether(question).question}\n\n${HEADING}${names.join(", ")}${effort}${STEPS[mode]}`;
+  return `${splitAskTogether(question).question}\n\n${HEADING}${names.join(", ")}${effort}${NEXT}${STEPS[mode]}`;
 }
 
 /** Takes a sent message apart again, so the chat shows the question and who was asked. */
@@ -73,7 +75,7 @@ export function splitAskTogether(text: string): {
   readonly models: ReadonlyArray<AskedModel>;
   readonly mode?: TogetherMode;
 } {
-  const mode = modes.find((candidate) => text.endsWith(STEPS[candidate]));
+  const mode = togetherModes.find((candidate) => text.endsWith(STEPS[candidate]));
   const start = mode ? text.lastIndexOf(`\n\n${HEADING}`) : -1;
   if (!mode || start < 0) return { question: text, models: [] };
   const asked = text.slice(start, -STEPS[mode].length);

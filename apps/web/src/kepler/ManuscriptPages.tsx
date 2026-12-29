@@ -36,6 +36,7 @@ export function ManuscriptPages({
   lost,
   edit,
   ask,
+  fix,
 }: {
   project: EnvironmentProject;
   draft: Draft;
@@ -48,6 +49,8 @@ export function ManuscriptPages({
   lost: (id: string, why: Lost) => void;
   edit: (patch: Partial<Draft>) => void;
   ask: (question: string, passage?: Passage) => void;
+  /** Asks for a change that settles these margin comments. */
+  fix: (remarks: string) => void;
 }) {
   const gt = useGT();
   const session = manuscriptSession(project);
@@ -225,6 +228,9 @@ export function ManuscriptPages({
         decide={async (items, keep) => {
           await session.decide(items, keep);
           refresh();
+        }}
+        fix={(items) => {
+          void session.remarks(items).then(fix);
         }}
       />
       {reading && (

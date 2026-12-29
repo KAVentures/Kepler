@@ -354,6 +354,29 @@ export class ManuscriptSession {
     const found = await this.editor?.readReview().catch(() => null);
     return found ? groupSuggestions(found.revisions, found.comments) : [];
   };
+  /** The words each comment is about, with the comment and its replies, for an AI to act on. */
+  readonly remarks = async (items: readonly Suggestion[]) => {
+    await this.flush();
+    const { wordComments } = await import("./wordFile");
+    const threads = this.open ? await wordComments(this.open.bytes).catch(() => []) : [];
+    const plain = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+    return items
+      .flatMap(({ comment, author }) => {
+        if (!comment) return [];
+        const text = plain(comment.text);
+        const at = threads.findIndex(({ notes }) => plain(notes[0]!.text) === text);
+        // Two comments can say the same about different words.
+        const [thread] = at < 0 ? [] : threads.splice(at, 1);
+        const said = thread?.notes ?? [{ author, text }];
+        return [
+          [
+            ...(thread?.quote ? ["> " + thread.quote] : []),
+            ...said.map((note) => `${note.author}: ${note.text}`),
+          ].join("\n\n"),
+        ];
+      })
+      .join("\n\n");
+  };
   readonly show = ({ ids: [id], comment }: Suggestion) => {
     if (comment) void this.editor?.scrollToComment(comment.id);
     else if (id) void this.editor?.scrollToChange(id);

@@ -46,10 +46,13 @@ export function Suggestions({
   items,
   show,
   decide,
+  fix,
 }: {
   items: readonly Suggestion[];
   show: (item: Suggestion) => void;
   decide: (items: readonly Suggestion[], keep: boolean) => Promise<void>;
+  /** Asks the AI of the chat to do what these comments say. */
+  fix: (items: readonly Suggestion[]) => void;
 }) {
   const gt = useGT();
   const [chosen, setChosen] = useState(0);
@@ -58,6 +61,7 @@ export function Suggestions({
   const item = items[at];
   if (!item) return null;
   const changes = items.filter(({ comment }) => !comment);
+  const comments = items.filter(({ comment }) => comment);
   const go = (by: number) => {
     const next = (at + by + items.length) % items.length;
     setChosen(next);
@@ -94,9 +98,19 @@ export function Suggestions({
         <ChevronRightIcon />
       </Button>
       {item.comment ? (
-        <Button size="xs" variant="outline" disabled={busy} onClick={() => run([item], true)}>
-          <T>Done</T>
-        </Button>
+        <>
+          <Button size="xs" disabled={busy} onClick={() => fix([item])}>
+            <T>Fix</T>
+          </Button>
+          {comments.length > 1 && (
+            <Button size="xs" variant="outline" disabled={busy} onClick={() => fix(comments)}>
+              {gt`Fix all ${{ count: comments.length }}`}
+            </Button>
+          )}
+          <Button size="xs" variant="outline" disabled={busy} onClick={() => run([item], true)}>
+            <T>Done</T>
+          </Button>
+        </>
       ) : (
         <>
           <Button size="xs" disabled={busy} onClick={() => run([item], true)}>

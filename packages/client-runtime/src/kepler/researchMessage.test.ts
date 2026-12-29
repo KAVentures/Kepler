@@ -6,10 +6,13 @@ import {
   proposedComments,
   proposedLook,
   proposedSources,
+  sourceMatches,
   withoutChanges,
   withSourceNumbers,
 } from "./manuscriptChanges.ts";
+import { shownReply } from "./nextSteps.ts";
 import { researchMessage, splitResearchMessage } from "./researchMessage.ts";
+import { findQuote, uncheckedClaims } from "./sourceQuotes.ts";
 
 describe("research messages", () => {
   const models = [
@@ -119,5 +122,41 @@ describe("research messages", () => {
     expect(applyChange(body, { before: "", after: "End." })).toBe(
       body.replace("## References", "End.\n\n## References"),
     );
+  });
+});
+
+describe("sentences beside their sources", () => {
+  const answer =
+    'Two need work.\n\n```json manuscript matches\n[{"sentence":"Naps cut errors by 20% [S1].","source":"[s1]","quote":"Napping re- duced errors ... by 20%","match":"yes"},{"sentence":"x","source":"Smith","match":"yes"}]\n```';
+
+  it("reads them and finds a quote only where it really stands", () => {
+    const matches = sourceMatches(answer)!;
+    expect(matches).toEqual([
+      {
+        sentence: "Naps cut errors by 20% [S1].",
+        source: "S1",
+        quote: "Napping re- duced errors ... by 20%",
+        match: "yes",
+      },
+    ]);
+    expect(proposedLook(answer)).toBeNull();
+    expect(shownReply(answer)).toBe("Two need work.");
+    expect(shownReply(answer.slice(0, -10))).toBe("Two need work.");
+    const pages = [
+      { text: "Methods", page: 1 },
+      { text: "Nap\u00ADping re-\nduced “errors” in all\ngroups by 20%.", page: 2 },
+    ];
+    expect(findQuote("napping reduced errors ... by 20%", pages)?.page).toBe(2);
+    expect(findQuote("napping reduced errors by 20%", pages)).toBeUndefined();
+    expect(findQuote("napping reduced errors ... by 2%", pages)).toBeUndefined();
+    expect(findQuote("errors", pages)).toBeUndefined();
+    expect(findQuote("the change was -0.5 points", [{ text: "The change was 0.5 points" }])).toBe(
+      undefined,
+    );
+  });
+
+  it("names the cited sentences that were left out", () => {
+    const body = "Naps cut errors by 20% [S1]. Mood rose in every group [S1][S2].";
+    expect(uncheckedClaims(body, sourceMatches(answer)!)).toEqual(["Mood rose in every group"]);
   });
 });

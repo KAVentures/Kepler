@@ -324,7 +324,7 @@ async function withThreads(file: File, bytes: Uint8Array) {
 }
 
 /** Unresolved comments with their replies, each with the text it was placed on. */
-async function wordComments(bytes: Uint8Array): Promise<WordComment[]> {
+export async function wordComments(bytes: Uint8Array): Promise<WordComment[]> {
   const { exportDocxStructured } = await import("@betteroffice/docx");
   const { stories } = await exportDocxStructured(bytes, {
     revisionView: "accepted",
