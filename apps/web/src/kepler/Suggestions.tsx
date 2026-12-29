@@ -42,18 +42,95 @@ export function groupSuggestions(
   ];
 }
 
-export function Suggestions({
-  items,
-  show,
-  decide,
-  fix,
-}: {
-  items: readonly Suggestion[];
+/** A comment's own number can change when the file is saved, so what it says names it. */
+const nameOf = ({ author, comment }: Suggestion) => author + "\n" + (comment?.text ?? "");
+
+type Actions = {
   show: (item: Suggestion) => void;
   decide: (items: readonly Suggestion[], keep: boolean) => Promise<void>;
   /** Asks the AI of the chat to do what these comments say. */
   fix: (items: readonly Suggestion[]) => void;
+};
+
+/** What is open on the pages, and the comments set aside for later. */
+export function Suggestions({
+  items,
+  later,
+  setLater,
+  ...actions
+}: Actions & {
+  items: readonly Suggestion[];
+  later: readonly string[];
+  setLater: (later: string[]) => void;
 }) {
+  const saved = items.filter((item) => item.comment && later.includes(nameOf(item)));
+  const names = saved.map(nameOf);
+  return (
+    <>
+      <Open
+        {...actions}
+        items={items.filter((item) => !saved.includes(item))}
+        save={(item) => setLater([...new Set([...names, nameOf(item)])])}
+      />
+      {saved.length > 0 && (
+        <Saved
+          {...actions}
+          items={saved}
+          back={(item) => setLater(names.filter((name) => name !== nameOf(item)))}
+        />
+      )}
+    </>
+  );
+}
+
+function Saved({
+  items,
+  show,
+  decide,
+  fix,
+  back,
+}: Actions & { items: readonly Suggestion[]; back: (item: Suggestion) => void }) {
+  const gt = useGT();
+  return (
+    <details className="mx-3 rounded-lg border px-3 py-1.5">
+      <summary className="cursor-pointer">
+        {gt`Comments saved for later: ${{ count: items.length }}`}
+      </summary>
+      <ul
+        aria-label={gt`Comments saved for later`}
+        className="mt-1 max-h-60 divide-y overflow-y-auto"
+      >
+        {items.map((item) => (
+          <li key={item.key} className="space-y-1.5 py-2">
+            <button type="button" className="block w-full text-start" onClick={() => show(item)}>
+              <span className="block text-xs text-muted-foreground">{item.author}</span>
+              <span className="whitespace-pre-wrap">{item.comment?.text}</span>
+            </button>
+            <div className="flex flex-wrap gap-1.5">
+              <Button size="xs" onClick={() => fix([item])}>
+                <T>Fix</T>
+              </Button>
+              <Button size="xs" variant="outline" onClick={() => back(item)}>
+                <T>Move back</T>
+              </Button>
+              <Button size="xs" variant="outline" onClick={() => void decide([item], true)}>
+                <T>Close</T>
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function Open({
+  items,
+  show,
+  decide,
+  fix,
+  save,
+}: Actions & { items: readonly Suggestion[]; save: (item: Suggestion) => void }) {
   const gt = useGT();
   const [chosen, setChosen] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -107,9 +184,17 @@ export function Suggestions({
               {gt`Fix all ${{ count: comments.length }}`}
             </Button>
           )}
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => run([item], true)}>
-            <T>Done</T>
+          <Button size="xs" variant="outline" disabled={busy} onClick={() => save(item)}>
+            <T>Later</T>
           </Button>
+          <Button size="xs" variant="outline" disabled={busy} onClick={() => run([item], true)}>
+            <T>Close</T>
+          </Button>
+          {comments.length > 1 && (
+            <Button size="xs" variant="outline" disabled={busy} onClick={() => run(comments, true)}>
+              {gt`Close all ${{ count: comments.length }}`}
+            </Button>
+          )}
         </>
       ) : (
         <>

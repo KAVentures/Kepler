@@ -1,5 +1,6 @@
 import type { ManuscriptChange, ManuscriptComment } from "@t3tools/client-runtime/research-room";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import ChatMarkdown from "../components/ChatMarkdown";
@@ -28,6 +29,7 @@ export type Lost = "text" | "picture" | "failed";
 /** The manuscript as pages, with what an AI suggests marked on them. */
 export function ManuscriptPages({
   project,
+  threadRef,
   draft,
   waiting,
   author,
@@ -39,6 +41,7 @@ export function ManuscriptPages({
   fix,
 }: {
   project: EnvironmentProject;
+  threadRef: ScopedThreadRef;
   draft: Draft;
   /** What the newest reply suggests and is not on the pages yet. */
   waiting: readonly Proposed[];
@@ -151,6 +154,8 @@ export function ManuscriptPages({
     <>
       <ManuscriptTools
         project={project}
+        threadRef={threadRef}
+        author={author}
         draft={draft}
         session={session}
         edit={edit}
@@ -221,6 +226,8 @@ export function ManuscriptPages({
       )}
       <Suggestions
         items={suggested}
+        later={draft.later ?? []}
+        setLater={(later) => edit({ later })}
         show={(suggestion) => {
           setReading(false);
           session.show(suggestion);

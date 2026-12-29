@@ -230,6 +230,10 @@ export function ComposerControlsBar(props: {
           runtimeMode={compatibleRuntimeMode}
           runtimeModeOptions={compatibleRuntimeModeOptions}
           onRuntimeModeChange={handleRuntimeModeChange}
+          onSwitchAccount={() => {
+            onModelPickerOpenChange(false);
+            onOpenProviderSetup(selectedInstanceId);
+          }}
         />
       }
       terminalOpen={terminalOpen}

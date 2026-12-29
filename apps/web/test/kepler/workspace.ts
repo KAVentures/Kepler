@@ -1014,7 +1014,8 @@ export function registerResearchWorkspaceTests() {
       artifact: "SECRET,data",
       filename: "SECRET.csv",
       sources,
-      later: "SECRET field",
+      unnamed: "SECRET field",
+      later: ["SECRET comment"],
     };
     const review = {
       id: "audit",
@@ -1507,10 +1508,10 @@ export function registerResearchWorkspaceTests() {
     await using _app = await openApp("/" + ENVIRONMENT_ID + "/figure");
     await expect.element(page.getByTestId("composer-editor")).toBeVisible();
     useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
+    await expect.element(page.getByText("Added to your sources", { exact: true })).toBeVisible();
     await expect
       .element(page.getByText(/could not open this picture: figures\/lost.png/))
       .toBeVisible();
-    await expect.element(page.getByText("Added to your sources: Short naps help")).toBeVisible();
     await expect.element(page.getByText(/Suggestion 1 of 2/)).toBeVisible();
     expect(folder.json("sources.json").items).toMatchObject([
       { ref: 1, record: { doi: "10.1000/naps", journal: "Sleep Letters" } },
@@ -1540,6 +1541,14 @@ export function registerResearchWorkspaceTests() {
   it("goes on from what an answer proposes, and from comments and sources that do not match", async () => {
     const thread = threadWithHistory("onward", 1);
     const run = thread.runs[0]!;
+    const ghost = "Nobody A. Zebras that nap all day. 2031.";
+    const paper = {
+      DOI: "10.1000/naps",
+      title: ["Short naps improve recall in adults"],
+      author: [{ family: "Mednick", given: "Sara" }],
+      issued: { "date-parts": [[2003]] },
+      published: { "date-parts": [[2003]] },
+    };
     const matches = [
       { sentence: "Naps help [S1].", source: "S1", quote: "Naps helped all of them", match: "yes" },
       {
@@ -1547,6 +1556,12 @@ export function registerResearchWorkspaceTests() {
         source: "S1",
         quote: "Rest cost them nothing",
         match: "yes",
+      },
+      {
+        sentence: "Dogs nap (Nobody, 2031).",
+        source: ghost,
+        match: "no",
+        why: "Not about people.",
       },
     ];
     const steps = [
@@ -1556,6 +1571,7 @@ export function registerResearchWorkspaceTests() {
     const reply = [
       "Two remarks.",
       "```comment manuscript\n> Naps help\nSays more than the trial did.\n```",
+      "```comment manuscript\n> Rest is free\nName the cost.\n```",
       "```json manuscript matches\n" + JSON.stringify(matches) + "\n```",
       "```json next\n" + JSON.stringify(steps) + "\n```",
     ].join("\n\n");
@@ -1586,26 +1602,64 @@ export function registerResearchWorkspaceTests() {
       ],
       { providers: [CODEX_PROVIDER, CLAUDE_PROVIDER] },
     );
-    using _folder = installStudyFolder({
+    using folder = installStudyFolder({
       "Kepler/data/draft.json": JSON.stringify({
         ...emptyDraft,
         body: "Title\n\nNaps help [S1]. Rest is free [S1]. Mood rose in most groups [S1].",
       }),
       "Kepler/data/sources.json": JSON.stringify({
         next: 2,
-        items: [{ id: "a", ref: 1, title: "Trial", text: "Naps helped\nall of them." }],
+        items: [
+          {
+            id: "a",
+            ref: 1,
+            title: "Short naps improve recall in adults",
+            text: "Naps helped\nall of them.",
+            record: {
+              platform: "RIS",
+              identifier: "",
+              url: "",
+              title: "Short naps improve recall in adults",
+              authors: ["Mednick, Sara"],
+              date: "2019",
+              doi: "10.1000/naps",
+              version: "",
+              files: [],
+              abstract: "",
+              imported: "",
+              via: "",
+            },
+          },
+        ],
       }),
     });
     await page.viewport(1400, 900);
+    const reallyFetch = window.fetch.bind(window);
+    const fetching = vi.spyOn(window, "fetch").mockImplementation((input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.startsWith("https://www.ebi.ac.uk/"))
+        return Promise.resolve(Response.json({ resultList: { result: [] } }));
+      if (!url.startsWith("https://api.crossref.org/")) return reallyFetch(input, init);
+      return Promise.resolve(
+        Response.json({ message: url.includes("naps") ? paper : { items: [paper] } }),
+      );
+    });
     await using _app = await openApp("/" + ENVIRONMENT_ID + "/onward");
     const composer = page.getByTestId("composer-editor");
     await expect.element(page.getByText("Two remarks.")).toBeVisible();
     await expect.element(page.getByText(/json next/)).not.toBeInTheDocument();
     // An AI cannot vouch for its own quote.
-    await page.getByRole("button", { name: "Show sentences" }).click();
+    await page.getByRole("button", { name: "Show citations" }).click();
     await expect.element(page.getByText("Word for word in your saved source.")).toBeVisible();
     await expect.element(page.getByText(/did not find this quote/)).toBeVisible();
     await expect.element(page.getByText(/that were not checked: 1/)).toBeVisible();
+    // Nor for its papers: one has the wrong year, and the other does not exist.
+    await expect.element(page.getByText("No published record found.")).toBeVisible();
+    await expect.element(page.getByText(/your reference differs: year\./)).toBeVisible();
+    await page.getByRole("button", { name: "Use the published details" }).click();
+    await expect.element(page.getByText(/the reference is right/)).toBeVisible();
+    expect(folder.json("sources.json").items[0].record.date).toBe("2003");
+    fetching.mockRestore();
     await page.getByRole("button", { name: /Settle the dose/ }).click();
     await expect.element(page.getByRole("list", { name: "AIs to ask" })).toBeVisible();
     await page.getByRole("button", { name: "Suggest models" }).click();
@@ -1621,11 +1675,20 @@ export function registerResearchWorkspaceTests() {
     useRightPanelStore.getState().open(scopeThreadRef(ENVIRONMENT_ID, thread.id), "manuscript");
     const remarks = page.getByRole("region", { name: "Suggested changes" });
     await expect.element(remarks.getByText("Says more than the trial did.")).toBeVisible();
-    await remarks.getByRole("button", { name: "Fix" }).click();
+    await expect.element(remarks.getByRole("button", { name: "Close all 2" })).toBeVisible();
+    await remarks.getByRole("button", { name: "Next change" }).click();
+    await remarks.getByRole("button", { name: "Later" }).click();
+    await page.getByText("Comments saved for later: 1").click();
+    const saved = page.getByRole("list", { name: "Comments saved for later" });
+    await expect.element(saved.getByText("Name the cost.")).toBeVisible();
+    await remarks.getByRole("button", { name: "Fix", exact: true }).click();
     await vi.waitFor(() =>
       expect(composer.element().textContent).toMatch(/settles this:.*Naps help.*Says more/su),
     );
     expect(useChatMaterial.getState().modes[thread.id]).toBeUndefined();
+    await saved.getByRole("button", { name: "Move back" }).click();
+    await remarks.getByRole("button", { name: "Close all 2" }).click();
+    await expect.element(remarks).not.toBeInTheDocument();
     useChatMaterial.setState(useChatMaterial.getInitialState());
     await closeManuscript();
   });
@@ -1652,11 +1715,24 @@ export function registerResearchWorkspaceTests() {
     await page.getByRole("button", { name: "Synthesize, 2 AIs" }).click();
     await page.getByRole("button", { name: "Back to all choices" }).click();
     await page.getByRole("button", { name: /Review my sources/ }).click();
-    await page.getByRole("button", { name: /Check every sentence/ }).click();
+    await page.getByRole("button", { name: /Check every citation/ }).click();
     await expect.element(choices).toBeVisible();
     await vi.waitFor(() =>
-      expect(composer.element().textContent).toMatch(/^Check my manuscript against its sources/u),
+      expect(composer.element().textContent).toMatch(/^Check every citation in my manuscript/u),
     );
+    // The pages offer the same work.
+    await page.getByRole("button", { name: "Sources", exact: true, expanded: false }).click();
+    await expect
+      .element(page.getByRole("menuitem", { name: /Check every citation/ }))
+      .toBeVisible();
+    await page.getByRole("menuitem", { name: "Cite a source…" }).click();
+    await page.getByPlaceholder("Title, author, DOI, text or [S1]").click();
+    await expect.element(page.getByText("No matching sources")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await page.getByRole("button", { name: "Ask AI" }).click();
+    await page.getByRole("button", { name: /Ask several AIs/ }).click();
+    await page.getByRole("button", { name: /^Discuss/ }).click();
+    await expect.element(page.getByRole("list", { name: "AIs to ask" })).toBeVisible();
     useChatMaterial.setState(useChatMaterial.getInitialState());
     await closeManuscript();
   });

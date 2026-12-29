@@ -127,7 +127,7 @@ describe("research messages", () => {
 
 describe("sentences beside their sources", () => {
   const answer =
-    'Two need work.\n\n```json manuscript matches\n[{"sentence":"Naps cut errors by 20% [S1].","source":"[s1]","quote":"Napping re- duced errors ... by 20%","match":"yes"},{"sentence":"x","source":"Smith","match":"yes"}]\n```';
+    'Two need work.\n\n```json manuscript matches\n[{"sentence":"Naps cut errors by 20% [S1].","source":"[s1]","quote":"Napping re- duced errors ... by 20%","match":"yes"},{"sentence":"x (Smith, 2020)","source":"Smith A. On naps. 2020.","match":"no","why":"About dogs."},{"sentence":"y","match":"yes"}]\n```';
 
   it("reads them and finds a quote only where it really stands", () => {
     const matches = sourceMatches(answer)!;
@@ -137,6 +137,14 @@ describe("sentences beside their sources", () => {
         source: "S1",
         quote: "Napping re- duced errors ... by 20%",
         match: "yes",
+        why: "",
+      },
+      {
+        sentence: "x (Smith, 2020)",
+        source: "Smith A. On naps. 2020.",
+        quote: "",
+        match: "no",
+        why: "About dogs.",
       },
     ]);
     expect(proposedLook(answer)).toBeNull();

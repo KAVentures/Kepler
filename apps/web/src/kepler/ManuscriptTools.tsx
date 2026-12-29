@@ -3,6 +3,7 @@ import {
   citationStyles,
   type ManuscriptLook,
 } from "@t3tools/client-runtime/research-room";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react";
 import { DownloadIcon, FolderOpenIcon, LayoutTemplateIcon } from "lucide-react";
@@ -23,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { LibraryPicker } from "./LibraryPicker";
+import { ManuscriptMenus } from "./ManuscriptMenus";
 import { ManuscriptImport } from "./ManuscriptImport";
 import { styleOf } from "./manuscriptFile";
 import type { ManuscriptSession } from "./manuscriptSession";
@@ -140,6 +141,8 @@ export function FilesDialog({
 /** What a word processor does not have: sources, citation styles, layouts for papers and versions. */
 export function ManuscriptTools({
   project,
+  threadRef,
+  author,
   draft,
   session,
   edit,
@@ -148,6 +151,8 @@ export function ManuscriptTools({
   versions,
 }: {
   project: EnvironmentProject;
+  threadRef: ScopedThreadRef;
+  author: string;
   draft: Draft;
   session: ManuscriptSession;
   edit: (patch: Partial<Draft>) => void;
@@ -170,21 +175,21 @@ export function ManuscriptTools({
     });
   return (
     <div className="flex flex-wrap items-center gap-1.5 px-3">
-      <div className="w-36">
-        <LibraryPicker
-          label={gt`Cite a source`}
-          sources={shelf.value.items}
-          attach={(source) =>
-            void session.insertCitation(source).then((done) => {
-              tell(
-                done
-                  ? ""
-                  : gt`Click in the text where the citation belongs, then choose the source again.`,
-              );
-            })
-          }
-        />
-      </div>
+      <ManuscriptMenus
+        threadRef={threadRef}
+        author={author}
+        sources={shelf.value.items}
+        cite={(source) =>
+          void session.insertCitation(source).then((done) => {
+            tell(
+              done
+                ? ""
+                : gt`Click in the text where the citation belongs, then choose the source again.`,
+            );
+          })
+        }
+        ask={ask}
+      />
       <Select<CitationStyle>
         value={style}
         onValueChange={(next) => {

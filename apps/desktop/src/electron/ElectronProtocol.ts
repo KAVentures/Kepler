@@ -83,8 +83,8 @@ function makeDesktopContentSecurityPolicy(input: DesktopProtocolRegistrationInpu
   ];
 
   // User-configured environment origins are unknown here, so allow supported network schemes.
-  // GLTFLoader fetches embedded textures through blob URLs.
-  const connectSources = ["'self'", "blob:", "http:", "https:", "ws:", "wss:"];
+  // GLTFLoader fetches embedded textures through blob URLs, and the Word editor pictures through data URLs.
+  const connectSources = ["'self'", "blob:", "data:", "http:", "https:", "ws:", "wss:"];
 
   return [
     "default-src 'self'",

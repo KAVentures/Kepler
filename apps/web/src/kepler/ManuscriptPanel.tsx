@@ -16,6 +16,7 @@ import { T, useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { toastManager } from "../components/ui/toast";
 import { useThreadProjection } from "../state/entities";
 import { primaryServerProvidersAtom } from "../state/server";
 import { type Passage, questionAbout } from "./AskAbout";
@@ -67,7 +68,7 @@ function useNewSources(
   papers: readonly ProposedSource[],
   id: string,
   wanted: boolean,
-  done: () => void,
+  done: (added: NewSources) => void,
 ) {
   const [state, setState] = useState<{ id: string; found: NewSources | "failed" }>();
   const started = useRef("");
@@ -80,7 +81,7 @@ function useNewSources(
       .catch(() => null)
       .then((added) => {
         setState({ id, found: added ?? "failed" });
-        if (added) done();
+        if (added) done(added);
       });
   });
   const again = () => {
@@ -113,6 +114,7 @@ export function ManuscriptPanel({
   const [lost, setLost] = useState<Readonly<Record<string, Lost | undefined>>>({});
   const [retry, setRetry] = useState("");
   const [files, setFiles] = useState(false);
+  const [dismissed, setDismissed] = useState("");
   const { items, look, lookId, sources, sourcesId } = useProposals(threadRef);
   const author = useAuthor(threadRef);
   const asked = useChatMaterial((state) => state.asking[threadRef.threadId]);
@@ -128,7 +130,15 @@ export function ManuscriptPanel({
     sources,
     sourcesId,
     ready && sources.length > 0 && (!decided.includes(sourcesId) || undecided.length > 0),
-    () => settle(sourcesId),
+    ({ added }) => {
+      settle(sourcesId);
+      if (added.length)
+        toastManager.add({
+          type: "success",
+          title: gt`Added to your sources`,
+          description: added.join("; "),
+        });
+    },
   );
   const numbers = typeof found === "object" ? found.numbers : null;
   const open =
@@ -255,15 +265,15 @@ export function ManuscriptPanel({
           </Button>
         </div>
       )}
-      {typeof found === "object" && found.added.length > 0 && (
-        <p role="status" className="px-3 text-muted-foreground">
-          {gt`Added to your sources: ${{ titles: found.added.join("; ") }}`}
-        </p>
-      )}
-      {typeof found === "object" && found.unsure.length > 0 && (
-        <p role="alert" className="mx-3 rounded-lg border p-2">
-          {gt`Added to your sources, but no published record was found. Check that these exist: ${{ titles: found.unsure.join("; ") }}`}
-        </p>
+      {typeof found === "object" && found.unsure.length > 0 && dismissed !== sourcesId && (
+        <div role="alert" className="mx-3 flex items-start gap-2 rounded-lg border p-2">
+          <p className="flex-1">
+            {gt`Added to your sources, but no published record was found. Check that these exist: ${{ titles: found.unsure.join("; ") }}`}
+          </p>
+          <Button size="xs" variant="ghost" onClick={() => setDismissed(sourcesId)}>
+            <T>Dismiss</T>
+          </Button>
+        </div>
       )}
       <ul className="space-y-2 px-3 empty:hidden">
         {open.map((item) =>
@@ -294,7 +304,7 @@ export function ManuscriptPanel({
                   <T>Fix</T>
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => settle(item.id)}>
-                  <T>Done</T>
+                  <T>Close</T>
                 </Button>
               </div>
             </li>
@@ -307,6 +317,7 @@ export function ManuscriptPanel({
         <ManuscriptPages
           key={project.id}
           project={project}
+          threadRef={threadRef}
           draft={draft}
           waiting={open.filter(({ id }) => !lost[id])}
           author={author}

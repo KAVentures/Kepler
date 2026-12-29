@@ -111,10 +111,12 @@ export type Draft = {
   citations?: CitationStyle;
   /** Suggestions already placed or refused. Kept with the text, so no other device offers them again. */
   decided?: string[];
+  /** Open comments set aside for later, by who wrote them and what they say. */
+  later?: string[];
 };
-/** What the draft says, without which suggestions were dealt with. */
+/** What the draft says, without which suggestions were dealt with or set aside. */
 export const draftJson = (draft: Draft, space?: number) =>
-  JSON.stringify({ ...draft, decided: undefined }, null, space);
+  JSON.stringify({ ...draft, decided: undefined, later: undefined }, null, space);
 export type Stage = "review" | "synthesis" | "verification";
 export type Assignment = { key: string; label: string; role: string; prompt: string };
 /** The exact message stays in the job's own chat, so it is not stored a second time. */
