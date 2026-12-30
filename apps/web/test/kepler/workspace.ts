@@ -23,7 +23,7 @@ import { revisedPaper } from "./revisedPaper";
 import { openApp } from "../openApp";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useRightPanelStore } from "../../src/rightPanelStore";
-import { useChatMaterial } from "../../src/kepler/chatMaterial";
+import { setTogetherMode, useChatMaterial } from "../../src/kepler/chatMaterial";
 import { setManuscriptProject } from "../../src/kepler/manuscriptTarget";
 import { manuscriptSession } from "../../src/kepler/manuscriptSession";
 import { draftFile } from "../../src/kepler/studyData";
@@ -2164,7 +2164,41 @@ export function registerResearchWorkspaceTests() {
       .first()
       .click();
     await expect.element(page.getByText(/leads: it asks the others/)).toBeVisible();
+    // Kept on, every message goes to them, also after one that a button sends to this chat alone.
+    await page.getByRole("button", { name: "Done" }).click();
+    // Without styles a switch has no size to click on.
+    const keepOn = page.getByRole("switch", { name: "Keep on" });
+    (keepOn.element() as HTMLElement).focus();
+    await userEvent.keyboard(" ");
+    const composer = page.getByTestId("composer-editor");
+    const send = async (text: string) => {
+      (composer.element() as HTMLElement).focus();
+      await userEvent.keyboard(text + "{Enter}");
+      await vi.waitFor(() =>
+        expect(dispatchedCommands().some((command) => JSON.stringify(command).includes(text))).toBe(
+          true,
+        ),
+      );
+    };
+    const review = page.getByRole("button", { name: "Review, 2 AIs" });
+    await send("First round");
+    await expect.element(review).toBeVisible();
+    setTogetherMode(thread.id, undefined);
+    await expect.element(page.getByRole("switch", { name: "Keep Review on" })).toBeChecked();
+    await send("Only you");
+    await expect.element(review).toBeVisible();
+    (keepOn.element() as HTMLElement).focus();
+    await userEvent.keyboard(" ");
+    await send("Last round");
+    await expect.element(page.getByText("Review sent. Back to Chat.")).toBeVisible();
     // Back in an ordinary chat, its own AI answers again.
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    await page.getByRole("button", { name: /Ask several AIs/ }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Review/ })
+      .first()
+      .click();
     await page.getByRole("button", { name: /^Only ask/ }).click();
     await expect.element(page.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
     useChatMaterial.setState(useChatMaterial.getInitialState());

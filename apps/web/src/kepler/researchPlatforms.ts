@@ -1,3 +1,4 @@
+import { plainName } from "@t3tools/client-runtime/research-room";
 export const examples = {
   arXiv: "1706.03762",
   Zenodo: "8021711",
@@ -122,7 +123,12 @@ const clean = (x: unknown) =>
       : "";
 const names = (x: unknown) =>
   rows(x)
-    .map((a) => clean(a.name) || [clean(a.given), clean(a.family)].filter(Boolean).join(" "))
+    .map((a) => {
+      const [given, family] = [clean(a.given), clean(a.family)];
+      if (clean(a.name) || !given || !family) return clean(a.name) || given || family;
+      const plain = plainName(family);
+      return (plain === family ? given : plainName(given)) + " " + plain;
+    })
     .filter(Boolean);
 const first = (x: unknown) => (Array.isArray(x) ? x[0] : undefined);
 

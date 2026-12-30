@@ -29,7 +29,9 @@ Only the AIs you tick are used. One of them leads: it passes your question on, w
 
 Next to each AI you tick, choose how hard it should think, where it offers levels. Higher levels take longer and use more of your account.
 
-The others work in separate subagents, which you can open to read what each one said. Under your message, **Reviewer activity** shows which of them finished, failed or never started. Each account you ticked is used for that one message. The chat then goes back to **Chat** by itself, and a note beside the button says so. To ask several AIs again, choose a way of working again. Your ticks are still there. Agreement between AIs is not proof.
+The others work in separate subagents, which you can open to read what each one said. Under your message, **Reviewer activity** shows which of them finished, failed or never started. Each account you ticked is used for that one message. The chat then goes back to **Chat** by itself, and a note beside the button says so. Your ticks are still there for the next time.
+
+To ask the same AIs again and again, turn on **Keep on** beside the button. Every message in that chat then goes to all of them, which uses more of your accounts, until you turn it off or choose **Chat**. Buttons such as **Fix** still ask only the AI of the chat, and the next message goes to all of them again. **Keep on** is off in a new chat and after you restart Kepler. Agreement between AIs is not proof.
 
 The same list has **Literature review**, **Review my work** and **Review my sources**, so you can start them in any chat. What you had already typed stays in the message.
 

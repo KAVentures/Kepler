@@ -43,6 +43,7 @@ export {
   citationStyles,
   type CitationStyle,
   isCitationStyle,
+  plainName,
   type CitedWork,
   formatCitations,
   type StyledText,

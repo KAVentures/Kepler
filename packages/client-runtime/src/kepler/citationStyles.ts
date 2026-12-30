@@ -31,8 +31,35 @@ type Name = { family: string; given: string };
 
 const particles = /^(?:van|von|de|der|den|del|della|di|da|dos|du|la|le|ten|ter|al|el|bin|ibn)$/iu;
 
+/**
+ * Some records hold names in capitals, such as LAHL and VAN DER BERG. Two letters can be initials
+ * or a name such as Li, so those stay as they are.
+ */
+export const plainName = (name: string) =>
+  /\p{Lu}{3}/u.test(name) && !/\p{Ll}/u.test(name)
+    ? name
+        .toLowerCase()
+        .split(" ")
+        .map((word) =>
+          particles.test(word)
+            ? word
+            : word.replaceAll(/(?:^mc|^|[-'’])\p{Ll}/gu, (start) =>
+                start.startsWith("mc") && start.length > 2
+                  ? "Mc" + start.at(-1)!.toUpperCase()
+                  : start.toUpperCase(),
+              ),
+        )
+        .join(" ")
+    : name;
+
 /** "Smith, Jane", "Jane Smith" and "Smith J" all name the same person. */
 function personName(raw: string): Name {
+  const name = nameParts(raw);
+  const family = name.given ? plainName(name.family) : name.family;
+  // With its family name in capitals, OLAF is a name and not four initials.
+  return family === name.family ? name : { family, given: plainName(name.given) };
+}
+function nameParts(raw: string): Name {
   const text = raw.replaceAll(/\s+/gu, " ").trim();
   const comma = text.indexOf(",");
   if (comma > 0)
@@ -40,7 +67,10 @@ function personName(raw: string): Name {
   const words = text.split(" ");
   if (words.length < 2) return { family: text, given: "" };
   const last = words.at(-1)!;
-  if (/^(?:\p{Lu}\.?-?){1,4}$/u.test(last) && /\p{Ll}/u.test(words[0]!))
+  if (
+    /^(?:\p{Lu}\.?-?){1,4}$/u.test(last) &&
+    (/\p{Ll}/u.test(words[0]!) || /^\p{Lu}\.?$/u.test(last))
+  )
     return { family: words.slice(0, -1).join(" "), given: last };
   let start = words.length - 1;
   while (start > 1 && particles.test(words[start - 1]!)) start--;

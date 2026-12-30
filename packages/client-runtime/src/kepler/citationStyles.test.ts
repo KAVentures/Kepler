@@ -109,6 +109,28 @@ describe("citation styles", () => {
     ]);
   });
 
+  it("writes names from records in capitals as ordinary names", () => {
+    const cited = (author: string) =>
+      formatCitations(
+        "apa",
+        [["S1"]],
+        new Map([["S1", { ...works.get("S2")!, authors: [author] }]]),
+      )
+        .references[0]!.text.map(({ text }) => text)
+        .join("")
+        .split(" (")[0];
+    expect(
+      ["LAHL, OLAF", "OLAF LAHL", "LAHL O", "VAN DER BERG, J. A.", "O'NEIL-MCKAY, ANN"].map(cited),
+    ).toEqual(["Lahl, O.", "Lahl, O.", "Lahl, O.", "van der Berg, J. A.", "O'Neil-Mckay, A."]);
+    // Initials, short names and organisations are capitals for a reason.
+    expect(["Smith JA", "LI, Wei", "WHO", "MCDONALD, IAN"].map(cited)).toEqual([
+      "Smith, J. A.",
+      "LI, W.",
+      "WHO.",
+      "McDonald, I.",
+    ]);
+  });
+
   it("applies a style that an AI described", () => {
     const look = (style: unknown) =>
       proposedLook("```json manuscript look\n" + JSON.stringify({ citations: style }) + "\n```");
