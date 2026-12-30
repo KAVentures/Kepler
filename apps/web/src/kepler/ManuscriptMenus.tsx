@@ -14,7 +14,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useThreadShell } from "../state/entities";
 import { primaryServerProvidersAtom } from "../state/server";
 import { AskMenu } from "./AskMenu";
-import { setTogetherMode, useChatMaterial } from "./chatMaterial";
+import { chooseTogether, setTogetherMode, useChatMaterial } from "./chatMaterial";
 import { LibraryPicker } from "./LibraryPicker";
 import type { StudioSource } from "./manuscriptWorkflow";
 import { useResearchTasks } from "./researchTasks";
@@ -79,7 +79,7 @@ export function ManuscriptMenus({
               tasks={tasks}
               choose={(next) => {
                 setAsking(false);
-                setTogetherMode(threadRef.threadId, next);
+                chooseTogether(threadRef.threadId, next);
                 useChatMaterial.setState({ choosing: next ? threadRef.threadId : null });
                 showChat();
               }}

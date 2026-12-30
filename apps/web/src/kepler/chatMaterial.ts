@@ -22,6 +22,8 @@ export const useChatMaterial = create<{
   readonly models: Record<string, readonly AskedModel[]>;
   /** How the AIs of each chat work together. Absent while only its own AI answers. */
   readonly modes: Record<string, TogetherMode | undefined>;
+  /** The way of working together a chat keeps for every message, until the researcher ends it. */
+  readonly kept: Record<string, TogetherMode | undefined>;
   /** The way of working together that a chat has just come back from. Shown until the next message. */
   readonly returned: Record<string, TogetherMode | undefined>;
   readonly sources: Record<string, readonly Source[]>;
@@ -34,6 +36,7 @@ export const useChatMaterial = create<{
 }>(() => ({
   models: {},
   modes: {},
+  kept: {},
   returned: {},
   sources: {},
   choosing: null,
@@ -43,21 +46,34 @@ export const useChatMaterial = create<{
 
 export const setAskedModels = (threadId: string, models: readonly AskedModel[]) =>
   useChatMaterial.setState((state) => ({ models: { ...state.models, [threadId]: models } }));
+/** How the next message is answered. What the chat keeps for the ones after it stays. */
 export const setTogetherMode = (threadId: string, mode: TogetherMode | undefined) =>
   useChatMaterial.setState((state) => ({
     modes: { ...state.modes, [threadId]: mode },
     returned: { ...state.returned, [threadId]: undefined },
   }));
+/** What the researcher picks from the list. A chat that keeps its way of working keeps the new one. */
+export function chooseTogether(threadId: string, mode: TogetherMode | undefined) {
+  setTogetherMode(threadId, mode);
+  useChatMaterial.setState(({ kept }) => ({
+    kept: { ...kept, [threadId]: kept[threadId] && mode },
+  }));
+}
+export const keepTogether = (threadId: string, keep: boolean) =>
+  useChatMaterial.setState(({ kept, modes }) => ({
+    kept: { ...kept, [threadId]: keep ? modes[threadId] : undefined },
+  }));
 /**
- * Several AIs answer one message, then the chat is an ordinary chat again. The ticked AIs stay
- * ticked for the next time. A choice made while the message was on its way is for the next one.
+ * Several AIs answer one message, then the chat goes on as it does otherwise: in the way it keeps,
+ * or as an ordinary chat. The ticked AIs stay ticked for the next time. A choice made while the message was on its way is for the next one.
  */
 export const endTogether = (threadId: string, sent: TogetherMode | undefined) =>
   useChatMaterial.setState((state) => {
     if (state.modes[threadId] !== sent) return state;
+    const kept = state.kept[threadId];
     return {
-      modes: { ...state.modes, [threadId]: undefined },
-      returned: { ...state.returned, [threadId]: sent },
+      modes: { ...state.modes, [threadId]: kept },
+      returned: { ...state.returned, [threadId]: kept ? undefined : sent },
     };
   });
 /** Picking a model while several AIs work together adds it to them, and it then leads. */

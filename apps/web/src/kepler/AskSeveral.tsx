@@ -34,6 +34,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
+import { Switch } from "../components/ui/switch";
 import type { AppModelOption } from "../modelSelection";
 import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "../providerInstances";
 import { getProviderModelCapabilities } from "../providerModels";
@@ -42,7 +44,7 @@ import {
   selectableProviderOptionChoices,
 } from "@t3tools/shared/model";
 import { AskMenu, useModeHints } from "./AskMenu";
-import { setAskedModels, setTogetherMode, useChatMaterial } from "./chatMaterial";
+import { chooseTogether, keepTogether, setAskedModels, useChatMaterial } from "./chatMaterial";
 import { useResearchTasks, type WriteRequest } from "./researchTasks";
 import { useModeNames } from "./useModeNames";
 
@@ -113,6 +115,7 @@ export function AskSeveral({
   const stored = useChatMaterial((state) => state.models[threadId]);
   const open = useChatMaterial((state) => state.choosing === threadId);
   const mode = useChatMaterial((state) => state.modes[threadId]);
+  const kept = useChatMaterial((state) => state.kept[threadId]);
   const returned = useChatMaterial((state) => state.returned[threadId]);
   const asked = stored ?? [];
   const all = entries.filter(isProviderInstancePickerReady).flatMap((entry) => {
@@ -166,7 +169,7 @@ export function AskSeveral({
     setMenu(false);
     useChatMaterial.setState({ choosing: null });
     // Closing without a choice is no choice, so the next message goes to this chat alone.
-    if (mode && !asked.length) setTogetherMode(threadId, undefined);
+    if (mode && !asked.length) chooseTogether(threadId, undefined);
   };
   const missing = mode ? fewestModels(mode) - asked.length : 0;
   const unavailable = asked.filter((model) => !all.some(same(model)));
@@ -205,7 +208,7 @@ export function AskSeveral({
                 tasks={tasks}
                 sources
                 choose={(item) => {
-                  setTogetherMode(threadId, item);
+                  chooseTogether(threadId, item);
                   if (item) setMenu(false);
                   else close();
                 }}
@@ -347,7 +350,9 @@ export function AskSeveral({
                       : missing > 0
                         ? gt`Pick at least one more.`
                         : asked.some(same(lead))
-                          ? gt`${{ name: nameOf(lead) }} leads: it asks the others and writes up the answers. Only the AIs you tick are used. After this message, the chat goes back to Chat.`
+                          ? kept
+                            ? gt`${{ name: nameOf(lead) }} leads: it asks the others and writes up the answers. Only the AIs you tick are used, for every message until you turn off Keep on.`
+                            : gt`${{ name: nameOf(lead) }} leads: it asks the others and writes up the answers. Only the AIs you tick are used. After this message, the chat goes back to Chat.`
                           : gt`This chat cannot change AI right now, so ${{ name: nameOf(lead) }} asks the others and writes up the answers. Start a new chat to use only the AIs you tick.`}
                 </p>
                 <div className="flex flex-wrap justify-end gap-2">
@@ -355,7 +360,7 @@ export function AskSeveral({
                     size="sm"
                     variant="ghost"
                     onClick={() => {
-                      setTogetherMode(threadId, undefined);
+                      chooseTogether(threadId, undefined);
                       close();
                     }}
                   >
@@ -370,6 +375,29 @@ export function AskSeveral({
           </div>
         </PopoverPopup>
       </Popover>
+      {(on || kept) && (
+        <SharedTooltipTrigger
+          label={
+            kept && kept !== mode
+              ? gt`After this message, the chat goes back to ${{ mode: names[kept] }}. Turn this off to stay in Chat.`
+              : kept
+                ? gt`Every message goes to all the AIs you ticked. This uses more of your accounts.`
+                : gt`Use this for every message, not only the next one.`
+          }
+          render={
+            <label className="relative flex shrink-0 cursor-pointer items-center gap-1.5 px-2 text-sm whitespace-nowrap text-muted-foreground" />
+          }
+        >
+          <Switch
+            size="sm"
+            checked={kept !== undefined}
+            onCheckedChange={(next) => keepTogether(threadId, next)}
+          />
+          <span className="@max-[560px]/composer-surface:sr-only">
+            {kept && kept !== mode ? gt`Keep ${{ mode: names[kept] }} on` : gt`Keep on`}
+          </span>
+        </SharedTooltipTrigger>
+      )}
       {returned && !mode && (
         <span className="min-w-0 truncate ps-1 text-xs text-muted-foreground" role="status">
           {gt`${{ mode: names[returned] }} sent. Back to ${{ chat: names.chat }}.`}
