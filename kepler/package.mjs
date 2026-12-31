@@ -87,7 +87,6 @@ try {
     "kepler/study.mjs",
     "kepler/workflows/read.mjs",
     "LICENSE",
-    "docs/user/open-source-licenses.md",
   ]) {
     copy(join(root, file), join(bundle, file));
   }
