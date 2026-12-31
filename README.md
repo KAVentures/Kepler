@@ -144,4 +144,4 @@ Kepler is young, and its automated tests use simulated models. Back up your work
 - [Building, packaging and updating the fork](docs/operations/06_kepler.md)
 - [T3 Code documentation](docs/README.md) for the features Kepler inherits
 
-The code is under the [MIT license](LICENSE). See the [third-party notices](docs/user/open-source-licenses.md) and T3's [trademark policy](TRADEMARK.md). Thanks to the T3 Code team for the foundation.
+The code is under the [MIT license](LICENSE). See the [third-party notices](docs/user/faq.md#open-source-licenses) and T3's [trademark policy](TRADEMARK.md). Thanks to the T3 Code team for the foundation.
